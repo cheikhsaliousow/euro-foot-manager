@@ -197,11 +197,7 @@ function renderDashboard() {
     const outcome = playRound(state.career, league);
     if (!outcome.played) return;
     persistCareer();
-    const m = outcome.userMatch;
-    const home = league.clubs.find(c => c.id === m.home);
-    const away = league.clubs.find(c => c.id === m.away);
-    toast(`${home ? home.name : ''} ${m.homeGoals} - ${m.awayGoals} ${away ? away.name : ''}`);
-    setTimeout(() => renderDashboard(), 60);
+    renderLiveMatch(outcome, league, () => renderDashboard());
   });
 }
 
@@ -229,6 +225,125 @@ function loadCareer(slot) {
   renderDashboard();
 }
 
+
+
+/* ── Match en direct ── */
+function goalMinutes(count, rand) {
+  const list = [];
+  for (let i = 0; i < count; i += 1) list.push(1 + Math.floor(rand() * 90));
+  return list.sort((a, b) => a - b);
+}
+
+function renderLiveMatch(outcome, league, onDone) {
+  const club = league.clubs.find(c => c.id === state.career.clubId);
+  const m = outcome.userMatch;
+  const home = league.clubs.find(c => c.id === m.home);
+  const away = league.clubs.find(c => c.id === m.away);
+  if (!club || !home || !away) { onDone(); return; }
+  const color = LEAGUE_COLORS[league.id] || '#0f172a';
+  const isHome = home.id === club.id;
+
+  let seed = 7;
+  const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const homeGoalsAt = goalMinutes(m.homeGoals, rand);
+  const awayGoalsAt = goalMinutes(m.awayGoals, rand);
+
+  show(shell(`
+    <div class="efm-live" style="--club:${color}">
+      <div class="efm-live__top">
+        <span class="efm-live__comp">${league.name}</span>
+        <span class="efm-live__minute" id="efm-live-min">0'</span>
+      </div>
+
+      <div class="efm-live__score">
+        <div class="efm-live__team">
+          <div class="efm-crest" style="background:linear-gradient(140deg, ${color}, #0f172a)">${initialsOf(home.name)}</div>
+          <b>${home.name}</b>
+          <span>Domicile</span>
+        </div>
+        <div class="efm-live__center">
+          <p class="efm-live__goals"><b id="efm-live-home">0</b><i>:</i><b id="efm-live-away">0</b></p>
+          <span class="efm-live__state" id="efm-live-state">En cours</span>
+        </div>
+        <div class="efm-live__team">
+          <div class="efm-crest" style="background:linear-gradient(140deg, #334155, #0f172a)">${initialsOf(away.name)}</div>
+          <b>${away.name}</b>
+          <span>Extérieur</span>
+        </div>
+      </div>
+
+      <div class="efm-live__bar"><i id="efm-live-progress" style="width:0%"></i></div>
+
+      <div class="efm-live__events" id="efm-live-events">
+        <p class="efm-live__empty">Coup d'envoi…</p>
+      </div>
+
+      <button type="button" class="efm-primary" id="efm-live-skip">Passer au résultat</button>
+    </div>
+  `));
+
+  const minuteEl = document.getElementById('efm-live-min');
+  const homeEl = document.getElementById('efm-live-home');
+  const awayEl = document.getElementById('efm-live-away');
+  const progress = document.getElementById('efm-live-progress');
+  const events = document.getElementById('efm-live-events');
+  const stateEl = document.getElementById('efm-live-state');
+
+  let minute = 0;
+  let hg = 0;
+  let ag = 0;
+  let timer = null;
+
+  const addEvent = (text, kind) => {
+    if (events.querySelector('.efm-live__empty')) events.innerHTML = '';
+    const line = document.createElement('div');
+    line.className = 'efm-live__event' + (kind ? ' is-' + kind : '');
+    line.innerHTML = text;
+    events.prepend(line);
+  };
+
+  const tick = () => {
+    minute = Math.min(90, minute + 1);
+    minuteEl.textContent = minute + "'";
+    progress.style.width = Math.round((minute / 90) * 100) + '%';
+
+    while (homeGoalsAt.length && homeGoalsAt[0] <= minute) {
+      homeGoalsAt.shift();
+      hg += 1;
+      homeEl.textContent = String(hg);
+      addEvent('<b>' + minute + "'</b> But — <b>" + home.name + "</b>", 'goal');
+    }
+    while (awayGoalsAt.length && awayGoalsAt[0] <= minute) {
+      awayGoalsAt.shift();
+      ag += 1;
+      awayEl.textContent = String(ag);
+      addEvent('<b>' + minute + "'</b> But — <b>" + away.name + "</b>", 'goal');
+    }
+    if (minute === 45) addEvent('<b>45\'</b> Mi-temps — ' + hg + ' : ' + ag, 'break');
+    if (minute === 90) finish();
+  };
+
+  const finish = () => {
+    if (timer) clearInterval(timer);
+    timer = null;
+    minuteEl.textContent = "90'";
+    progress.style.width = '100%';
+    stateEl.textContent = 'Terminé';
+    addEvent('<b>90\'</b> Fin du match — ' + hg + ' : ' + ag, 'final');
+    const button = document.getElementById('efm-live-skip');
+    if (button) {
+      button.textContent = 'Voir le résultat';
+      button.onclick = () => onDone();
+    }
+  };
+
+  document.getElementById('efm-live-skip').addEventListener('click', () => {
+    if (timer) { minute = 90; while (homeGoalsAt.length) { homeGoalsAt.shift(); hg += 1; } while (awayGoalsAt.length) { awayGoalsAt.shift(); ag += 1; } homeEl.textContent = String(hg); awayEl.textContent = String(ag); finish(); }
+    else onDone();
+  });
+
+  timer = setInterval(tick, 80);
+}
 
 /* ── Calendrier / suivi des matchs ── */
 function renderMatches() {
