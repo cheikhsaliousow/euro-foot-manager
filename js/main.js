@@ -205,13 +205,20 @@ function renderDashboard() {
 
 function loadCareer(slot) {
   const saved = readSlot(slot);
-  if (!saved || !saved.fixtures) { stepSlots(); return; }
+  if (!saved) { stepSlots(); return; }
   state.slot = slot;
   state.leagueId = saved.leagueId;
   state.clubId = saved.clubId;
   state.manager = saved.manager || '';
   state.squad = Array.isArray(saved.squad) ? saved.squad : [];
-  state.career = saved;
+  if (!Array.isArray(saved.fixtures)) {
+    const lg = LEAGUES.find(l => l.id === saved.leagueId);
+    const cl = lg ? lg.clubs.find(c => c.id === saved.clubId) : null;
+    state.career = lg && cl ? createCareer(lg, cl, saved.manager || '') : null;
+    if (!state.career) { stepSlots(); return; }
+  } else {
+    state.career = saved;
+  }
   if (!state.squad.length) {
     const league = LEAGUES.find(l => l.id === saved.leagueId);
     const club = league ? league.clubs.find(c => c.id === saved.clubId) : null;
