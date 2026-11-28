@@ -199,3 +199,75 @@
   backdrop-filter: blur(16px) saturate(1.05);
   -webkit-backdrop-filter: blur(16px) saturate(1.05);
 }
+
+
+/* Cartes carrées façon Euro Coach */
+.efm-leagues {
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 14px;
+  margin-top: 20px;
+  align-items: stretch;
+}
+
+.efm-league {
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: center;
+  gap: 6px;
+  min-height: 214px;
+  padding: 22px 16px 16px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, .55);
+  border: 1px solid rgba(255, 255, 255, .72);
+  box-shadow: 0 10px 30px rgba(15, 23, 42, .08);
+  backdrop-filter: blur(18px) saturate(1.05);
+  -webkit-backdrop-filter: blur(18px) saturate(1.05);
+}
+
+.efm-league:hover {
+  background: rgba(255, 255, 255, .70);
+  border-color: rgba(255, 255, 255, .90);
+  transform: translateY(-2px);
+}
+
+.efm-league__flag {
+  width: auto;
+  margin-bottom: 6px;
+}
+
+.efm-league__name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.25;
+}
+
+.efm-league__sub {
+  font-size: 9.5px;
+  color: #64748b;
+  margin-top: 0;
+}
+
+.efm-league__go {
+  margin-top: auto;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: #0f172a;
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-align: center;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, .18);
+}
+
+.efm-league:hover .efm-league__go {
+  background: #1e293b;
+}
+
+@media (max-width: 640px) {
+  .efm-leagues { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .efm-league { min-height: 190px; padding: 16px 12px 12px; }
+  .efm-league__name { font-size: 11.5px; }
+}

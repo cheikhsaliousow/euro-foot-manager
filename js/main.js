@@ -67,11 +67,9 @@ function show(html) {
 function stepLeague() {
   const cards = LEAGUES.map(league => `
     <button type="button" class="efm-league" data-league="${league.id}">
-      <span class="efm-league__flag">${countryFlagSVG(FLAG_CODE[league.id] || 'FR', 26)}</span>
-      <span class="efm-league__body">
-        <span class="efm-league__name">${league.name}</span>
-        <span class="efm-league__sub">${league.country} · ${league.clubs.length} clubs</span>
-      </span>
+      <span class="efm-league__flag">${countryFlagSVG(FLAG_CODE[league.id] || 'FR', 40)}</span>
+      <span class="efm-league__name">${league.name}</span>
+      <span class="efm-league__sub">${league.country} · ${league.clubs.length} clubs</span>
       <span class="efm-league__go">Choisir</span>
     </button>`).join('');
 
