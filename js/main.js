@@ -75,20 +75,30 @@ function stepSlots() {
 
   const cards = slots.map(entry => {
     if (entry.empty) {
-      return `<div class="efm-slot">
-        <div class="efm-slot__head"><span class="efm-slot__label">Partie ${entry.slot}</span><span class="efm-slot__badge">Vide</span></div>
-        <p class="efm-slot__empty">Aucune partie enregistrée ici.</p>
-        <button type="button" class="efm-slot__action" data-new="${entry.slot}">Nouvelle partie</button>
+      return `<div class="start-subpanel rounded-2xl p-4 flex flex-col shrink-0 w-[240px] aspect-square sm:w-auto">
+        <div class="flex items-start justify-between gap-2">
+          <p class="text-[9px] font-bold uppercase tracking-[.12em] text-slate-900 whitespace-nowrap">Partie ${entry.slot}</p>
+          <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">Vide</span>
+        </div>
+        <div class="flex-1 flex items-center">
+          <p class="text-[12px] text-slate-600 leading-relaxed">Aucune partie enregistrée ici.</p>
+        </div>
+        <button type="button" data-new="${entry.slot}" class="start-primary w-full rounded-lg px-3 py-2.5 text-[11px] font-semibold">Nouvelle partie</button>
       </div>`;
     }
-    return `<div class="efm-slot">
-      <div class="efm-slot__head"><span class="efm-slot__label">Partie ${entry.slot}</span><span class="efm-slot__badge efm-slot__badge--on">Enregistrée</span></div>
-      <p class="efm-slot__club">${entry.clubName}</p>
-      <p class="efm-slot__meta">${entry.manager} · ${entry.leagueName}</p>
-      <p class="efm-slot__date">${formatSaveDate(entry.date)}</p>
-      <div class="efm-slot__row">
-        <button type="button" class="efm-slot__action" data-load="${entry.slot}">Charger</button>
-        <button type="button" class="efm-slot__delete" data-delete="${entry.slot}" aria-label="Supprimer">🗑</button>
+    return `<div class="start-subpanel rounded-2xl p-4 flex flex-col shrink-0 w-[240px] aspect-square sm:w-auto">
+      <div class="flex items-start justify-between gap-2">
+        <p class="text-[9px] font-bold uppercase tracking-[.12em] text-slate-900 whitespace-nowrap">Partie ${entry.slot}</p>
+        <div class="flex items-center gap-1.5">
+          <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">Enregistrée</span>
+          <button type="button" data-delete="${entry.slot}" class="start-delete" aria-label="Supprimer la partie ${entry.slot}" title="Supprimer">✕</button>
+        </div>
+      </div>
+      <p class="text-[15px] font-semibold text-slate-900 mt-3 truncate">${entry.clubName}</p>
+      <p class="text-[11px] text-slate-600 mt-0.5 truncate">${entry.manager} · ${entry.leagueName}</p>
+      <p class="text-[10px] text-slate-700 mt-1 truncate">${formatSaveDate(entry.date)}</p>
+      <div class="mt-auto space-y-2">
+        <button type="button" data-load="${entry.slot}" class="start-primary w-full rounded-lg px-3 py-2.5 text-[11px] font-semibold">Charger</button>
       </div>
     </div>`;
   }).join('');
@@ -97,7 +107,7 @@ function stepSlots() {
     <p class="efm-eyebrow">Vos parties</p>
     <h1 class="efm-title">Choisissez une partie</h1>
     <p class="efm-sub">Trois parties disponibles, chacune indépendante.</p>
-    <div class="efm-slots">${cards}</div>`));
+    <div id="start-slots" class="mt-5 flex gap-3 overflow-x-auto pb-1 sm:grid sm:grid-cols-3 sm:overflow-visible">${cards}</div>`));
 
   document.querySelectorAll('[data-new]').forEach(button => {
     button.addEventListener('click', () => {
