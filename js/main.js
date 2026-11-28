@@ -180,6 +180,7 @@ function renderDashboard() {
       <div class="efm-dash__actions">
         <button type="button" class="efm-primary" id="efm-play"${over ? ' disabled' : ''}>${over ? 'Saison terminée' : 'Jouer la journée'}</button>
         <button type="button" class="efm-primary efm-primary--ghost" id="efm-squad">Voir l'effectif</button>
+        <button type="button" class="efm-primary efm-primary--ghost" id="efm-calendar">Calendrier</button>
       </div>
     </div>
 
@@ -191,6 +192,7 @@ function renderDashboard() {
 
   document.getElementById('efm-back-slots')?.addEventListener('click', () => stepSlots());
   document.getElementById('efm-squad')?.addEventListener('click', () => { state.squadOnly = true; stepSquad(); state.squadOnly = false; });
+  document.getElementById('efm-calendar')?.addEventListener('click', () => renderMatches());
   document.getElementById('efm-play')?.addEventListener('click', () => {
     const outcome = playRound(state.career, league);
     if (!outcome.played) return;
@@ -225,6 +227,53 @@ function loadCareer(slot) {
     if (club) state.squad = generateSquad(club);
   }
   renderDashboard();
+}
+
+
+/* ── Calendrier / suivi des matchs ── */
+function renderMatches() {
+  const league = LEAGUES.find(l => l.id === state.career.leagueId);
+  if (!league) { stepSlots(); return; }
+  const club = league.clubs.find(c => c.id === state.career.clubId);
+  const byId = Object.fromEntries(league.clubs.map(c => [c.id, c]));
+  const results = new Map();
+  (state.career.results || []).forEach(r => results.set(r.round + ':' + r.home + ':' + r.away, r));
+  const current = Math.min(state.career.round, state.career.fixtures.length);
+
+  const rounds = state.career.fixtures.map((games, index) => {
+    const round = index + 1;
+    const rows = games.map(game => {
+      const result = results.get(round + ':' + game.home + ':' + game.away);
+      const mine = game.home === state.career.clubId || game.away === state.career.clubId;
+      const home = byId[game.home];
+      const away = byId[game.away];
+      return `<div class="efm-fixture ${mine ? 'is-me' : ''}">
+        <span class="efm-fixture__home">${home ? home.name : game.home}</span>
+        <span class="efm-fixture__score">${result ? result.homeGoals + ' - ' + result.awayGoals : '—'}</span>
+        <span class="efm-fixture__away">${away ? away.name : game.away}</span>
+      </div>`;
+    }).join('');
+    return `<div class="efm-round ${round === current ? 'is-current' : ''}" id="efm-round-${round}">
+      <div class="efm-round__head">
+        <span>Journée ${round}</span>
+        <em>${round < current ? 'Terminée' : round === current ? 'À jouer' : 'À venir'}</em>
+      </div>
+      ${rows}
+    </div>`;
+  }).join('');
+
+  show(shell(`
+    <button type="button" class="efm-back" id="efm-back-dash">← Tableau de bord</button>
+    <p class="efm-eyebrow">${countryFlagSVG(league.code, 12)} ${league.name} · Saison ${state.career.season}</p>
+    <h1 class="efm-title">Calendrier</h1>
+    <p class="efm-sub">${club ? club.name : ''} · ${state.career.fixtures.length} journées</p>
+    <div class="efm-rounds">${rounds}</div>
+  `));
+
+  document.getElementById('efm-back-dash')?.addEventListener('click', () => renderDashboard());
+  requestAnimationFrame(() => {
+    document.getElementById('efm-round-' + current)?.scrollIntoView({ block: 'center' });
+  });
 }
 
 /* ── 1. Choix du pays ── */
