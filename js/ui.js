@@ -16,6 +16,7 @@
 let matchHalfTimer = null;
   let liveMoveTimer = null;
   let liveFlashTimer = null;
+  let liveGoalTimer = null;
 
   const VIEWS = {
     accueil: ['Tableau de bord', 'Votre club en un coup d\'œil'],
@@ -897,39 +898,63 @@ let matchHalfTimer = null;
     addTeam(result.awayLineup, away, 'away');
 
     const ball = $('#live-ball');
-    const clampPct = (value) => Math.max(3, Math.min(97, value));
+    const clampPct = (value, min, max) => Math.max(min, Math.min(max, value));
     const bySide = { home: entries.filter(e => e.side === 'home'), away: entries.filter(e => e.side === 'away') };
     let possession = Math.random() < 0.5 ? 'home' : 'away';
+    let carrier = null;
+    let goalLock = false;
 
-    const placeBall = () => {
-      const team = bySide[possession];
-      const pool = team.filter(e => e.cat !== 'GK');
-      const carrier = pool[Math.floor(Math.random() * pool.length)] || team[0];
-      if (!carrier) return;
-      const x = parseFloat(carrier.dot.style.left);
-      const y = parseFloat(carrier.dot.style.top);
-      const dir = possession === 'home' ? 1 : -1;
-      ball.style.left = clampPct(x + dir * (3 + Math.random() * 6)) + '%';
-      ball.style.top = clampPct(y + (Math.random() * 10 - 5)) + '%';
+    const pickCarrier = () => {
+      const team = bySide[possession].filter(e => e.cat !== 'GK');
+      carrier = team[Math.floor(Math.random() * team.length)] || null;
+    };
+
+    const updateShapes = () => {
+      if (goalLock) return;
+      if (!carrier || Math.random() < 0.35) pickCarrier();
+
+      const targetX = carrier && carrier.tx !== undefined ? carrier.tx : 50;
+      const targetY = carrier && carrier.ty !== undefined ? carrier.ty : 50;
+
+      entries.forEach(entry => {
+        const attacking = (entry.side === 'home') === (possession === 'home');
+        const dir = entry.side === 'home' ? 1 : -1;
+        let tx, ty;
+        if (entry.cat === 'GK') {
+          tx = entry.side === 'home' ? 7 : 93;
+          ty = 50 + (targetY - 50) * 0.4;
+        } else {
+          const push = attacking ? 10 * dir : -7 * dir;
+          tx = entry.baseX + push + (targetX - 50) * (attacking ? 0.26 : 0.1) * dir;
+          ty = entry.baseY + (targetY - entry.baseY) * (attacking ? 0.2 : 0.3);
+        }
+        entry.tx = clampPct(tx + (Math.random() - 0.5) * 2.2, 5, 95);
+        entry.ty = clampPct(ty + (Math.random() - 0.5) * 3.6, 6, 94);
+        entry.dot.style.left = entry.tx + '%';
+        entry.dot.style.top = entry.ty + '%';
+      });
+
+      if (carrier) {
+        const dir = possession === 'home' ? 1 : -1;
+        ball.style.left = clampPct(carrier.tx + dir * 2.0, 1.5, 98.5) + '%';
+        ball.style.top = clampPct(carrier.ty + 0.9, 2, 98) + '%';
+      }
     };
 
     const moveStep = () => {
-      if (Math.random() < 0.3) possession = possession === 'home' ? 'away' : 'home';
-      entries.forEach(entry => {
-        const attacking = (entry.side === 'home') === (possession === 'home');
-        const shift = attacking ? 11 : -7;
-        let x = entry.side === 'home' ? entry.baseX + shift : entry.baseX - shift;
-        if (entry.cat === 'GK') x = entry.side === 'home' ? Math.min(x, 13) : Math.max(x, 87);
-        const jitterX = (Math.random() - 0.5) * 7;
-        const jitterY = (Math.random() - 0.5) * 9;
-        entry.dot.style.left = clampPct(x + jitterX) + '%';
-        entry.dot.style.top = clampPct(entry.baseY + jitterY) + '%';
-      });
-      placeBall();
+      if (goalLock) return;
+      if (Math.random() < 0.3) {
+        possession = possession === 'home' ? 'away' : 'home';
+        carrier = null;
+      }
+      updateShapes();
     };
 
+    ball.style.left = '50%';
+    ball.style.top = '50%';
+
     if (liveMoveTimer) { clearInterval(liveMoveTimer); liveMoveTimer = null; }
-    moveStep();
+    updateShapes();
     liveMoveTimer = setInterval(moveStep, MOVE_MS);
 
     const events = result.events.slice().sort((a, b) => a.min - b.min);
@@ -947,14 +972,37 @@ let matchHalfTimer = null;
     };
 
     const goalFx = (e) => {
-      ball.style.left = (e.side === 'home' ? '97' : '3') + '%';
+      goalLock = true;
+      if (liveMoveTimer) { clearInterval(liveMoveTimer); liveMoveTimer = null; }
+
+      const net = e.side === 'home' ? $('#live-goal-right') : $('#live-goal-left');
+      ball.style.transition = 'left .72s cubic-bezier(.35, 0, .25, 1), top .5s ease-in';
+      ball.style.left = (e.side === 'home' ? 98.6 : 1.4) + '%';
       ball.style.top = '50%';
+      if (net) {
+        net.classList.add('is-hit');
+        setTimeout(() => net.classList.remove('is-hit'), 1200);
+      }
+
       const flash = $('#live-flash');
-      flash.textContent = 'BUT ! ' + e.min + "' — " + e.playerName;
+      flash.textContent = 'BUT ! ' + e.min + "' - " + e.playerName + ' (' + (e.side === 'home' ? home.short : away.short) + ')';
       flash.classList.remove('hidden');
       if (liveFlashTimer) { clearTimeout(liveFlashTimer); liveFlashTimer = null; }
       liveFlashTimer = setTimeout(() => flash.classList.add('hidden'), 1600);
       $('#live-ticker').textContent = e.min + "' · But de " + e.playerName + (e.assistName ? ' (passe de ' + e.assistName + ')' : '');
+
+      if (liveGoalTimer) { clearTimeout(liveGoalTimer); liveGoalTimer = null; }
+      liveGoalTimer = setTimeout(() => {
+        liveGoalTimer = null;
+        if ($('#live-pitch').classList.contains('hidden')) return;
+        ball.style.left = '50%';
+        ball.style.top = '50%';
+        goalLock = false;
+        carrier = null;
+        const inHalf = !$('#live-halftime').classList.contains('hidden');
+        const over = minute >= 90;
+        if (!inHalf && !over && !liveMoveTimer) liveMoveTimer = setInterval(moveStep, MOVE_MS);
+      }, 1500);
     };
 
     const handle = (e) => {
@@ -972,6 +1020,7 @@ let matchHalfTimer = null;
       if (matchTimer) { clearInterval(matchTimer); matchTimer = null; }
       if (matchHalfTimer) { clearTimeout(matchHalfTimer); matchHalfTimer = null; }
       if (liveMoveTimer) { clearInterval(liveMoveTimer); liveMoveTimer = null; }
+      if (liveGoalTimer) { clearTimeout(liveGoalTimer); liveGoalTimer = null; }
     };
 
     const finish = () => {
@@ -1042,6 +1091,7 @@ let matchHalfTimer = null;
     if (matchHalfTimer) { clearTimeout(matchHalfTimer); matchHalfTimer = null; }
     if (liveMoveTimer) { clearInterval(liveMoveTimer); liveMoveTimer = null; }
     if (liveFlashTimer) { clearTimeout(liveFlashTimer); liveFlashTimer = null; }
+    if (liveGoalTimer) { clearTimeout(liveGoalTimer); liveGoalTimer = null; }
     const overlay = $('#live-pitch');
     if (overlay) overlay.classList.add('hidden');
     document.body.classList.remove('live-open');
