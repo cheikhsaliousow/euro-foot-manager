@@ -1,0 +1,183 @@
+/* ============================================================
+   Euro Foot Manager — écran de création (style Euro Coach)
+   ============================================================ */
+
+#start-screen.start-screen {
+  background: #eef2f7 url('../assets/bg-start.jpg') center center / cover no-repeat;
+}
+
+#start-screen::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .34) 0%, rgba(255, 255, 255, .58) 45%, rgba(255, 255, 255, .82) 100%);
+}
+
+#start-screen > div {
+  position: relative;
+  z-index: 1;
+}
+
+#start-screen .start-shell {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  min-height: 100vh;
+}
+
+#start-screen .start-main {
+  background: transparent;
+  color: #0f172a;
+}
+
+#start-screen .start-main h2 {
+  letter-spacing: -.015em;
+  text-shadow: 0 1px 1px rgba(255, 255, 255, .6);
+}
+
+#start-screen .start-main label { color: #334155; }
+
+#start-screen .start-main input[type="text"] {
+  width: 100%;
+  background: #ffffff;
+  border: 1px solid #dbe2ea;
+  border-radius: 10px;
+  padding: .65rem .8rem;
+  font-size: 12px;
+  color: #0f172a;
+  outline: none;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+
+#start-screen .start-main input[type="text"]:focus {
+  border-color: #0f172a;
+  box-shadow: 0 0 0 3px rgba(15, 23, 42, .08);
+}
+
+#start-screen .start-main input::placeholder { color: #94a3b8; }
+
+.brand-accent {
+  width: 2px;
+  height: 18px;
+  border-radius: 999px;
+  background: #f59e0b;
+  flex: none;
+}
+
+/* Tuiles pays / championnats */
+#start-screen .start-choice {
+  background: rgba(255, 255, 255, .58);
+  border: 1px solid rgba(255, 255, 255, .8);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, .08);
+  transition: border-color .15s ease, background .15s ease, box-shadow .15s ease, color .15s ease;
+  cursor: pointer;
+  color: #0f172a;
+}
+
+#start-screen .start-choice:hover {
+  background: rgba(255, 255, 255, .78);
+  border-color: rgba(203, 213, 225, .95);
+}
+
+#start-screen .start-choice--active,
+#start-screen .start-choice--active:hover {
+  background: #0f172a;
+  border-color: #0f172a;
+  color: #ffffff;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, .22);
+}
+
+#start-screen .start-choice-check { border-color: #cbd5e1; }
+
+#start-screen .start-choice-check--on {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #0f172a;
+}
+
+#start-screen .start-subpanel {
+  background: rgba(255, 255, 255, .62);
+  border: 1px solid rgba(255, 255, 255, .85);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, .08);
+}
+
+/* Progression */
+#start-screen #start-progress span {
+  display: block;
+  width: 24px;
+  height: 4px;
+  border-radius: 999px;
+  transition: background .2s ease;
+}
+
+#start-screen .start-progress-on { background: #0f172a; }
+#start-screen .start-progress-off { background: #cbd5e1; }
+
+/* Boutons */
+#start-screen .start-primary {
+  background: #0f172a;
+  border: 1px solid #0f172a;
+  color: #ffffff;
+  transition: background .15s ease;
+}
+
+#start-screen .start-primary:hover { background: #1e293b; border-color: #1e293b; }
+
+#start-screen .start-secondary {
+  background: #ffffff;
+  border: 1px solid #dbe2ea;
+  color: #334155;
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+
+#start-screen .start-secondary:hover {
+  background: #f8fafc;
+  border-color: #94a3b8;
+  color: #0f172a;
+}
+
+#start-screen .start-secondary.invisible { visibility: hidden; }
+
+#start-screen #start-error:not(.hidden) {
+  background: #fff1f2;
+  border: 1px solid #fecdd3;
+  color: #be123c;
+  border-radius: 9px;
+  padding: .5rem .7rem;
+}
+
+/* Cartes de club (thème clair) */
+#start-screen .club-pick {
+  background: rgba(255, 255, 255, .72);
+  border: 1px solid rgba(255, 255, 255, .9);
+  color: #0f172a;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, .06);
+}
+
+#start-screen .club-pick:hover {
+  background: #ffffff;
+  border-color: #cbd5e1;
+}
+
+#start-screen .club-pick.is-selected {
+  background: #ffffff;
+  border-color: #0f172a;
+  box-shadow: 0 0 0 1px #0f172a;
+}
+
+#start-screen .club-pick__name { color: #0f172a; }
+#start-screen .club-pick__meta { color: #64748b; }
+
+#start-screen .country-flag-svg { display: block; }
+
+@media (max-width: 640px) {
+  #start-screen .start-main { padding: 16px 18px; }
+  #start-screen .start-main h2 { font-size: 18px; }
+  #start-country-list { max-height: calc(100dvh - 220px); }
+}

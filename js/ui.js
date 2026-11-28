@@ -916,15 +916,88 @@
     showModal('news-modal');
   }
 
-  /* ── Écran de démarrage ─────────────────────────────────── */
+  /* ── Écran de démarrage (style Euro Coach) ──────────────── */
+  let startStep = 1;
+  let selectedCountry = '';
+
+  function countriesOf() {
+    const list = [];
+    D.LEAGUES.forEach(league => {
+      let entry = list.find(item => item.name === league.country);
+      if (!entry) {
+        entry = {
+          name: league.country,
+          code: league.code,
+          flag: league.clubs[0] ? league.clubs[0].flag : '',
+          leagues: []
+        };
+        list.push(entry);
+      }
+      entry.leagues.push(league);
+    });
+    return list;
+  }
+
+  const leaguesOfCountry = (name) => D.LEAGUES.filter(league => league.country === name);
+
+  function flagSVG(code) {
+    const flags = window.EFM && window.EFM.flags;
+    return flags ? flags.countryFlagSVG(code, 18) : '';
+  }
+
+  function showStartError(message) {
+    const el = $('#start-error');
+    if (!el) return;
+    el.textContent = message;
+    el.classList.remove('hidden');
+  }
+
+  function hideStartError() {
+    const el = $('#start-error');
+    if (el) el.classList.add('hidden');
+  }
+
+  function renderCountries() {
+    const list = $('#start-country-list');
+    if (!list) return;
+    list.innerHTML = countriesOf().map(country => {
+      const active = country.name === selectedCountry;
+      return '<button type="button" data-country="' + esc(country.name) + '" title="' + esc(country.name) + '" class="start-choice ' + (active ? 'start-choice--active' : '') + ' relative aspect-square rounded-md p-1 flex flex-col items-center justify-center gap-0.5 text-center transition overflow-hidden">' +
+        '<span class="inline-flex items-center justify-center overflow-hidden rounded-[3px] border border-black/10 shadow-sm bg-white">' + flagSVG(country.code) + '</span>' +
+        '<span class="block text-[8px] font-semibold leading-[1.05] break-words px-0.5">' + esc(country.name) + '</span>' +
+        '<span class="block text-[7px] leading-none ' + (active ? 'text-slate-300' : 'text-slate-500') + '">' + country.leagues.length + ' division' + (country.leagues.length > 1 ? 's' : '') + '</span>' +
+        '<span class="start-choice-check absolute right-0.5 top-0.5 w-2.5 h-2.5 rounded-full border-2 grid place-items-center ' + (active ? 'start-choice-check--on' : '') + '">' + (active ? '<i data-lucide="check" class="w-2 h-2"></i>' : '') + '</span>' +
+      '</button>';
+    }).join('');
+    refreshIcons();
+  }
+
+  function renderLeagues() {
+    const list = $('#start-league-list');
+    if (!list) return;
+    const leagues = leaguesOfCountry(selectedCountry);
+    list.innerHTML = leagues.map(league => {
+      const active = league.id === selectedLeagueId;
+      return '<button type="button" data-league="' + league.id + '" class="start-choice ' + (active ? 'start-choice--active' : '') + ' rounded-xl px-3 py-2.5 text-left transition flex items-center gap-2.5">' +
+        '<span class="w-7 h-7 rounded-lg grid place-items-center text-[9px] font-bold ' + (active ? 'bg-white/15 text-white' : 'bg-slate-100 text-slate-600') + '">' + (league.division === 1 ? 'D1' : 'D2') + '</span>' +
+        '<span class="min-w-0 flex-1"><span class="block text-[11px] font-semibold ' + (active ? 'text-white' : 'text-slate-900') + ' truncate">' + esc(league.name) + '</span><span class="block text-[8.5px] ' + (active ? 'text-slate-300' : 'text-slate-500') + '">' + league.clubs.length + ' clubs</span></span>' +
+        '<span class="start-choice-check w-4 h-4 rounded-full border-2 grid place-items-center ' + (active ? 'start-choice-check--on' : '') + '">' + (active ? '<i data-lucide="check" class="w-2.5 h-2.5"></i>' : '') + '</span>' +
+      '</button>';
+    }).join('');
+    refreshIcons();
+  }
+
   function renderClubGrid() {
     const grid = $('#start-club-grid');
     if (!grid) return;
-    if (!state && D.LEAGUE_BY_ID[selectedLeagueId]) D.setActiveLeague(selectedLeagueId);
-    const league = leagueOf(state);
+    const league = D.LEAGUE_BY_ID[selectedLeagueId];
+    if (!league) { grid.innerHTML = ''; return; }
+    if (!state) D.setActiveLeague(league.id);
     const info = $('#start-league-info');
-    if (info) info.textContent = league.country + ' · ' + league.clubs.length + ' clubs · ' + Math.round(league.clubs.reduce((a, c) => a + c.rating, 0) / Math.max(1, league.clubs.length)) + ' de note moyenne';
-    grid.innerHTML = D.CLUBS.map(club =>
+    if (info) {
+      info.textContent = league.country + ' · ' + league.clubs.length + ' clubs · ' + league.name;
+    }
+    grid.innerHTML = league.clubs.map(club =>
       '<button type="button" class="club-pick ' + (selectedClubId === club.id ? 'is-selected' : '') + '" data-club-id="' + club.id + '">' +
         crest(club, 'sm') +
         '<span class="min-w-0 flex-1"><span class="club-pick__name block truncate">' + esc(club.name) + '</span><span class="club-pick__meta block">' + club.city + ' · ' + money(club.budget) + '</span><span class="club-pick__meta block">' + esc(club.stadiumName) + '</span><span class="block mt-0.5">' + stars(club.rating) + '</span></span>' +
@@ -932,31 +1005,54 @@
   }
 
   function showStartStep(n) {
+    startStep = n;
     document.querySelectorAll('[data-start-step]').forEach(el => el.classList.toggle('hidden', el.dataset.startStep !== String(n)));
-    document.querySelectorAll('[data-step-dot]').forEach(el => el.classList.toggle('is-on', Number(el.dataset.stepDot) <= n));
-    $('#start-step-label').textContent = 'Étape ' + n + ' / 3 — ' + (n === 1 ? 'Le manager' : n === 2 ? 'Championnat et club' : 'L\'objectif');
+    const labels = { 1: 'Le manager', 2: 'Le pays', 3: 'Le club', 4: 'L\'objectif' };
+    const label = $('#start-step-label');
+    if (label) label.textContent = 'Étape ' + n + ' sur 4 — ' + labels[n];
+    const mobile = $('#start-mobile-step');
+    if (mobile) mobile.textContent = n + ' / 4';
+    document.querySelectorAll('#start-progress span').forEach((el, index) => {
+      el.className = index < n ? 'start-progress-on' : 'start-progress-off';
+    });
+    const back = $('#start-back');
+    const next = $('#start-next');
+    if (back) back.classList.toggle('invisible', n === 1);
+    if (next) next.textContent = n === 1 ? 'Choisir mon pays' : n === 2 ? 'Choisir mon club' : n === 3 ? 'Contrat du président' : 'Signer et commencer';
+
+    hideStartError();
+    if (n === 2) renderCountries();
+    if (n === 3) { renderLeagues(); renderClubGrid(); }
+    if (n === 4) renderRecap();
+    refreshIcons();
   }
 
   function renderRecap() {
     const club = clubOf(selectedClubId);
-    const name = $('#manager-name').value.trim() || 'Alex Moreau';
+    if (!club) return;
+    const name = ($('#manager-name').value || '').trim() || 'Alex Moreau';
     const objective = E.objectiveFor(club);
+    const league = D.LEAGUE_BY_ID[selectedLeagueId];
     $('#start-recap').innerHTML =
-      '<div class="rounded-xl border border-white/10 bg-white/[.05] p-4">' +
-        '<div class="flex items-center gap-3">' + crest(club, 'lg') + '<div><p class="text-[9px] font-semibold uppercase tracking-widest text-amber-400">' + club.country + ' · ' + leagueNameOf(state) + ' · ' + club.city + '</p><p class="text-[15px] font-bold">' + esc(club.name) + '</p><p class="text-[10px] text-slate-400">' + stars(club.rating) + '</p></div></div>' +
-        '<div class="mt-4 grid grid-cols-3 gap-2 text-center">' +
-          '<div class="rounded-lg bg-white/[.06] border border-white/10 p-2"><p class="text-[8px] uppercase tracking-wider text-slate-400">Budget</p><p class="text-[12px] font-bold mt-0.5">' + money(club.budget) + '</p></div>' +
-          '<div class="rounded-lg bg-white/[.06] border border-white/10 p-2"><p class="text-[8px] uppercase tracking-wider text-slate-400">Stade</p><p class="text-[12px] font-bold mt-0.5">' + club.stadium.toLocaleString('fr-FR') + '</p><p class="text-[7.5px] text-slate-500 truncate">' + esc(club.stadiumName) + '</p></div>' +
-          '<div class="rounded-lg bg-white/[.06] border border-white/10 p-2"><p class="text-[8px] uppercase tracking-wider text-slate-400">Effectif</p><p class="text-[12px] font-bold mt-0.5">21 joueurs</p></div>' +
+      '<div class="start-subpanel rounded-xl p-4">' +
+        '<div class="flex items-center gap-3">' + crest(club, 'lg') +
+          '<div class="min-w-0"><p class="text-[9px] font-semibold uppercase tracking-widest text-emerald-700">' + esc(club.country) + ' · ' + esc(league ? league.name : '') + '</p>' +
+          '<p class="text-[15px] font-bold text-slate-900">' + esc(club.name) + '</p>' +
+          '<p class="text-[10px] text-slate-500">' + stars(club.rating) + '</p></div>' +
         '</div>' +
-        '<div class="mt-3 rounded-lg bg-amber-400/10 border border-amber-400/25 p-3"><p class="text-[9px] font-bold uppercase tracking-wider text-amber-300">Objectif du président</p><p class="text-[11px] text-slate-200 mt-1">' + objective.text + '</p></div>' +
-        '<p class="text-[9.5px] text-slate-400 mt-3">Manager : <b class="text-slate-200">' + esc(name) + '</b> · Saison 2026-2027 · ' + D.CLUBS.length + ' clubs</p>' +
+        '<div class="mt-4 grid grid-cols-3 gap-2 text-center">' +
+          '<div class="rounded-lg bg-white/70 border border-white/80 p-2"><p class="text-[8px] uppercase tracking-wider text-slate-500">Budget</p><p class="text-[12px] font-bold text-slate-900 mt-0.5">' + money(club.budget) + '</p></div>' +
+          '<div class="rounded-lg bg-white/70 border border-white/80 p-2"><p class="text-[8px] uppercase tracking-wider text-slate-500">Stade</p><p class="text-[12px] font-bold text-slate-900 mt-0.5">' + club.stadium.toLocaleString('fr-FR') + '</p><p class="text-[7.5px] text-slate-500 truncate">' + esc(club.stadiumName) + '</p></div>' +
+          '<div class="rounded-lg bg-white/70 border border-white/80 p-2"><p class="text-[8px] uppercase tracking-wider text-slate-500">Effectif</p><p class="text-[12px] font-bold text-slate-900 mt-0.5">21 joueurs</p></div>' +
+        '</div>' +
+        '<div class="mt-3 rounded-lg bg-amber-50 border border-amber-200 p-3"><p class="text-[9px] font-bold uppercase tracking-wider text-amber-700">Objectif du président</p><p class="text-[11px] text-slate-700 mt-1">' + objective.text + '</p></div>' +
+        '<p class="text-[9.5px] text-slate-500 mt-3">Manager : <b class="text-slate-700">' + esc(name) + '</b> · Saison 2026-2027 · ' + (league ? league.clubs.length : 0) + ' clubs</p>' +
       '</div>';
   }
 
   function kickoff() {
     const name = ($('#manager-name').value || '').trim() || 'Alex Moreau';
-    if (!selectedClubId) return;
+    if (!selectedClubId) { showStartError('Choisissez un club.'); return; }
     D.setActiveLeague(selectedLeagueId);
     state = E.newGame(name, selectedClubId, selectedLeagueId);
     E.save(state);
@@ -964,40 +1060,84 @@
     toast('Bienvenue, ' + state.manager + ' ! La saison commence.');
   }
 
-  function bindStart() {
-    $('#start-next-1').addEventListener('click', () => {
+  function startNext() {
+    if (startStep === 1) {
       const name = ($('#manager-name').value || '').trim();
-      if (!name) { $('#manager-name').focus(); $('#manager-name').classList.add('border-rose-400'); return; }
-      $('#manager-name').classList.remove('border-rose-400');
+      if (!name) { showStartError('Indiquez le nom du manager.'); $('#manager-name').focus(); return; }
       showStartStep(2);
-    });
-    $('#manager-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#start-next-1').click(); });
-    const select = $('#start-league-select');
-    if (select) {
-      select.innerHTML = D.LEAGUES.map(l => '<option value="' + l.id + '">' + l.country + ' — ' + l.name + ' (' + l.clubs.length + ' clubs)</option>').join('');
-      select.value = selectedLeagueId;
-      select.addEventListener('change', () => {
-        selectedLeagueId = select.value;
+      return;
+    }
+    if (startStep === 2) {
+      if (!selectedCountry) { showStartError('Choisissez un pays.'); return; }
+      const leagues = leaguesOfCountry(selectedCountry);
+      if (!leagues.some(league => league.id === selectedLeagueId)) selectedLeagueId = leagues[0].id;
+      D.setActiveLeague(selectedLeagueId);
+      showStartStep(3);
+      return;
+    }
+    if (startStep === 3) {
+      if (!selectedClubId) { showStartError('Choisissez un club.'); return; }
+      showStartStep(4);
+      return;
+    }
+    kickoff();
+  }
+
+  function startBack() {
+    if (startStep <= 1) return;
+    showStartStep(startStep - 1);
+  }
+
+  function bindStart() {
+    const next = $('#start-next');
+    if (next) next.addEventListener('click', startNext);
+    const back = $('#start-back');
+    if (back) back.addEventListener('click', startBack);
+
+    const nameInput = $('#manager-name');
+    if (nameInput) {
+      nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') startNext(); });
+      nameInput.addEventListener('input', hideStartError);
+    }
+
+    const countries = $('#start-country-list');
+    if (countries) {
+      countries.addEventListener('click', (e) => {
+        const button = e.target.closest('[data-country]');
+        if (!button) return;
+        selectedCountry = button.dataset.country;
+        const leagues = leaguesOfCountry(selectedCountry);
+        selectedLeagueId = leagues[0] ? leagues[0].id : selectedLeagueId;
         selectedClubId = null;
-        $('#start-next-2').disabled = true;
-        renderClubGrid();
+        hideStartError();
+        renderCountries();
       });
     }
-    $('#start-club-grid').addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-club-id]');
-      if (!btn) return;
-      selectedClubId = btn.dataset.clubId;
-      renderClubGrid();
-      $('#start-next-2').disabled = false;
-    });
-    $('#start-next-2').addEventListener('click', () => {
-      if (!selectedClubId) return;
-      renderRecap();
-      showStartStep(3);
-    });
-    $('#start-back-2').addEventListener('click', () => showStartStep(1));
-    $('#start-back-3').addEventListener('click', () => showStartStep(2));
-    $('#start-kickoff').addEventListener('click', kickoff);
+
+    const leagues = $('#start-league-list');
+    if (leagues) {
+      leagues.addEventListener('click', (e) => {
+        const button = e.target.closest('[data-league]');
+        if (!button) return;
+        selectedLeagueId = button.dataset.league;
+        selectedClubId = null;
+        D.setActiveLeague(selectedLeagueId);
+        renderLeagues();
+        renderClubGrid();
+        hideStartError();
+      });
+    }
+
+    const clubs = $('#start-club-grid');
+    if (clubs) {
+      clubs.addEventListener('click', (e) => {
+        const button = e.target.closest('[data-club-id]');
+        if (!button) return;
+        selectedClubId = button.dataset.clubId;
+        renderClubGrid();
+        hideStartError();
+      });
+    }
   }
 
   function startGame() {
@@ -1094,12 +1234,12 @@
           }
           case 'reset-game':
             if (window.confirm('Effacer cette carrière et repartir de zéro ?')) {
-              E.clearSave(); state = null; selectedClubId = null;
+              E.clearSave(); state = null; selectedClubId = null; selectedCountry = '';
+              selectedLeagueId = (D.LEAGUES.find(l => l.id === 'fr') || D.LEAGUES[0] || {}).id || 'fr';
               $('#app-header').classList.add('hidden');
               const nav = $('#bottom-nav'); nav.classList.add('hidden'); nav.classList.remove('flex');
               $('#start-screen').classList.remove('hidden');
               $('#manager-name').value = 'Alex Moreau';
-              renderClubGrid();
               showStartStep(1);
               window.scrollTo(0, 0);
             }

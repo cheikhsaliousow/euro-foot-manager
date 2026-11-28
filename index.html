@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="css/game.css">
   <link rel="stylesheet" href="css/coach-base.css">
   <link rel="stylesheet" href="css/profile.css">
+  <link rel="stylesheet" href="css/start.css">
 </head>
 
 <body class="text-slate-900 min-h-screen">
@@ -25,74 +26,81 @@
   </div>
 </div>
 
-<!-- ══════════════ ÉCRAN DE CRÉATION DE CARRIÈRE ══════════════ -->
-<div id="start-screen" class="hidden fixed inset-0 z-[60] overflow-y-auto bg-slate-950 text-white">
-  <div class="start-bg" aria-hidden="true"></div>
-  <div class="relative z-10 max-w-4xl mx-auto min-h-screen px-5 py-8 md:p-10 flex flex-col justify-center">
+<!-- ══════════════ ÉCRAN DE CRÉATION DE CARRIÈRE (style Euro Coach) ══════════════ -->
+<div id="start-screen" class="start-screen hidden fixed inset-0 z-[60] overflow-y-auto">
+  <div class="min-h-full w-full">
+    <div class="start-shell w-full min-h-screen">
+      <main class="start-main w-full max-w-4xl mx-auto min-h-screen p-6 md:p-10 flex flex-col">
 
-    <div class="mb-6 md:mb-8">
-      <p class="text-[10px] font-semibold uppercase tracking-[.24em] text-amber-400">Gestion · Football · Europe</p>
-      <h1 class="mt-2 text-3xl md:text-[40px] leading-none font-bold tracking-tight">EURO <span class="text-amber-400">FOOT</span> MANAGER</h1>
-      <p class="mt-2 text-[12px] text-slate-400 max-w-lg">Prenez les rênes d'un club, composez votre onze, recrutez et écrivez votre légende à travers l'Europe.</p>
+        <div class="flex items-center justify-between mb-6 pb-5 border-b border-slate-200/70">
+          <div class="flex items-center gap-2.5 rounded-xl bg-white/85 backdrop-blur-md px-3 py-1.5 shadow-sm">
+            <span class="brand-accent" aria-hidden="true"></span>
+            <div>
+              <p class="text-[13px] font-semibold text-slate-900">Euro Foot Manager</p>
+              <p class="text-[9px] text-slate-500">Gestion de club · Europe</p>
+            </div>
+          </div>
+          <span id="start-mobile-step" class="text-[9px] font-semibold text-slate-500">1 / 4</span>
+        </div>
+
+        <div class="flex items-center justify-between gap-3 mb-5">
+          <div>
+            <p class="text-[9px] font-semibold uppercase tracking-[.2em] text-emerald-700">Nouvelle carrière</p>
+            <p id="start-step-label" class="text-[10px] text-slate-500 mt-0.5">Étape 1 sur 4 — Le manager</p>
+          </div>
+          <div id="start-progress" class="flex items-center gap-1.5">
+            <span class="start-progress-on"></span>
+            <span class="start-progress-off"></span>
+            <span class="start-progress-off"></span>
+            <span class="start-progress-off"></span>
+          </div>
+        </div>
+
+        <div class="flex-1 flex flex-col">
+
+          <!-- Étape 1 : manager -->
+          <section data-start-step="1">
+            <h2 class="text-[22px] font-semibold text-slate-900">Qui êtes-vous, coach ?</h2>
+            <p class="text-[11px] text-slate-600 mt-1">Votre nom apparaîtra dans les médias et l'histoire du club.</p>
+            <label class="block mt-5 text-[9px] font-semibold uppercase tracking-wider text-slate-500" for="manager-name">Nom du manager</label>
+            <input id="manager-name" type="text" maxlength="28" autocomplete="off" placeholder="Ex. Alex Moreau"
+              class="mt-1 w-full bg-white border border-slate-200 rounded-lg px-3 py-2.5 text-[12px] text-slate-900 outline-none focus:border-slate-400">
+            <p class="text-[9px] text-slate-500 mt-3">Astuce : votre progression est sauvegardée automatiquement dans ce navigateur.</p>
+          </section>
+
+          <!-- Étape 2 : pays -->
+          <section data-start-step="2" class="hidden">
+            <h2 class="text-[22px] font-semibold text-slate-900">Choisissez votre pays</h2>
+            <p class="text-[11px] text-slate-600 mt-1">Les pays affichés sont ceux réellement disponibles dans le jeu.</p>
+            <div class="mt-4 grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-1 max-h-[calc(100vh-250px)] overflow-y-auto pr-1" id="start-country-list"></div>
+          </section>
+
+          <!-- Étape 3 : championnat + club -->
+          <section data-start-step="3" class="hidden">
+            <h2 class="text-[22px] font-semibold text-slate-900">Choisissez votre club</h2>
+            <p class="text-[11px] text-slate-600 mt-1">Deux divisions par pays. Le budget et l'objectif dépendent de votre choix.</p>
+            <div id="start-league-list" class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+            <p id="start-league-info" class="mt-3 text-[10px] text-slate-500"></p>
+            <div id="start-club-grid" class="mt-2 grid grid-cols-2 md:grid-cols-3 gap-2 max-h-[38vh] overflow-y-auto pr-1"></div>
+          </section>
+
+          <!-- Étape 4 : objectif -->
+          <section data-start-step="4" class="hidden">
+            <h2 class="text-[22px] font-semibold text-slate-900">Prêt à démarrer ?</h2>
+            <p class="text-[11px] text-slate-600 mt-1">Vérifiez la configuration de votre nouvelle carrière.</p>
+            <div id="start-recap" class="mt-4"></div>
+          </section>
+
+          <p id="start-error" class="mt-3 text-[10px] text-rose-600 hidden"></p>
+
+          <div class="mt-auto pt-5 flex items-center justify-between gap-2">
+            <button type="button" id="start-back" class="start-secondary rounded-lg transition px-4 py-2.5 text-[11px] font-semibold">Retour</button>
+            <button type="button" id="start-next" class="start-primary rounded-lg transition px-5 py-2.5 text-[11px] font-semibold">Choisir mon pays</button>
+          </div>
+
+        </div>
+      </main>
     </div>
-
-    <div class="start-card rounded-2xl border border-white/10 bg-white/[.06] backdrop-blur-md p-5 md:p-8">
-
-      <div class="flex items-center justify-between gap-4 mb-6">
-        <div class="flex items-center gap-2" id="start-steps">
-          <span class="start-dot is-on" data-step-dot="1"></span>
-          <span class="start-dot" data-step-dot="2"></span>
-          <span class="start-dot" data-step-dot="3"></span>
-        </div>
-        <p class="text-[10px] font-semibold uppercase tracking-widest text-slate-400" id="start-step-label">Étape 1 / 3 — Le manager</p>
-      </div>
-
-      <!-- Étape 1 : manager -->
-      <div data-start-step="1">
-        <h2 class="text-[18px] font-semibold">Qui êtes-vous, coach ?</h2>
-        <p class="mt-1 text-[12px] text-slate-400">Votre nom apparaîtra dans les médias et l'histoire du club.</p>
-        <label class="block mt-5 text-[10px] font-semibold uppercase tracking-wider text-slate-400" for="manager-name">Nom du manager</label>
-        <input id="manager-name" type="text" maxlength="28" autocomplete="off" value=""
-          class="mt-1.5 w-full rounded-xl border border-white/15 bg-white/[.07] px-4 py-3 text-[14px] font-medium text-white outline-none transition focus:border-amber-400/70 focus:bg-white/10 placeholder:text-slate-500"
-          placeholder="Ex. Alex Moreau">
-        <button type="button" id="start-next-1" class="mt-4 w-full rounded-xl bg-amber-400 px-4 py-3 text-[13px] font-bold text-slate-950 transition hover:bg-amber-300">
-          Choisir mon club
-        </button>
-      </div>
-
-      <!-- Étape 2 : club -->
-      <div data-start-step="2" class="hidden">
-        <h2 class="text-[18px] font-semibold">Choisissez votre club</h2>
-        <p class="mt-1 text-[12px] text-slate-400">20 championnats, 379 clubs, 10 pays. Le budget et l'objectif dépendent de votre choix.</p>
-        <label class="block mt-4 text-[10px] font-semibold uppercase tracking-wider text-slate-400" for="start-league-select">Championnat</label>
-        <select id="start-league-select"
-          class="mt-1.5 w-full rounded-xl border border-white/15 bg-white/[.07] px-4 py-3 text-[13px] font-medium text-white outline-none transition focus:border-amber-400/70 focus:bg-slate-900"></select>
-        <p id="start-league-info" class="mt-1.5 text-[10px] text-slate-500"></p>
-        <div id="start-club-grid" class="mt-3 grid grid-cols-2 md:grid-cols-3 gap-2.5 max-h-[42vh] overflow-y-auto pr-1"></div>
-        <div class="mt-4 flex items-center gap-2">
-          <button type="button" id="start-back-2" class="rounded-xl border border-white/15 px-4 py-3 text-[12px] font-semibold text-slate-300 transition hover:bg-white/10">Retour</button>
-          <button type="button" id="start-next-2" class="flex-1 rounded-xl bg-amber-400 px-4 py-3 text-[13px] font-bold text-slate-950 transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-40" disabled>
-            Valider le club
-          </button>
-        </div>
-      </div>
-
-      <!-- Étape 3 : objectif -->
-      <div data-start-step="3" class="hidden">
-        <h2 class="text-[18px] font-semibold">Le contrat du président</h2>
-        <p class="mt-1 text-[12px] text-slate-400">Voici votre mission pour la saison 2026-2027.</p>
-        <div id="start-recap" class="mt-4"></div>
-        <div class="mt-4 flex items-center gap-2">
-          <button type="button" id="start-back-3" class="rounded-xl border border-white/15 px-4 py-3 text-[12px] font-semibold text-slate-300 transition hover:bg-white/10">Retour</button>
-          <button type="button" id="start-kickoff" class="flex-1 rounded-xl bg-amber-400 px-4 py-3 text-[13px] font-bold text-slate-950 transition hover:bg-amber-300">
-            Signer et commencer
-          </button>
-        </div>
-      </div>
-
-    </div>
-
-    <p class="mt-4 text-[10px] text-slate-500">Astuce : votre progression est sauvegardée automatiquement dans ce navigateur.</p>
   </div>
 </div>
 
@@ -240,6 +248,7 @@
   </div>
 </div>
 
+<script src="js/flags.js"></script>
 <script src="js/data-real.js"></script>
 <script src="js/data.js"></script>
 <script src="js/engine.js"></script>
