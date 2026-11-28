@@ -258,62 +258,160 @@ function stepClub() {
 }
 
 
-/* ── Profil joueur ── */
-function bar(label, value) {
+/* ── Profil joueur (v2) ── */
+const LEAGUE_COLORS = {
+  fr: '#1e40af', en: '#b91c1c', es: '#b45309', it: '#15803d', de: '#111827',
+  pt: '#047857', nl: '#ea580c', be: '#7c3aed', tr: '#dc2626', pl: '#be123c'
+};
+const POSITION_COLORS = { GK: '#f59e0b', DF: '#2563eb', MF: '#16a34a', FW: '#dc2626' };
+
+function initialsOf(name) {
+  return String(name || '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+}
+
+function ratingColor(value) {
+  if (value >= 85) return '#d4a017';
+  if (value >= 75) return '#94a3b8';
+  return '#b45309';
+}
+
+function bar(label, value, strong) {
   const color = value >= 80 ? '#16a34a' : value >= 65 ? '#f59e0b' : '#ef4444';
-  return `<div class="efm-attr"><span>${label}</span><i><b style="width:${value}%;background:${color}"></b></i><em>${value}</em></div>`;
+  return `<div class="efm-attr ${strong ? 'is-strong' : ''}"><span>${label}</span><i><b style="width:${value}%;background:${color}"></b></i><em>${value}</em></div>`;
+}
+
+function radarSVG(player) {
+  const a = player.attributes || {};
+  const t = a.technique || {};
+  const m = a.mental || {};
+  const p = a.physique || {};
+  const axes = [
+    ['VIT', p.vitesse || 50],
+    ['TIR', t.finition || 50],
+    ['PAS', t.passe || 50],
+    ['DRI', t.dribble || 50],
+    ['DEF', Math.round(((m.placement || 50) + (p.force || 50)) / 2)],
+    ['PHY', Math.round(((p.endurance || 50) + (p.force || 50)) / 2)]
+  ];
+  const cx = 90, cy = 84, r = 62;
+  const point = (index, ratio) => {
+    const angle = (Math.PI * 2 * index) / axes.length - Math.PI / 2;
+    return [cx + Math.cos(angle) * r * ratio, cy + Math.sin(angle) * r * ratio];
+  };
+  const rings = [0.33, 0.66, 1].map(ratio => {
+    const pts = axes.map((_, i) => point(i, ratio).map(v => v.toFixed(1)).join(',')).join(' ');
+    return `<polygon points="${pts}" fill="none" stroke="#e2e8f0" stroke-width="1"/>`;
+  }).join('');
+  const shape = axes.map(([, value], i) => point(i, Math.max(0.15, value / 100)).map(v => v.toFixed(1)).join(',')).join(' ');
+  const labels = axes.map(([label], i) => {
+    const [x, y] = point(i, 1.24);
+    return `<text x="${x.toFixed(1)}" y="${(y + 3).toFixed(1)}" text-anchor="middle" font-size="7.5" fill="#94a3b8" font-weight="700">${label}</text>`;
+  }).join('');
+  return `<svg class="efm-radar" viewBox="0 0 180 170" aria-hidden="true">${rings}<polygon points="${shape}" fill="rgba(15,23,42,.16)" stroke="#0f172a" stroke-width="1.6"/>${labels}</svg>`;
+}
+
+function toast(text) {
+  const el = document.createElement('div');
+  el.className = 'efm-toast';
+  el.textContent = text;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 2200);
 }
 
 function openPlayerProfile(player) {
   document.getElementById('efm-player-modal')?.remove();
+  const league = LEAGUES.find(l => l.id === state.leagueId);
+  const club = league ? league.clubs.find(c => c.id === state.clubId) : null;
+  const color = LEAGUE_COLORS[state.leagueId] || '#0f172a';
   const a = player.attributes || {};
+  const s = player.season || {};
+  const positionColor = POSITION_COLORS[player.pos] || '#475569';
+
+  const all = [
+    ...Object.entries(a.technique || {}).map(([k, v]) => ({ k, v })),
+    ...Object.entries(a.mental || {}).map(([k, v]) => ({ k, v })),
+    ...Object.entries(a.physique || {}).map(([k, v]) => ({ k, v }))
+  ];
+  const top = new Set(all.sort((x, y) => y.v - x.v).slice(0, 3).map(item => item.k));
   const block = (title, obj) => obj ? `
     <div class="efm-profile__block">
       <p class="efm-profile__title">${title}</p>
-      ${Object.entries(obj).map(([k, v]) => bar(k.replace(/_/g, ' '), v)).join('')}
+      ${Object.entries(obj).map(([k, v]) => bar(k.replace(/_/g, ' '), v, top.has(k))).join('')}
     </div>` : '';
-  const s = player.season || {};
+
+  const form = [0, 1, 2].map(i => `<span class="efm-form-dot" style="opacity:${0.35 + i * 0.25}"></span>`).join('');
+  const scoreColor = ratingColor(player.overall);
 
   const modal = document.createElement('div');
   modal.id = 'efm-player-modal';
   modal.className = 'efm-modal';
   modal.innerHTML = `
-    <div class="efm-profile">
+    <div class="efm-profile" style="--club:${color}">
+      <button type="button" class="efm-profile__close" id="efm-profile-close" aria-label="Fermer">✕</button>
+
       <div class="efm-profile__head">
-        <div>
-          <p class="efm-profile__num">#${player.number} · ${player.detail || player.pos}</p>
-          <h2 class="efm-profile__name">${player.name}</h2>
-          <p class="efm-profile__meta">${player.age} ans · ${player.nationality} · ${player.height} cm · ${player.weight} kg · pied ${player.foot}</p>
+        <div class="efm-crest" style="background:linear-gradient(140deg, ${color}, #0f172a)">
+          ${initialsOf(club ? club.name : '')}
         </div>
-        <div class="efm-profile__ovr"><b>${player.overall}</b><span>POT ${player.potential}</span></div>
+        <div class="efm-profile__id">
+          <p class="efm-profile__num">#${player.number} <span class="efm-posbadge" style="background:${positionColor}">${player.detail || player.pos}</span></p>
+          <h2 class="efm-profile__name">${player.name}</h2>
+          <p class="efm-profile__club">${club ? club.name : ''} · ${league ? league.name : ''}</p>
+          <p class="efm-profile__meta">
+            ${countryFlagSVG(player.nationCode, 12)} ${player.nationality}
+            <span>·</span> ${player.age} ans
+            <span>·</span> ${player.height} cm
+            <span>·</span> ${player.weight} kg
+            <span>·</span> pied ${player.foot}
+          </p>
+        </div>
+        <div class="efm-ring" style="--ring:${scoreColor}; --pct:${player.overall}">
+          <div class="efm-ring__inner"><b>${player.overall}</b><span>POT ${player.potential}</span></div>
+        </div>
       </div>
 
-      <div class="efm-profile__grid">
-        ${block('Technique', a.technique)}
-        ${block('Mental', a.mental)}
-        ${block('Physique', a.physique)}
-        ${block('Gardien', a.gardien)}
+      <div class="efm-profile__body">
+        <div class="efm-profile__radar">
+          ${radarSVG(player)}
+          <p class="efm-radar__caption">Profil de qualités</p>
+        </div>
+        <div class="efm-profile__grid">
+          ${block('Technique', a.technique)}
+          ${block('Mental', a.mental)}
+          ${block('Physique', a.physique)}
+          ${block('Gardien', a.gardien)}
+        </div>
       </div>
 
       <div class="efm-profile__stats">
         <div><span>Matchs</span><b>${s.apps || 0}</b></div>
         <div><span>Buts</span><b>${s.goals || 0}</b></div>
         <div><span>Passes D.</span><b>${s.assists || 0}</b></div>
+        <div><span>Minutes</span><b>${s.minutes || 0}</b></div>
+        <div><span>Cartons</span><b>${(s.yellow || 0) + (s.red || 0)}</b></div>
         <div><span>Note moy.</span><b>${s.rating ? s.rating.toFixed(1) : '—'}</b></div>
       </div>
 
       <div class="efm-profile__foot">
-        <span>Valeur ${player.valueM.toFixed(1)} M€</span>
-        <span>Salaire ${player.wageK} k€/mois</span>
-        <span>Contrat ${player.contractYears} an${player.contractYears > 1 ? 's' : ''}</span>
-        <span>Forme ${player.form}%</span>
+        <span class="efm-chipinfo">Valeur <b>${player.valueM.toFixed(1)} M€</b></span>
+        <span class="efm-chipinfo">Salaire <b>${player.wageK} k€/mois</b></span>
+        <span class="efm-chipinfo">Contrat <b>${player.contractYears} an${player.contractYears > 1 ? 's' : ''}</b></span>
+        <span class="efm-chipinfo">Forme <b>${player.form}%</b> ${form}</span>
       </div>
 
-      <button type="button" class="efm-primary" id="efm-profile-close">Fermer</button>
+      <div class="efm-profile__actions">
+        <button type="button" data-act="lineup">Titulariser</button>
+        <button type="button" data-act="renew">Renouveler</button>
+        <button type="button" data-act="sell">Mettre en vente</button>
+        <button type="button" data-act="compare">Comparer</button>
+      </div>
     </div>`;
   document.body.appendChild(modal);
   modal.addEventListener('click', event => { if (event.target === modal) modal.remove(); });
   modal.querySelector('#efm-profile-close').addEventListener('click', () => modal.remove());
+  modal.querySelectorAll('[data-act]').forEach(button => {
+    button.addEventListener('click', () => toast('Bientôt disponible : ' + button.textContent.trim()));
+  });
 }
 
 function bindPlayerRows() {
