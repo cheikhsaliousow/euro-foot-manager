@@ -1,0 +1,82 @@
+/* ============================================================
+   Splash Rebellion Dev — copie conforme du réglage Euro Coach
+   (chargé après game.css, donc prioritaire)
+   ============================================================ */
+
+#studio-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: grid;
+  place-items: center;
+  background: #0a1224;
+  color: #f5f7fa;
+  transition: opacity .55s ease, visibility .55s ease;
+}
+
+#studio-splash.is-done {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+#studio-splash .studio-stage {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  text-align: center;
+  animation: studioUp .55s ease both;
+}
+
+#studio-splash .studio-rule {
+  display: flex;
+  gap: 4px;
+  justify-content: center;
+  margin-bottom: 14px;
+}
+
+#studio-splash .studio-rule i {
+  display: block;
+  height: 3px;
+  width: 26px;
+  border-radius: 999px;
+  background: #f59e0b;
+  animation: studioRule 1.2s ease-in-out infinite alternate;
+}
+
+#studio-splash .studio-rule i:nth-child(2) { animation-delay: .15s; }
+#studio-splash .studio-rule i:nth-child(3) { animation-delay: .3s; }
+
+#studio-splash .studio-name {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: .30em;
+  text-indent: .30em;
+  color: #f5f7fa;
+}
+
+#studio-splash .studio-name b {
+  color: #f59e0b;
+  font-weight: 700;
+}
+
+#studio-splash .studio-role {
+  margin-top: 7px;
+  font-size: 9px;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  color: #64748b;
+}
+
+@keyframes studioUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes studioRule {
+  from { opacity: .45; transform: scaleX(.82); }
+  to { opacity: 1; transform: scaleX(1); }
+}
