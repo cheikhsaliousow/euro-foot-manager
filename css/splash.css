@@ -1,6 +1,6 @@
 /* ============================================================
-   Splash Rebellion Dev — copie conforme du réglage Euro Coach
-   (chargé après game.css, donc prioritaire)
+   Splash Rebellion Dev — réplique exacte d'Euro Coach
+   (barre tricolore, DEV en rouge, tagline en minuscules)
    ============================================================ */
 
 #studio-splash {
@@ -26,57 +26,63 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0;
   text-align: center;
-  animation: studioUp .55s ease both;
+  animation: studioUp .6s ease both;
 }
 
+/* Barre tricolore bleu-blanc-rouge */
 #studio-splash .studio-rule {
   display: flex;
-  gap: 4px;
+  align-items: center;
   justify-content: center;
-  margin-bottom: 14px;
+  gap: 7px;
+  margin-bottom: 26px;
 }
 
 #studio-splash .studio-rule i {
   display: block;
-  height: 3px;
-  width: 26px;
-  border-radius: 999px;
-  background: #f59e0b;
-  animation: studioRule 1.2s ease-in-out infinite alternate;
+  height: 5px;
+  width: 36px;
+  border-radius: 2px;
 }
 
-#studio-splash .studio-rule i:nth-child(2) { animation-delay: .15s; }
-#studio-splash .studio-rule i:nth-child(3) { animation-delay: .3s; }
+#studio-splash .studio-rule i:nth-child(1) { background: #e11d48; }
+#studio-splash .studio-rule i:nth-child(2) { background: #f8fafc; }
+#studio-splash .studio-rule i:nth-child(3) { background: #2563eb; }
 
+/* Nom */
 #studio-splash .studio-name {
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 30px;
+  font-weight: 700;
   letter-spacing: .30em;
   text-indent: .30em;
-  color: #f5f7fa;
+  color: #f8fafc;
+  line-height: 1.1;
 }
 
 #studio-splash .studio-name b {
-  color: #f59e0b;
+  color: #ef4444;
   font-weight: 700;
 }
 
+/* Tagline en minuscules */
 #studio-splash .studio-role {
-  margin-top: 7px;
-  font-size: 9px;
-  letter-spacing: .18em;
-  text-transform: uppercase;
-  color: #64748b;
+  margin-top: 20px;
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: .01em;
+  text-transform: none;
+  color: #94a3b8;
 }
 
 @keyframes studioUp {
-  from { opacity: 0; transform: translateY(8px); }
+  from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: none; }
 }
 
-@keyframes studioRule {
-  from { opacity: .45; transform: scaleX(.82); }
-  to { opacity: 1; transform: scaleX(1); }
+@media (max-width: 640px) {
+  #studio-splash .studio-name { font-size: 22px; letter-spacing: .24em; text-indent: .24em; }
+  #studio-splash .studio-role { font-size: 12px; margin-top: 14px; }
+  #studio-splash .studio-rule i { width: 28px; height: 4px; }
+  #studio-splash .studio-rule { margin-bottom: 20px; gap: 5px; }
 }
