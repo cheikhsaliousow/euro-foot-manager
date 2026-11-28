@@ -507,7 +507,9 @@
       indigo: 'bg-indigo-50 text-indigo-700', slate: 'bg-slate-100 text-slate-600'
     };
     $('#view-plus').innerHTML =
-      '<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">' +
+      '<p class="text-[9px] font-semibold uppercase tracking-[.2em] text-emerald-700">Menu Plus</p>' +
+      '<h2 class="text-[22px] font-semibold text-slate-900 mt-1">Tout le club, au même endroit</h2>' +
+      '<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 mt-4">' +
         cards.map(c => '<button type="button" data-action="nav" data-view="' + c[0] + '" class="hub-card group"><div class="flex items-start justify-between gap-3"><div class="hub-icon ' + colorMap[c[2]] + '"><i data-lucide="' + c[1] + '" class="w-5 h-5"></i></div><i data-lucide="arrow-up-right" class="w-4 h-4 text-slate-300 group-hover:text-slate-600 transition"></i></div><h3 class="text-[14px] font-semibold text-slate-900 mt-4">' + c[3] + '</h3><p class="text-[11px] text-slate-600 mt-1">' + c[4] + '</p><p class="text-[9.5px] font-semibold text-slate-500 mt-2">' + c[5] + '</p></button>').join('') +
       '</div>';
   }
