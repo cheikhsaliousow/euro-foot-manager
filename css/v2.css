@@ -375,3 +375,46 @@
   cursor: pointer;
 }
 #start-screen .start-delete:hover { background: #fff1f2; }
+
+
+/* NO-HSCROLL : aucun écran ne doit glisser horizontalement */
+html, body {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+#start-screen {
+  overflow-x: hidden;
+}
+.efm-main {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+.efm-leagues,
+.efm-clubs,
+.efm-slots,
+#start-slots {
+  max-width: 100%;
+}
+.efm-league,
+.efm-club,
+.efm-slot,
+.start-subpanel,
+.efm-card {
+  min-width: 0;
+}
+.efm-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.view {
+  max-width: 100vw;
+}
+.view[data-view-name="accueil"],
+.view[data-view-name="tactique"],
+.view[data-view-name="matchs"],
+.view[data-view-name="plus"] {
+  overflow-x: hidden;
+  width: 100vw;
+  max-width: 100vw;
+}
