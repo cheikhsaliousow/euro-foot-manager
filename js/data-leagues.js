@@ -6,6 +6,7 @@
    ============================================================ */
 
 import { REAL_CLUBS } from './data-clubs-real.js';
+import { stadiumFor } from './data-stadiums.js';
 
 const CODES = { fr: 'FR', en: 'GB', es: 'ES', it: 'IT', de: 'DE', tr: 'TR', pt: 'PT', nl: 'NL', be: 'BE', sct: 'GB', ch: 'CH', gr: 'GR', pl: 'PL' };
 
@@ -168,13 +169,14 @@ function makeClubs(raw, leagueId, size, core, baseStrength) {
     return real.map((name, index) => {
       const city = raw.cities[index % raw.cities.length];
       const strength = Math.max(45, Math.min(90, baseStrength + 18 - Math.round(index * (22 / Math.max(1, real.length)))));
+      const realStadium = stadiumFor(name);
       return club(
         leagueId + (index + 1),
         raw.country,
         name,
         city,
-        `${city} Arena`,
-        15000 + (index % 6) * 6000,
+        realStadium ? realStadium[0] : `${city} Arena`,
+        realStadium ? realStadium[1] : 15000 + (index % 6) * 6000,
         Math.max(2, Math.round(baseStrength / 8) + (index % 7)),
         strength
       );
