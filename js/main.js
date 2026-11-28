@@ -284,18 +284,24 @@ function renderMatches() {
 
 /* ── Menu du jeu (dock) ── */
 const DOCK_ITEMS = [
-  ['accueil', 'Accueil', 'home'],
+  ['accueil', 'Accueil', 'map'],
   ['effectif', 'Effectif', 'users'],
-  ['matchs', 'Matchs', 'calendar'],
+  ['matchs', 'Matchs', 'calendar-days'],
   ['plus', 'Plus', 'layout-grid']
 ];
 
+/* Barre de navigation : structure et classes d'Euro Coach. */
 function dockHTML(active) {
-  return '<nav class="efm-dock">' + DOCK_ITEMS.map(([id, label, icon]) => `
-    <button type="button" data-dock="${id}" class="efm-dock__item ${id === active ? 'is-active' : ''}">
-      <i data-lucide="${icon}" class="efm-dock__icon"></i>
-      <span>${label}</span>
-    </button>`).join('') + '</nav>';
+  return `<header class="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-slate-200">
+    <div class="max-w-[1400px] mx-auto px-3 sm:px-4 md:px-8 h-14 flex items-center gap-2 sm:gap-3 md:gap-4">
+      <nav class="top-dock flex items-center">
+        ${DOCK_ITEMS.map(([id, label, icon]) => `<button type="button" data-dock="${id}" class="nav-item ${id === active ? 'active' : ''} flex flex-col items-center justify-center">
+          <i data-lucide="${icon}" class="nav-icon"></i>
+          <span>${label}</span>
+        </button>`).join('')}
+      </nav>
+    </div>
+  </header>`;
 }
 
 function bindDock() {
