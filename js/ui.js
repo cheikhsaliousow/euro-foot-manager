@@ -17,6 +17,7 @@ let matchHalfTimer = null;
   let liveMoveTimer = null;
   let liveFlashTimer = null;
   let liveGoalTimer = null;
+  let liveRaf = null;
 
   const VIEWS = {
     accueil: ['Tableau de bord', 'Votre club en un coup d\'œil'],
@@ -828,13 +829,13 @@ let matchHalfTimer = null;
     renderHeader();
   }
 
+  /* ── Match : terrain animé (joueurs avec comportement) ──── */
   function openMatchModal(res) {
     const home = clubOf(res.fixture.home);
     const away = clubOf(res.fixture.away);
     const result = res.result;
     const SPEED = 200;
     const HALF_PAUSE = 2600;
-    const MOVE_MS = 700;
 
     const overlay = $('#live-pitch');
     if (!overlay) return;
@@ -858,7 +859,10 @@ let matchHalfTimer = null;
     $('#live-skip').classList.remove('hidden');
     $('#live-halftime').classList.add('hidden');
     $('#live-flash').classList.add('hidden');
+    $('#live-goal-left').classList.remove('is-hit');
+    $('#live-goal-right').classList.remove('is-hit');
 
+    /* ── Points des joueurs ───────────────────────────────── */
     const field = $('#live-players');
     field.innerHTML = '';
     const entries = [];
@@ -870,12 +874,11 @@ let matchHalfTimer = null;
         const cat = groups[player.posCat] ? player.posCat : 'MIL';
         groups[cat].push(player);
       });
-      const baseX = { GK: 7, DEF: 22, MIL: 40, ATT: 62 };
+      const baseX = { GK: 5, DEF: 20, MIL: 38, ATT: 60 };
       Object.keys(groups).forEach(cat => {
-        const list = groups[cat];
-        list.forEach((player, index) => {
-          const n = list.length;
-          const y = n === 1 ? 50 : 15 + (70 * index) / (n - 1);
+        groups[cat].forEach((player, index) => {
+          const n = groups[cat].length;
+          const y = n === 1 ? 50 : 16 + (68 * index) / (n - 1);
           let x = baseX[cat];
           if (side === 'away') x = 100 - x;
           const dot = document.createElement('button');
@@ -889,7 +892,12 @@ let matchHalfTimer = null;
           dot.innerHTML = '<span>' + (player.shirt || '') + '</span>';
           dot.addEventListener('click', () => { $('#live-ticker').textContent = dot.dataset.name; });
           field.appendChild(dot);
-          entries.push({ dot, cat, side, baseX: x, baseY: y });
+          entries.push({
+            dot, side, cat,
+            baseX: x, baseY: y,
+            x, y,
+            speed: cat === 'ATT' ? 13.5 : cat === 'MIL' ? 13 : cat === 'DEF' ? 12 : 10
+          });
         });
       });
     };
@@ -897,141 +905,369 @@ let matchHalfTimer = null;
     addTeam(result.homeLineup, home, 'home');
     addTeam(result.awayLineup, away, 'away');
 
-    const ball = $('#live-ball');
-    const clampPct = (value, min, max) => Math.max(min, Math.min(max, value));
+    /* ── Ballon ───────────────────────────────────────────── */
+    const ballEl = $('#live-ball');
+    const ball = { mode: 'carried', x: 50, y: 50, tx: 50, ty: 50, speed: 60, shot: false, receiver: null };
     const bySide = { home: entries.filter(e => e.side === 'home'), away: entries.filter(e => e.side === 'away') };
-    let possession = Math.random() < 0.5 ? 'home' : 'away';
+    const dirOf = (side) => (side === 'home' ? 1 : -1);
+    const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+    const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+
+    let possession = 'home';
     let carrier = null;
-    let goalLock = false;
+    let goalScript = null;
+    let pausedHalf = false;
+    let lastDecision = 0;
+    let lastFrame = 0;
 
-    const pickCarrier = () => {
-      const team = bySide[possession].filter(e => e.cat !== 'GK');
-      carrier = team[Math.floor(Math.random() * team.length)] || null;
-    };
-
-    const updateShapes = () => {
-      if (goalLock) return;
-      if (!carrier || Math.random() < 0.35) pickCarrier();
-
-      const targetX = carrier && carrier.tx !== undefined ? carrier.tx : 50;
-      const targetY = carrier && carrier.ty !== undefined ? carrier.ty : 50;
-
-      entries.forEach(entry => {
-        const attacking = (entry.side === 'home') === (possession === 'home');
-        const dir = entry.side === 'home' ? 1 : -1;
-        let tx, ty;
-        if (entry.cat === 'GK') {
-          tx = entry.side === 'home' ? 7 : 93;
-          ty = 50 + (targetY - 50) * 0.4;
-        } else {
-          const push = attacking ? 10 * dir : -7 * dir;
-          tx = entry.baseX + push + (targetX - 50) * (attacking ? 0.26 : 0.1) * dir;
-          ty = entry.baseY + (targetY - entry.baseY) * (attacking ? 0.2 : 0.3);
-        }
-        entry.tx = clampPct(tx + (Math.random() - 0.5) * 2.2, 5, 95);
-        entry.ty = clampPct(ty + (Math.random() - 0.5) * 3.6, 6, 94);
-        entry.dot.style.left = entry.tx + '%';
-        entry.dot.style.top = entry.ty + '%';
+    const gkOf = (side) => bySide[side].find(e => e.cat === 'GK') || bySide[side][0];
+    const nearestOf = (entry, side) => {
+      let best = null, bestD = 1e9;
+      bySide[side].forEach(other => {
+        const d = dist(entry, other);
+        if (d < bestD) { bestD = d; best = other; }
       });
-
-      if (carrier) {
-        const dir = possession === 'home' ? 1 : -1;
-        ball.style.left = clampPct(carrier.tx + dir * 2.0, 1.5, 98.5) + '%';
-        ball.style.top = clampPct(carrier.ty + 0.9, 2, 98) + '%';
-      }
+      return { entry: best, d: bestD };
     };
 
-    const moveStep = () => {
-      if (goalLock) return;
-      if (Math.random() < 0.3) {
-        possession = possession === 'home' ? 'away' : 'home';
-        carrier = null;
-      }
-      updateShapes();
+    const setCarrier = (entry) => {
+      if (!entry) return;
+      carrier = entry;
+      possession = entry.side;
+      ball.mode = 'carried';
+      ball.shot = false;
+      ball.receiver = null;
     };
 
-    ball.style.left = '50%';
-    ball.style.top = '50%';
-
-    if (liveMoveTimer) { clearInterval(liveMoveTimer); liveMoveTimer = null; }
-    updateShapes();
-    liveMoveTimer = setInterval(moveStep, MOVE_MS);
-
-    const events = result.events.slice().sort((a, b) => a.min - b.min);
-    let idx = 0, minute = 0, sh = 0, sa = 0, htDone = false, htHome = 0, htAway = 0;
-
-    const pop = (el) => {
-      el.classList.remove('pop');
-      void el.offsetWidth;
-      el.classList.add('pop');
+    const choosePass = (from) => {
+      if (!from) return null;
+      const d = dirOf(from.side);
+      let best = null, bestScore = -1e9;
+      bySide[from.side].forEach(mate => {
+        if (mate === from || mate.cat === 'GK') return;
+        const forward = d * (mate.x - from.x);
+        const range = Math.abs(dist(from, mate) - 20);
+        const score = forward * 1.15 - range * 0.55 + Math.random() * 7;
+        if (score > bestScore) { bestScore = score; best = mate; }
+      });
+      return best;
     };
+
+    const passTo = (target) => {
+      if (!target || !carrier) return;
+      ball.mode = 'flight';
+      ball.shot = false;
+      ball.receiver = target;
+      ball.x = carrier.x + dirOf(carrier.side) * 1.7;
+      ball.y = carrier.y + 0.9;
+      ball.tx = target.x;
+      ball.ty = target.y;
+      ball.speed = 52;
+      carrier = null;
+    };
+
+    const shoot = (side, onTarget) => {
+      const d = dirOf(side);
+      ball.mode = 'flight';
+      ball.shot = true;
+      ball.receiver = null;
+      if (carrier) { ball.x = carrier.x + d * 1.8; ball.y = carrier.y; }
+      ball.tx = d > 0 ? 104 : -4;
+      ball.ty = onTarget ? 50 + (Math.random() * 8 - 4) : 50 + (Math.random() < 0.5 ? -1 : 1) * (10 + Math.random() * 8);
+      ball.speed = 88;
+    };
+
+    const kickoff = (side) => {
+      entries.forEach(entry => { entry.x = entry.baseX; entry.y = entry.baseY; });
+      ball.x = 50; ball.y = 50;
+      possession = side || (Math.random() < 0.5 ? 'home' : 'away');
+      const team = bySide[possession].filter(e => e.cat === 'MIL' || e.cat === 'ATT');
+      setCarrier(team[Math.floor(Math.random() * team.length)] || bySide[possession][0]);
+      draw();
+    };
+
+    const draw = () => {
+      entries.forEach(entry => {
+        entry.dot.style.left = entry.x + '%';
+        entry.dot.style.top = entry.y + '%';
+      });
+      ballEl.style.left = ball.x + '%';
+      ballEl.style.top = ball.y + '%';
+    };
+
+    let sh = 0, sa = 0;
 
     const scoreUp = (side) => {
-      if (side === 'home') { sh += 1; $('#live-home').textContent = sh; pop($('#live-home')); }
-      else { sa += 1; $('#live-away').textContent = sa; pop($('#live-away')); }
+      const el = side === 'home' ? $('#live-home') : $('#live-away');
+      const value = (side === 'home' ? Number($('#live-home').textContent) : Number($('#live-away').textContent)) + 1;
+      if (side === 'home') sh += 1; else sa += 1;
+      el.textContent = value;
+      el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
     };
 
-    const goalFx = (e) => {
-      goalLock = true;
-      if (liveMoveTimer) { clearInterval(liveMoveTimer); liveMoveTimer = null; }
+    const flash = (text, ms) => {
+      const el = $('#live-flash');
+      el.textContent = text;
+      el.classList.remove('hidden');
+      if (liveFlashTimer) { clearTimeout(liveFlashTimer); liveFlashTimer = null; }
+      liveFlashTimer = setTimeout(() => el.classList.add('hidden'), ms || 1600);
+    };
 
-      const net = e.side === 'home' ? $('#live-goal-right') : $('#live-goal-left');
-      ball.style.transition = 'left .72s cubic-bezier(.35, 0, .25, 1), top .5s ease-in';
-      ball.style.left = (e.side === 'home' ? 98.6 : 1.4) + '%';
-      ball.style.top = '50%';
-      if (net) {
-        net.classList.add('is-hit');
-        setTimeout(() => net.classList.remove('is-hit'), 1200);
+    /* ── But scripté : le joueur part balle au pied et marque ── */
+    const startGoal = (event) => {
+      const team = bySide[event.side];
+      const scorer = team.find(e => e.dot.dataset.name.indexOf(event.playerName) === 0)
+        || team.filter(e => e.cat === 'ATT')[0]
+        || team[0];
+      possession = event.side;
+      setCarrier(scorer);
+      goalScript = { event, phase: 'run', t: 0, scorer };
+      if (matchTimer) { clearInterval(matchTimer); matchTimer = null; }
+    };
+
+    const scoreGoal = () => {
+      const event = goalScript.event;
+      const side = event.side;
+      const d = dirOf(side);
+      ball.mode = 'hold';
+      ball.x = d > 0 ? 99 : 1;
+      ball.y = 50;
+      ballEl.style.left = ball.x + '%';
+      ballEl.style.top = ball.y + '%';
+      const net = side === 'home' ? $('#live-goal-right') : $('#live-goal-left');
+      net.classList.add('is-hit');
+      setTimeout(() => net.classList.remove('is-hit'), 1200);
+      scoreUp(side);
+      flash('BUT ! ' + event.min + "' - " + event.playerName + ' (' + (side === 'home' ? home.short : away.short) + ')', 1800);
+      $('#live-ticker').textContent = event.min + "' · But de " + event.playerName + (event.assistName ? ' (passe de ' + event.assistName + ')' : '');
+      goalScript.phase = 'celebrate';
+      goalScript.t = 0;
+      if (liveMoveTimer) { clearInterval(liveMoveTimer); liveMoveTimer = null; }
+    };
+
+    const endGoal = () => {
+      const side = goalScript.event.side;
+      goalScript = null;
+      if (minute >= 90) { finish(); return; }
+      kickoff(side === 'home' ? 'away' : 'home');
+      if (!pausedHalf && !matchTimer) { matchTimer = setInterval(tick, SPEED); tick(); }
+    };
+
+    /* ── Comportement des joueurs ─────────────────────────── */
+    const pressers = {};
+    const updateTargets = (dt) => {
+      pressers.home = null;
+      pressers.away = null;
+      ['home', 'away'].forEach(side => {
+        if (side === possession) return;
+        let best = null, bestD = 1e9;
+        bySide[side].forEach(entry => {
+          if (entry.cat === 'GK') return;
+          const d = dist(entry, ball);
+          if (d < bestD) { bestD = d; best = entry; }
+        });
+        pressers[side] = best;
+      });
+
+      entries.forEach(entry => {
+        const d = dirOf(entry.side);
+        const attacking = entry.side === possession;
+
+        if (entry.cat === 'GK') {
+          entry.tx = entry.side === 'home' ? 5 : 95;
+          entry.ty = clamp(ball.y, 41, 59);
+          return;
+        }
+
+        if (entry === carrier && (!goalScript || goalScript.phase === 'run')) {
+          let tx = entry.x + d * 9;
+          let ty = entry.y + (50 - entry.y) * 0.3;
+          const pressure = nearestOf(entry, entry.side === 'home' ? 'away' : 'home');
+          if (pressure.d < 5.5 && pressure.entry) {
+            ty += (entry.y >= pressure.entry.y ? 1 : -1) * 7;
+          }
+          entry.tx = clamp(tx, 6, 94);
+          entry.ty = clamp(ty, 8, 92);
+          return;
+        }
+
+        if (attacking) {
+          const push = 9 + (ball.x - 50) * d * 0.25;
+          entry.tx = clamp(entry.baseX + d * push + (entry.cat === 'ATT' ? d * 8 : 0), 6, 94);
+          entry.ty = clamp(entry.baseY + (ball.y - entry.baseY) * 0.18 + Math.sin(performance.now() / 950 + entry.baseY) * 2.2, 6, 94);
+          return;
+        }
+
+        if (pressers[entry.side] === entry && carrier) {
+          entry.tx = clamp(carrier.x - d * 1.6, 4, 96);
+          entry.ty = clamp(carrier.y, 6, 94);
+        } else {
+          entry.tx = clamp(entry.baseX - d * 9 + (ball.x - 50) * 0.18, 5, 95);
+          entry.ty = clamp(entry.baseY + (ball.y - entry.baseY) * 0.32, 6, 94);
+        }
+      });
+
+      if (goalScript && goalScript.phase === 'run' && goalScript.scorer) {
+        const d = dirOf(goalScript.event.side);
+        goalScript.scorer.tx = d > 0 ? 87 : 13;
+        goalScript.scorer.ty = 50;
+      }
+    };
+
+    const moveEntries = (dt) => {
+      entries.forEach(entry => {
+        const dx = entry.tx - entry.x;
+        const dy = entry.ty - entry.y;
+        const length = Math.hypot(dx, dy);
+        if (length < 0.35) return;
+        let speed = entry.speed + (entry === carrier ? 2.5 : 0);
+        if (goalScript && entry === goalScript.scorer) speed = 19;
+        const step = Math.min(length, speed * dt);
+        entry.x += (dx / length) * step;
+        entry.y += (dy / length) * step;
+      });
+    };
+
+    const moveBall = (dt) => {
+      if (ball.mode === 'carried') {
+        if (!carrier) { setCarrier(bySide[possession][0]); }
+        if (carrier) {
+          ball.x = carrier.x + dirOf(carrier.side) * 1.8;
+          ball.y = carrier.y + 0.9;
+        }
+        return;
+      }
+      if (ball.mode !== 'flight') return;
+
+      const dx = ball.tx - ball.x;
+      const dy = ball.ty - ball.y;
+      const length = Math.hypot(dx, dy);
+      if (length > 0.6) {
+        const step = Math.min(length, ball.speed * dt);
+        ball.x += (dx / length) * step;
+        ball.y += (dy / length) * step;
+        return;
       }
 
-      const flash = $('#live-flash');
-      flash.textContent = 'BUT ! ' + e.min + "' - " + e.playerName + ' (' + (e.side === 'home' ? home.short : away.short) + ')';
-      flash.classList.remove('hidden');
-      if (liveFlashTimer) { clearTimeout(liveFlashTimer); liveFlashTimer = null; }
-      liveFlashTimer = setTimeout(() => flash.classList.add('hidden'), 1600);
-      $('#live-ticker').textContent = e.min + "' · But de " + e.playerName + (e.assistName ? ' (passe de ' + e.assistName + ')' : '');
+      if (ball.shot) {
+        if (goalScript && goalScript.phase === 'shot') { scoreGoal(); return; }
+        const defending = possession === 'home' ? 'away' : 'home';
+        const keeper = gkOf(defending);
+        possession = defending;
+        setCarrier(keeper);
+        ball.x = keeper.x;
+        ball.y = keeper.y;
+        $('#live-ticker').textContent = 'Le gardien relance.';
+        return;
+      }
 
-      if (liveGoalTimer) { clearTimeout(liveGoalTimer); liveGoalTimer = null; }
-      liveGoalTimer = setTimeout(() => {
-        liveGoalTimer = null;
-        if ($('#live-pitch').classList.contains('hidden')) return;
-        ball.style.left = '50%';
-        ball.style.top = '50%';
-        goalLock = false;
-        carrier = null;
-        const inHalf = !$('#live-halftime').classList.contains('hidden');
-        const over = minute >= 90;
-        if (!inHalf && !over && !liveMoveTimer) liveMoveTimer = setInterval(moveStep, MOVE_MS);
-      }, 1500);
+      if (ball.receiver) {
+        const receiver = ball.receiver;
+        ball.receiver = null;
+        setCarrier(receiver);
+        return;
+      }
     };
 
-    const handle = (e) => {
-      if (e.type === 'goal') { scoreUp(e.side); goalFx(e); return; }
-      if (e.type === 'yellow') $('#live-ticker').textContent = e.min + "' · Carton jaune — " + e.playerName;
-      else if (e.type === 'red') $('#live-ticker').textContent = e.min + "' · Carton rouge — " + e.playerName;
-      else $('#live-ticker').textContent = e.min + "' · Blessure — " + e.playerName;
+    const decisions = (dt) => {
+      lastDecision += dt;
+      if (!carrier) return;
+      const pressure = nearestOf(carrier, carrier.side === 'home' ? 'away' : 'home');
+      const d = dirOf(carrier.side);
+
+      if (pressure.d < 2.3 && pressure.entry && Math.random() < dt * 1.5) {
+        setCarrier(pressure.entry);
+        $('#live-ticker').textContent = pressure.entry.dot.dataset.name + ' récupère le ballon.';
+        return;
+      }
+
+      if (d * carrier.x > 68 && Math.random() < dt * 0.35) {
+        shoot(carrier.side, false);
+        $('#live-ticker').textContent = carrier.dot.dataset.name + ' tente sa chance !';
+        return;
+      }
+
+      if (lastDecision > 1.9 || (pressure.d < 7 && Math.random() < dt * 0.9)) {
+        const target = choosePass(carrier);
+        if (target) {
+          $('#live-ticker').textContent = carrier.dot.dataset.name + ' passe à ' + target.dot.dataset.name + '.';
+          passTo(target);
+        }
+        lastDecision = 0;
+      }
     };
 
-    const applyUntil = (target) => {
-      while (idx < events.length && events[idx].min <= target) handle(events[idx++]);
+    /* ── Boucle d'animation ───────────────────────────────── */
+    const frame = () => {
+      if (!liveRaf) return;
+      const now = performance.now();
+      const dt = Math.min(0.06, (now - lastFrame) / 1000 || 0.016);
+      lastFrame = now;
+
+      if (!pausedHalf) {
+        if (goalScript) {
+          goalScript.t += dt;
+          if (goalScript.phase === 'run') {
+            const d = dirOf(goalScript.event.side);
+            if ((goalScript.scorer && d * goalScript.scorer.x >= 84) || goalScript.t > 3.2) {
+              goalScript.phase = 'shot';
+              shoot(goalScript.event.side, true);
+            }
+          } else if (goalScript.phase === 'shot') {
+            const d = dirOf(goalScript.event.side);
+            if (d * ball.x >= 97) { scoreGoal(); }
+          } else if (goalScript.phase === 'celebrate' && goalScript.t > 1.5) {
+            endGoal();
+          }
+          updateTargets(dt);
+          if (goalScript && goalScript.phase !== 'celebrate') moveEntries(dt);
+          if (goalScript) moveBall(dt);
+        } else {
+          updateTargets(dt);
+          moveEntries(dt);
+          moveBall(dt);
+          decisions(dt);
+        }
+        draw();
+      }
+
+    };
+
+    /* ── Horloge et faits ─────────────────────────────────── */
+    const events = result.events.slice().sort((a, b) => a.min - b.min);
+    let idx = 0, minute = 0, htDone = false, htHome = 0, htAway = 0;
+
+    const applyUntil = (target, instant) => {
+      while (idx < events.length && events[idx].min <= target) {
+        const e = events[idx++];
+        if (e.type === 'goal') {
+          if (instant) { sh += e.side === 'home' ? 1 : 0; sa += e.side === 'away' ? 1 : 0; continue; }
+          startGoal(e);
+        } else if (e.type === 'yellow') $('#live-ticker').textContent = e.min + "' · Carton jaune — " + e.playerName;
+        else if (e.type === 'red') $('#live-ticker').textContent = e.min + "' · Carton rouge — " + e.playerName;
+        else $('#live-ticker').textContent = e.min + "' · Blessure — " + e.playerName;
+      }
     };
 
     const stopTimers = () => {
       if (matchTimer) { clearInterval(matchTimer); matchTimer = null; }
       if (matchHalfTimer) { clearTimeout(matchHalfTimer); matchHalfTimer = null; }
-      if (liveMoveTimer) { clearInterval(liveMoveTimer); liveMoveTimer = null; }
-      if (liveGoalTimer) { clearTimeout(liveGoalTimer); liveGoalTimer = null; }
+      if (liveFlashTimer) { clearTimeout(liveFlashTimer); liveFlashTimer = null; }
     };
 
     const finish = () => {
       stopTimers();
-      applyUntil(90);
+      if (liveRaf) { clearInterval(liveRaf); liveRaf = null; }
+      goalScript = null;
       minute = 90;
+      sh = result.hg;
+      sa = result.ag;
+      $('#live-home').textContent = sh;
+      $('#live-away').textContent = sa;
       $('#live-clock').textContent = "90'";
       $('#live-phase').textContent = 'Terminé';
       $('#live-phase').className = 'live-phase is-over';
       $('#live-halftime').classList.add('hidden');
-      if (liveFlashTimer) { clearTimeout(liveFlashTimer); liveFlashTimer = null; }
       $('#live-flash').classList.add('hidden');
 
       const userHome = res.userHome;
@@ -1050,13 +1286,14 @@ let matchHalfTimer = null;
       if (minute >= 90) return;
       minute += 1;
       $('#live-clock').textContent = minute + "'";
-      applyUntil(minute);
+      applyUntil(minute, false);
+      if (goalScript) return;
 
       if (minute >= 45 && !htDone) {
         htDone = true;
         htHome = sh; htAway = sa;
         if (matchTimer) { clearInterval(matchTimer); matchTimer = null; }
-        if (liveMoveTimer) { clearInterval(liveMoveTimer); liveMoveTimer = null; }
+        pausedHalf = true;
         $('#live-phase').textContent = 'Mi-temps';
         $('#live-phase').className = 'live-phase is-half';
         $('#live-ht').textContent = sh + ' : ' + sa;
@@ -1068,7 +1305,8 @@ let matchHalfTimer = null;
           $('#live-halftime').classList.add('hidden');
           $('#live-phase').textContent = '2<sup>e</sup> mi-temps';
           $('#live-phase').className = 'live-phase';
-          liveMoveTimer = setInterval(moveStep, MOVE_MS);
+          pausedHalf = false;
+          lastFrame = performance.now();
           matchTimer = setInterval(tick, SPEED);
         }, HALF_PAUSE);
         return;
@@ -1081,13 +1319,16 @@ let matchHalfTimer = null;
     $('#live-continue').onclick = closeLive;
     $('#live-close').onclick = closeLive;
 
-    if (matchTimer) { clearInterval(matchTimer); matchTimer = null; }
+    kickoff('home');
+    lastFrame = performance.now();
+    liveRaf = setInterval(frame, 45);
     matchTimer = setInterval(tick, SPEED);
     tick();
   }
 
   function closeLive() {
     if (matchTimer) { clearInterval(matchTimer); matchTimer = null; }
+    if (liveRaf) { clearInterval(liveRaf); liveRaf = null; }
     if (matchHalfTimer) { clearTimeout(matchHalfTimer); matchHalfTimer = null; }
     if (liveMoveTimer) { clearInterval(liveMoveTimer); liveMoveTimer = null; }
     if (liveFlashTimer) { clearTimeout(liveFlashTimer); liveFlashTimer = null; }
