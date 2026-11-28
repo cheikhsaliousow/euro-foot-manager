@@ -3,7 +3,7 @@
    ============================================================ */
 
 #start-screen.start-screen {
-  background: #eef2f7 url('../assets/bg-start.jpg') center center / cover no-repeat;
+  background: #eef2f7 url('../assets/bg-creation.jpg') center center / cover no-repeat;
 }
 
 #start-screen::before {

@@ -1,0 +1,62 @@
+/* ============================================================
+   Euro Foot Manager — fonds de page (photos du jeu)
+   création : photo stade · effectif : vestiaire
+   matchs : stade · plus : pelouse
+   ============================================================ */
+
+#appBackground {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-color: #eef2f7;
+  background-position: center center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  opacity: 0;
+  transition: opacity .35s ease;
+}
+
+#appBackground::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(248, 250, 252, .62) 0%,
+    rgba(248, 250, 252, .74) 55%,
+    rgba(248, 250, 252, .88) 100%
+  );
+}
+
+/* Les panneaux deviennent légèrement vitrés pour laisser voir la photo */
+body[data-background] #mainContent .panel {
+  background: rgba(255, 255, 255, .80);
+  backdrop-filter: blur(16px) saturate(1.03);
+  -webkit-backdrop-filter: blur(16px) saturate(1.03);
+}
+
+body[data-background] #appBackground { opacity: 1; }
+
+body[data-background="effectif"] #appBackground {
+  background-image: url('../assets/bg-effectif.jpg');
+}
+
+body[data-background="matchs"] #appBackground {
+  background-image: url('../assets/bg-matchs.jpg');
+}
+
+body[data-background="plus"] #appBackground {
+  background-image: url('../assets/bg-plus.jpg');
+}
+
+/* Le contenu passe au-dessus du fond */
+#mainContent {
+  position: relative;
+  z-index: 1;
+}
+
+#bottom-nav {
+  position: relative;
+  z-index: 2;
+}

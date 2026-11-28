@@ -152,9 +152,12 @@
   }
 
   /* ── Navigation ─────────────────────────────────────────── */
+  const PAGE_BACKGROUNDS = { effectif: 'effectif', matchs: 'matchs' };
+
   function showView(name) {
     if (!VIEWS[name]) name = 'accueil';
     currentView = name;
+    document.body.dataset.background = MORE_VIEWS.includes(name) ? 'plus' : (PAGE_BACKGROUNDS[name] || '');
     document.querySelectorAll('.view').forEach(v => v.classList.toggle('hidden', v.dataset.viewName !== name));
     document.querySelectorAll('.nav-item[data-view]').forEach(btn => btn.classList.toggle('active', btn.dataset.view === name));
     const inMore = MORE_VIEWS.includes(name);
@@ -1239,6 +1242,7 @@
               $('#app-header').classList.add('hidden');
               const nav = $('#bottom-nav'); nav.classList.add('hidden'); nav.classList.remove('flex');
               $('#start-screen').classList.remove('hidden');
+              document.body.dataset.background = '';
               $('#manager-name').value = 'Alex Moreau';
               showStartStep(1);
               window.scrollTo(0, 0);
