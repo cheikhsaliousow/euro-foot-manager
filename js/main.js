@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  /* Splash studio : 2,2 s, écourté par un clic après 600 ms. */
+  /* Splash studio : 4 s comme Euro Coach, écourté par un clic après 600 ms. */
   function runSplash() {
     const splash = document.getElementById('studio-splash');
     if (!splash) return;
@@ -13,9 +13,10 @@
       if (closed) return;
       closed = true;
       splash.classList.add('is-done');
-      setTimeout(() => { if (splash.parentElement) splash.remove(); }, 600);
+      setTimeout(() => { if (splash.parentElement) splash.remove(); }, 560);
     };
-    setTimeout(close, 2200);
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setTimeout(close, reduce ? 1500 : 4000);
     const skipAt = performance.now() + 600;
     window.addEventListener('pointerdown', () => { if (performance.now() >= skipAt) close(); }, { once: true });
     window.addEventListener('keydown', () => { if (performance.now() >= skipAt) close(); }, { once: true });
