@@ -141,7 +141,7 @@
     topCrest.style.setProperty('--c2', club.c2);
     topCrest.style.setProperty('--ink', inkFor(club));
     topCrest.textContent = club.short;
-    $('#top-club-name').textContent = club.short + ' · ' + club.city;
+    $('#top-club-name').textContent = club.short + ' · ' + club.country;
     $('#topSeason').textContent = 'Saison ' + E.seasonLabel(state);
     $('#topRound').textContent = state.seasonOver ? 'Saison terminée' : 'Journée ' + Math.min(state.round + 1, E.roundsOf(state)) + ' / ' + E.roundsOf(state);
     $('#budgetAmount').textContent = money(state.budget);
@@ -228,9 +228,9 @@
       '<span class="ml-auto chip-stat bg-slate-100 text-slate-700">' + (isHome ? 'Vous recevez' : 'Déplacement') + '</span></div>' +
       '<div class="p-4 md:p-5">' +
         '<div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2">' +
-          '<div class="flex flex-col items-center gap-1.5 text-center">' + crest(home, 'lg') + '<p class="text-[12px] font-semibold text-slate-900 leading-tight">' + esc(home.name) + '</p><p class="text-[9px] text-slate-500">' + home.city + '</p><div class="flex gap-1">' + formPills(E.formOf(state, home.id), 5) + '</div></div>' +
+          '<div class="flex flex-col items-center gap-1.5 text-center">' + crest(home, 'lg') + '<p class="text-[12px] font-semibold text-slate-900 leading-tight">' + esc(home.name) + '</p><p class="text-[9px] text-slate-500">' + esc(home.stadiumName) + '</p><div class="flex gap-1">' + formPills(E.formOf(state, home.id), 5) + '</div></div>' +
           '<div class="text-center px-1"><p class="text-[9px] font-bold uppercase tracking-widest text-slate-400">vs</p><p class="mt-1 text-[11px] font-semibold text-slate-700 tabular-nums">J' + fx.round + '</p></div>' +
-          '<div class="flex flex-col items-center gap-1.5 text-center">' + crest(away, 'lg') + '<p class="text-[12px] font-semibold text-slate-900 leading-tight">' + esc(away.name) + '</p><p class="text-[9px] text-slate-500">' + away.city + '</p><div class="flex gap-1">' + formPills(E.formOf(state, away.id), 5) + '</div></div>' +
+          '<div class="flex flex-col items-center gap-1.5 text-center">' + crest(away, 'lg') + '<p class="text-[12px] font-semibold text-slate-900 leading-tight">' + esc(away.name) + '</p><p class="text-[9px] text-slate-500">' + esc(away.stadiumName) + '</p><div class="flex gap-1">' + formPills(E.formOf(state, away.id), 5) + '</div></div>' +
         '</div>' +
         '<div class="mt-4 grid grid-cols-3 gap-2 text-center">' +
           '<div class="rounded-lg bg-slate-50 border border-slate-100 px-2 py-2"><p class="text-[8px] font-semibold uppercase tracking-wider text-slate-500">Votre place</p><p class="text-[14px] font-bold text-slate-900 mt-0.5">' + ord(row.pos) + '</p></div>' +
@@ -670,7 +670,7 @@
     const history = state.history.length ? state.history.slice().reverse().map(h => '<div class="flex items-center gap-2 py-2 border-b border-slate-100 last:border-0"><span class="text-[10px] font-bold text-slate-400 tabular-nums w-12">' + h.season + '</span><span class="text-[10px] font-semibold text-slate-800 flex-1">' + ordPlace(h.pos) + ' place</span><span class="text-[9px] text-slate-500">' + ptsLabel(h.pts) + '</span><span class="text-[9px] text-slate-400">' + money(h.prize) + '</span></div>').join('') : '<p class="text-[10px] text-slate-500 py-2">Votre première saison est en cours.</p>';
 
     $('#view-club').innerHTML =
-      '<div class="hero p-5 mb-4"><div class="relative z-[1] flex flex-wrap items-center gap-4">' + crest(club, 'xl') + '<div class="flex-1 min-w-[200px]"><p class="text-[9px] font-bold uppercase tracking-[.2em] text-amber-300">' + club.country + ' · ' + club.city + '</p><h3 class="text-[22px] font-bold mt-1">' + esc(club.name) + '</h3><p class="text-[11px] text-slate-300 mt-1">Manager : ' + esc(state.manager) + ' · Réputation ' + state.reputation + ' · ' + ptsLabel(row.pts) + ' cette saison</p></div><div class="grid grid-cols-2 gap-2 w-full lg:w-auto"><div class="hero-stat"><p class="hero-stat__label">Objectif</p><p class="hero-stat__value">' + state.objective.label + '</p><p class="hero-stat__sub">' + ord(state.objective.target) + ' minimum</p></div><div class="hero-stat"><p class="hero-stat__label">Conseil</p><p class="hero-stat__value">' + state.board + ' %</p><p class="hero-stat__sub">confiance</p></div></div></div></div>' +
+      '<div class="hero p-5 mb-4"><div class="relative z-[1] flex flex-wrap items-center gap-4">' + crest(club, 'xl') + '<div class="flex-1 min-w-[200px]"><p class="text-[9px] font-bold uppercase tracking-[.2em] text-amber-300">' + club.country + ' · ' + leagueNameOf(state) + '</p><h3 class="text-[22px] font-bold mt-1">' + esc(club.name) + '</h3><p class="text-[11px] text-slate-300 mt-1">Manager : ' + esc(state.manager) + ' · Réputation ' + state.reputation + ' · ' + ptsLabel(row.pts) + ' cette saison</p></div><div class="grid grid-cols-2 gap-2 w-full lg:w-auto"><div class="hero-stat"><p class="hero-stat__label">Objectif</p><p class="hero-stat__value">' + state.objective.label + '</p><p class="hero-stat__sub">' + ord(state.objective.target) + ' minimum</p></div><div class="hero-stat"><p class="hero-stat__label">Conseil</p><p class="hero-stat__value">' + state.board + ' %</p><p class="hero-stat__sub">confiance</p></div></div></div></div>' +
       '<div class="grid grid-cols-1 xl:grid-cols-3 gap-4">' +
         '<div class="xl:col-span-2 space-y-4"><div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' + facilities + '</div>' +
           '<div class="panel"><div class="panel-head"><div><p class="panel-title">Le mot du président</p><p class="panel-sub">Attentes pour la saison</p></div></div><div class="p-4 text-[10.5px] text-slate-600 leading-relaxed"><p>« ' + state.objective.text + ' Nous vous avons donné les moyens de vos ambitions : ' + money(state.budget) + ' de budget et un effectif de ' + E.squadOf(state).length + ' joueurs. Le conseil suivra vos résultats de près. »</p><p class="mt-2 text-[9px] text-slate-400">— La direction du ' + esc(club.name) + '</p></div></div>' +
@@ -1000,7 +1000,7 @@
     grid.innerHTML = league.clubs.map(club =>
       '<button type="button" class="club-pick ' + (selectedClubId === club.id ? 'is-selected' : '') + '" data-club-id="' + club.id + '">' +
         crest(club, 'sm') +
-        '<span class="min-w-0 flex-1"><span class="club-pick__name block truncate">' + esc(club.name) + '</span><span class="club-pick__meta block">' + club.city + ' · ' + money(club.budget) + '</span><span class="club-pick__meta block">' + esc(club.stadiumName) + '</span><span class="block mt-0.5">' + stars(club.rating) + '</span></span>' +
+        '<span class="min-w-0 flex-1"><span class="club-pick__name block truncate">' + esc(club.name) + '</span><span class="club-pick__meta block truncate">' + esc(club.stadiumName) + '</span><span class="club-pick__meta block">' + club.stadium.toLocaleString('fr-FR') + ' places · ' + money(club.budget) + '</span><span class="block mt-0.5">' + stars(club.rating) + '</span></span>' +
       '</button>').join('');
   }
 
