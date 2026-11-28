@@ -10,6 +10,7 @@
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link href="assets/vendor/fonts.css" rel="stylesheet">
 <link rel="stylesheet" href="css/game.css">
+  <link rel="stylesheet" href="css/coach-base.css">
 </head>
 
 <body class="text-slate-900 min-h-screen">
@@ -93,9 +94,10 @@
 <!-- ══════════════ TOP BAR ══════════════ -->
 <header id="app-header" class="hidden sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-slate-200">
   <div class="max-w-[1400px] mx-auto px-3 sm:px-4 md:px-8 h-14 flex items-center gap-2 sm:gap-3 md:gap-4">
+
     <nav class="top-dock hidden md:flex items-center">
       <button type="button" data-view="accueil" class="nav-item active flex flex-col items-center justify-center">
-        <i data-lucide="layout-dashboard" class="nav-icon"></i> <span>Accueil</span>
+        <i data-lucide="map" class="nav-icon"></i> <span>Accueil</span>
       </button>
       <button type="button" data-view="effectif" class="nav-item flex flex-col items-center justify-center">
         <i data-lucide="users" class="nav-icon"></i> <span>Effectif</span>
@@ -115,27 +117,26 @@
     <span id="mobile-view-title" class="md:hidden text-[12px] font-semibold text-slate-900 truncate">Accueil</span>
 
     <div class="ml-auto flex items-center gap-1 sm:gap-2">
-      <button type="button" data-action="news-open" class="relative w-7 h-7 sm:w-9 sm:h-9 rounded-full border border-slate-200 hover:bg-slate-50 transition grid place-items-center shrink-0" aria-label="Centre de nouvelles" title="Centre de nouvelles">
-        <i data-lucide="bell" class="w-4 h-4 text-slate-600"></i>
-        <span id="news-badge" class="count-badge hidden">0</span>
+      <button type="button" data-action="news-open" class="relative w-7 h-7 sm:w-9 sm:h-9 rounded-full border border-slate-200 bg-white hover:bg-slate-50 transition grid place-items-center shrink-0" aria-label="Actualités">
+        <i data-lucide="bell" class="w-3.5 h-3.5 text-slate-600"></i>
+        <span id="notification-badge" class="count-badge hidden">0</span>
       </button>
 
-      <div id="top-club" class="hidden sm:flex items-center gap-1.5 rounded-full border border-slate-200 pl-1 pr-2 py-1 shrink-0">
-        <span id="top-club-crest" class="club-crest club-crest--xs"></span>
-        <span id="top-club-name" class="text-[10px] font-semibold text-slate-700 whitespace-nowrap">—</span>
-      </div>
+      <button type="button" data-view="recompenses" class="relative w-7 h-7 sm:w-9 sm:h-9 rounded-full border border-amber-200 bg-amber-50 hover:bg-amber-100 transition grid place-items-center shrink-0" aria-label="Récompenses" title="Récompenses">
+        <i data-lucide="gift" class="w-4 h-4 text-amber-700"></i>
+      </button>
 
-      <div id="top-clock" class="flex items-center gap-1.5 rounded-full border border-slate-200 px-2.5 py-1 shrink-0" title="Saison et journée">
-        <i data-lucide="calendar" class="hidden sm:block w-3.5 h-3.5 text-slate-500"></i>
+      <div id="top-clock" class="flex items-center gap-1.5 rounded-full border border-slate-200 px-2.5 py-1 shrink-0" title="Date et heure du jeu">
+        <i data-lucide="clock" class="hidden sm:block w-3.5 h-3.5 text-slate-500"></i>
         <div class="flex flex-col items-start leading-none">
-          <span id="topSeason" class="hidden sm:block text-[8px] font-semibold text-slate-500 whitespace-nowrap">Saison 2026-27</span>
-          <span id="topRound" class="text-[11px] font-semibold text-slate-900 tabular-nums whitespace-nowrap">Journée 1 / 22</span>
+          <span id="gameDate" class="hidden sm:block text-[8px] font-semibold text-slate-500 whitespace-nowrap">jeu. 1 janv. 2026</span>
+          <span id="gameClock" class="text-[13px] font-semibold text-slate-900 tabular-nums">06:00</span>
         </div>
       </div>
 
-      <div class="flex items-center gap-0.5 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-1 sm:px-3 sm:py-1.5 whitespace-nowrap shrink-0" title="Budget du club">
-        <i data-lucide="wallet" class="hidden sm:block w-4 h-4 text-emerald-600"></i>
-        <span id="budgetAmount" class="text-[9px] sm:text-[12px] font-semibold text-emerald-800 tabular-nums">0 €</span>
+      <div class="flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 shrink-0">
+        <i data-lucide="banknote" class="w-3.5 h-3.5 text-emerald-700"></i>
+        <span id="header-money" class="text-[12px] font-semibold text-emerald-800 tabular-nums">0 €</span>
       </div>
     </div>
   </div>
