@@ -418,3 +418,45 @@ html, body {
   width: 100vw;
   max-width: 100vw;
 }
+
+
+/* HSCROLL-TOP : barre du haut toujours entièrement visible */
+.efm-topbar {
+  flex-wrap: wrap;
+  max-width: calc(100% - 24px);
+  overflow: visible;
+}
+.efm-topright {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
+  max-width: 100%;
+}
+.efm-chip {
+  white-space: nowrap;
+  min-width: 0;
+}
+.efm-brand {
+  min-width: 0;
+  max-width: 100%;
+}
+.efm-brand__title,
+.efm-brand__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .efm-topbar { left: 12px; right: 12px; gap: 8px; }
+  .efm-chip { padding: 7px 11px; font-size: 10px; }
+  .efm-brand { padding: 8px 13px 8px 10px; }
+  .efm-brand__title { font-size: 12px; }
+}
+
+@media (max-width: 640px) {
+  .efm-topbar { left: 10px; right: 10px; }
+  .efm-brand__sub { display: none; }
+  .efm-chip { padding: 6px 9px; font-size: 9.5px; }
+  .efm-topright { gap: 6px; }
+}
