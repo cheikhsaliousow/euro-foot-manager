@@ -152,7 +152,7 @@
   }
 
   /* ── Navigation ─────────────────────────────────────────── */
-  const PAGE_BACKGROUNDS = { effectif: 'effectif', matchs: 'matchs' };
+  const PAGE_BACKGROUNDS = { accueil: 'accueil', effectif: 'effectif', tactique: 'tactique', matchs: 'matchs' };
 
   function showView(name) {
     if (!VIEWS[name]) name = 'accueil';

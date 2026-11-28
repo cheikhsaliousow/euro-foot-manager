@@ -50,6 +50,14 @@ body[data-background="plus"] #appBackground {
   background-image: url('../assets/bg-plus.jpg');
 }
 
+body[data-background="accueil"] #appBackground {
+  background-image: url('../assets/bg-tribunes.jpg');
+}
+
+body[data-background="tactique"] #appBackground {
+  background-image: url('../assets/bg-tactique.jpg');
+}
+
 /* Le contenu passe au-dessus du fond */
 #mainContent {
   position: relative;
