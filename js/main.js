@@ -9,6 +9,7 @@ import { generateSquad, squadStrength, squadValue } from './data-squads.js';
 import { countryFlagSVG } from './country-flags.js';
 
 const state = {
+  country: null,
   leagueId: null,
   manager: '',
   clubId: null,
@@ -61,9 +62,41 @@ function show(html) {
   screen.scrollTop = 0;
 }
 
-/* ── 1. Choix du championnat ── */
+/* ── 1. Choix du pays ── */
+function stepCountry() {
+  const countries = [];
+  LEAGUES.forEach(league => {
+    if (!countries.some(c => c.country === league.country)) {
+      countries.push({ country: league.country, code: league.code, leagues: 1, clubs: league.clubs.length });
+    }
+  });
+
+  const cards = countries.map(item => `
+    <button type="button" class="efm-league" data-country="${item.country}">
+      <span class="efm-league__flag">${countryFlagSVG(item.code, 40)}</span>
+      <span class="efm-league__name">${item.country}</span>
+      <span class="efm-league__sub">${item.leagues} championnat · ${item.clubs} clubs</span>
+      <span class="efm-league__go">Choisir</span>
+    </button>`).join('');
+
+  show(shell(`
+    <p class="efm-eyebrow">Europe · Football</p>
+    <h1 class="efm-title">Choisissez votre pays</h1>
+    <p class="efm-sub">${countries.length} pays disponibles. Vous choisirez ensuite le championnat.</p>
+    <div class="efm-leagues">${cards}</div>`));
+
+  document.querySelectorAll('.efm-league[data-country]').forEach(button => {
+    button.addEventListener('click', () => {
+      state.country = button.dataset.country;
+      stepLeague();
+    });
+  });
+}
+
+/* ── 2. Choix du championnat du pays ── */
 function stepLeague() {
-  const cards = LEAGUES.map(league => `
+  const list = LEAGUES.filter(league => league.country === state.country);
+  const cards = list.map(league => `
     <button type="button" class="efm-league" data-league="${league.id}">
       <span class="efm-league__flag">${countryFlagSVG(league.code, 40)}</span>
       <span class="efm-league__name">${league.name}</span>
@@ -72,12 +105,18 @@ function stepLeague() {
     </button>`).join('');
 
   show(shell(`
-    <p class="efm-eyebrow">Vos championnats</p>
+    <button type="button" class="efm-back" id="efm-back-country">← Changer de pays</button>
+    <p class="efm-eyebrow">${countryFlagSVG(list[0].code, 14)} ${state.country}</p>
     <h1 class="efm-title">Choisissez votre championnat</h1>
-    <p class="efm-sub">${LEAGUES.length} championnats européens · ${LEAGUES.reduce((s, l) => s + l.clubs.length, 0)} clubs.</p>
+    <p class="efm-sub">${list.length} championnat${list.length > 1 ? 's' : ''} dans ce pays.</p>
     <div class="efm-leagues">${cards}</div>`));
 
-  document.querySelectorAll('.efm-league').forEach(button => {
+  document.getElementById('efm-back-country').addEventListener('click', () => {
+    state.country = null;
+    stepCountry();
+  });
+
+  document.querySelectorAll('.efm-league[data-league]').forEach(button => {
     button.addEventListener('click', () => {
       state.leagueId = button.dataset.league;
       stepManager();
@@ -89,6 +128,7 @@ function stepLeague() {
 function stepManager() {
   const league = LEAGUES.find(l => l.id === state.leagueId);
   show(shell(`
+    <button type="button" class="efm-back" id="efm-back-league">← Changer de championnat</button>
     <p class="efm-eyebrow">${countryFlagSVG(league.code, 14)} ${league.country}</p>
     <h1 class="efm-title">Qui êtes-vous, coach ?</h1>
     <p class="efm-sub">Votre nom apparaîtra dans les médias et l'histoire du club.</p>
@@ -105,6 +145,7 @@ function stepManager() {
     state.manager = value;
     stepClub();
   };
+  $('#efm-back-league')?.addEventListener('click', () => { state.country = null; stepCountry(); });
   $('#efm-next').addEventListener('click', next);
   input.addEventListener('keydown', event => { if (event.key === 'Enter') next(); });
   setTimeout(() => input.focus(), 80);
@@ -121,11 +162,13 @@ function stepClub() {
     </button>`).join('');
 
   show(shell(`
+    <button type="button" class="efm-back" id="efm-back-manager">← Changer de nom</button>
     <p class="efm-eyebrow">${countryFlagSVG(league.code, 14)} ${league.name}</p>
     <h1 class="efm-title">Choisissez votre club</h1>
     <p class="efm-sub">${league.clubs.length} clubs, ${league.clubs.length} défis. Le budget et l'objectif dépendent de votre choix.</p>
     <div class="efm-clubs">${cards}</div>`));
 
+  $('#efm-back-manager')?.addEventListener('click', () => stepManager());
   document.querySelectorAll('.efm-club').forEach(button => {
     button.addEventListener('click', () => {
       state.clubId = button.dataset.club;
@@ -185,7 +228,7 @@ function stepSquad() {
 
 function start() {
   runSplash();
-  stepLeague();
+  stepCountry();
 }
 
 if (document.readyState === 'loading') {

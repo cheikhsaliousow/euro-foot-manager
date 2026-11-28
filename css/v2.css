@@ -271,3 +271,24 @@
   .efm-league { min-height: 190px; padding: 16px 12px 12px; }
   .efm-league__name { font-size: 11.5px; }
 }
+
+
+/* Bouton retour (changer de pays / championnat / nom) */
+.efm-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .75);
+  background: rgba(255, 255, 255, .62);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #334155;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .18s ease, border-color .18s ease;
+}
+.efm-back:hover { background: rgba(255, 255, 255, .85); border-color: #fff; }
