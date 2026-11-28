@@ -1,0 +1,80 @@
+/* ============================================================
+   Thème « Euro Coach » : écran d'accueil clair, cartes en verre
+   blanc, accents ambre/teal — même rendu que le jeu Coach.
+   ============================================================ */
+
+#start-screen {
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+
+#start-screen .start-bg {
+  background:
+    radial-gradient(900px 520px at 16% 10%, rgba(20, 184, 166, .20), transparent 62%),
+    radial-gradient(820px 500px at 84% 16%, rgba(251, 191, 36, .18), transparent 60%),
+    linear-gradient(180deg, #f8fafc 0%, #eef2f6 100%) !important;
+  opacity: 1 !important;
+}
+
+#start-screen .start-card {
+  background: rgba(255, 255, 255, .88) !important;
+  border-color: rgba(226, 232, 240, .95) !important;
+  color: #0f172a !important;
+  box-shadow: 0 18px 50px rgba(15, 23, 42, .10), inset 0 1px 0 rgba(255, 255, 255, .9) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(1.04);
+  backdrop-filter: blur(16px) saturate(1.04);
+}
+
+#start-screen h1,
+#start-screen h2,
+#start-screen h3,
+#start-screen .text-white {
+  color: #0f172a !important;
+}
+
+#start-screen p,
+#start-screen label {
+  color: #475569 !important;
+}
+
+#start-screen .text-slate-400,
+#start-screen .text-slate-300,
+#start-screen .text-slate-500 {
+  color: #64748b !important;
+}
+
+#start-screen input,
+#start-screen select {
+  background: #fff !important;
+  border-color: #e2e8f0 !important;
+  color: #0f172a !important;
+}
+
+#start-screen .start-dot {
+  background: #e2e8f0 !important;
+}
+#start-screen .start-dot.is-on {
+  background: #f59e0b !important;
+}
+
+#start-screen .club-pick {
+  background: #fff !important;
+  border-color: #e2e8f0 !important;
+  color: #0f172a !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, .05) !important;
+}
+#start-screen .club-pick:hover {
+  border-color: #cbd5e1 !important;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, .08) !important;
+}
+#start-screen .club-pick.is-selected,
+#start-screen .club-pick[aria-pressed="true"] {
+  border-color: #f59e0b !important;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, .18) !important;
+}
+
+#start-screen .club-pick span,
+#start-screen .club-pick p,
+#start-screen .club-pick small {
+  color: inherit !important;
+}
