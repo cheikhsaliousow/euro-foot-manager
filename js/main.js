@@ -7,8 +7,10 @@
 import { LEAGUES } from './data-leagues.js';
 import { generateSquad, squadStrength, squadValue } from './data-squads.js';
 import { countryFlagSVG } from './country-flags.js';
+import { clearSlot, formatSaveDate, listSlots, migrateLegacySave, readSlot, writeSlot } from './save.js';
 
 const state = {
+  slot: 1,
   country: null,
   leagueId: null,
   manager: '',
@@ -62,6 +64,69 @@ function show(html) {
   screen.scrollTop = 0;
 }
 
+
+/* ── 0. Emplacements de sauvegarde (style Euro Coach) ── */
+function stepSlots() {
+  migrateLegacySave();
+  const slots = listSlots((leagueId, clubId) => {
+    const league = LEAGUES.find(l => l.id === leagueId);
+    return league ? league.clubs.find(c => c.id === clubId) : null;
+  });
+
+  const cards = slots.map(entry => {
+    if (entry.empty) {
+      return `<div class="efm-slot">
+        <div class="efm-slot__head"><span class="efm-slot__label">Partie ${entry.slot}</span><span class="efm-slot__badge">Vide</span></div>
+        <p class="efm-slot__empty">Aucune partie enregistrée ici.</p>
+        <button type="button" class="efm-slot__action" data-new="${entry.slot}">Nouvelle partie</button>
+      </div>`;
+    }
+    return `<div class="efm-slot">
+      <div class="efm-slot__head"><span class="efm-slot__label">Partie ${entry.slot}</span><span class="efm-slot__badge efm-slot__badge--on">Enregistrée</span></div>
+      <p class="efm-slot__club">${entry.clubName}</p>
+      <p class="efm-slot__meta">${entry.manager} · ${entry.leagueName}</p>
+      <p class="efm-slot__date">${formatSaveDate(entry.date)}</p>
+      <div class="efm-slot__row">
+        <button type="button" class="efm-slot__action" data-load="${entry.slot}">Charger</button>
+        <button type="button" class="efm-slot__delete" data-delete="${entry.slot}" aria-label="Supprimer">🗑</button>
+      </div>
+    </div>`;
+  }).join('');
+
+  show(shell(`
+    <p class="efm-eyebrow">Vos parties</p>
+    <h1 class="efm-title">Choisissez une partie</h1>
+    <p class="efm-sub">Trois parties disponibles, chacune indépendante.</p>
+    <div class="efm-slots">${cards}</div>`));
+
+  document.querySelectorAll('[data-new]').forEach(button => {
+    button.addEventListener('click', () => {
+      state.slot = Number(button.dataset.new);
+      stepCountry();
+    });
+  });
+  document.querySelectorAll('[data-load]').forEach(button => {
+    button.addEventListener('click', () => loadCareer(Number(button.dataset.load)));
+  });
+  document.querySelectorAll('[data-delete]').forEach(button => {
+    button.addEventListener('click', () => {
+      clearSlot(Number(button.dataset.delete));
+      stepSlots();
+    });
+  });
+}
+
+function loadCareer(slot) {
+  const career = readSlot(slot);
+  if (!career) { stepSlots(); return; }
+  state.slot = slot;
+  state.leagueId = career.leagueId;
+  state.clubId = career.clubId;
+  state.manager = career.manager || '';
+  state.squad = Array.isArray(career.squad) ? career.squad : [];
+  stepSquad();
+}
+
 /* ── 1. Choix du pays ── */
 function stepCountry() {
   const countries = [];
@@ -109,6 +174,7 @@ function stepLeague() {
     </button>`).join('');
 
   show(shell(`
+    <button type="button" class="efm-back" id="efm-back-slots">← Mes parties</button>
     <button type="button" class="efm-back" id="efm-back-country">← Changer de pays</button>
     <p class="efm-eyebrow">${countryFlagSVG(list[0].code, 14)} ${state.country}</p>
     <h1 class="efm-title">Choisissez votre championnat</h1>
@@ -186,6 +252,19 @@ function stepSquad() {
   const league = LEAGUES.find(l => l.id === state.leagueId);
   const club = league.clubs.find(c => c.id === state.clubId);
   state.squad = generateSquad(club);
+  writeSlot(state.slot, {
+    version: 2,
+    createdAt: Date.now(),
+    leagueId: league.id,
+    leagueName: league.name,
+    clubId: club.id,
+    clubName: club.name,
+    manager: state.manager,
+    squad: state.squad,
+    season: 1,
+    round: 1,
+    money: club.budgetM * 1_000_000
+  });
   const strength = squadStrength(state.squad);
   const value = squadValue(state.squad);
 
@@ -228,11 +307,12 @@ function stepSquad() {
     </div>`));
 
   $('#efm-restart').addEventListener('click', () => stepClub());
+  document.getElementById('efm-back-slots')?.addEventListener('click', () => stepSlots());
 }
 
 function start() {
   runSplash();
-  stepCountry();
+  stepSlots();
 }
 
 if (document.readyState === 'loading') {

@@ -292,3 +292,56 @@
   transition: background .18s ease, border-color .18s ease;
 }
 .efm-back:hover { background: rgba(255, 255, 255, .85); border-color: #fff; }
+
+
+/* Emplacements de sauvegarde (style Euro Coach) */
+.efm-slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 14px;
+  margin-top: 20px;
+}
+.efm-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, .55);
+  border: 1px solid rgba(255, 255, 255, .72);
+  box-shadow: 0 10px 30px rgba(15, 23, 42, .08);
+  backdrop-filter: blur(18px) saturate(1.05);
+  -webkit-backdrop-filter: blur(18px) saturate(1.05);
+  min-height: 190px;
+}
+.efm-slot__head { display: flex; align-items: center; justify-content: space-between; }
+.efm-slot__label { font-size: 9px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: #334155; }
+.efm-slot__badge { font-size: 8.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: rgba(226, 232, 240, .9); color: #64748b; }
+.efm-slot__badge--on { background: #dcfce7; color: #047857; }
+.efm-slot__club { margin: 8px 0 0; font-size: 14px; font-weight: 700; color: #0f172a; }
+.efm-slot__meta { margin: 0; font-size: 10px; color: #64748b; }
+.efm-slot__date { margin: 0; font-size: 9.5px; color: #94a3b8; }
+.efm-slot__empty { margin: 10px 0; font-size: 11px; color: #94a3b8; }
+.efm-slot__row { display: flex; gap: 8px; margin-top: auto; }
+.efm-slot__action {
+  margin-top: auto;
+  flex: 1;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: #0f172a;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.efm-slot__action:hover { background: #1e293b; }
+.efm-slot__delete {
+  width: 38px;
+  border-radius: 10px;
+  border: 1px solid #fecdd3;
+  background: #fff1f2;
+  color: #be123c;
+  font-size: 12px;
+  cursor: pointer;
+}
