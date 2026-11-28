@@ -10,12 +10,6 @@
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link href="assets/vendor/fonts.css" rel="stylesheet">
 <link rel="stylesheet" href="css/game.css">
-  <link rel="stylesheet" href="css/coach-base.css">
-  <link rel="stylesheet" href="css/plus-glass.css">
-  <link rel="stylesheet" href="css/menu-bg.css">
-  <link rel="stylesheet" href="css/v2.css">
-  <link rel="stylesheet" href="css/coach-theme.css">
-  <link rel="stylesheet" href="css/splash.css">
 </head>
 
 <body class="text-slate-900 min-h-screen">
@@ -25,27 +19,19 @@
   <div class="studio-stage">
     <div class="studio-rule" aria-hidden="true"><i></i><i></i><i></i></div>
     <p class="studio-name">REBELLION <b>DEV</b></p>
-    <p class="studio-role">If you're not happy, leave.</p>
+    <p class="studio-role">Le terrain décide.</p>
   </div>
 </div>
 
 <!-- ══════════════ ÉCRAN DE CRÉATION DE CARRIÈRE ══════════════ -->
-<div id="start-screen" class="hidden fixed inset-0 z-[60] overflow-y-auto">
+<div id="start-screen" class="hidden fixed inset-0 z-[60] overflow-y-auto bg-slate-950 text-white">
   <div class="start-bg" aria-hidden="true"></div>
-  <div class="relative z-10 max-w-4xl mx-auto min-h-screen px-5 pt-24 pb-10 md:px-10 md:pt-28 flex flex-col justify-center">
+  <div class="relative z-10 max-w-4xl mx-auto min-h-screen px-5 py-8 md:p-10 flex flex-col justify-center">
 
-    <div class="efm-topbar">
-      <div class="efm-brand">
-        <span class="efm-brand__bar"></span>
-        <div>
-          <p class="efm-brand__title">Euro Foot Manager</p>
-          <p class="efm-brand__sub">Football · Gestion</p>
-        </div>
-      </div>
-      <div class="efm-topright">
-        <span class="efm-chip"><span aria-hidden="true">🇫🇷</span> Français</span>
-        <span class="efm-chip efm-chip--ghost">Se connecter</span>
-      </div>
+    <div class="mb-6 md:mb-8">
+      <p class="text-[10px] font-semibold uppercase tracking-[.24em] text-amber-400">Gestion · Football · Europe</p>
+      <h1 class="mt-2 text-3xl md:text-[40px] leading-none font-bold tracking-tight">EURO <span class="text-amber-400">FOOT</span> MANAGER</h1>
+      <p class="mt-2 text-[12px] text-slate-400 max-w-lg">Prenez les rênes d'un club, composez votre onze, recrutez et écrivez votre légende à travers l'Europe.</p>
     </div>
 
     <div class="start-card rounded-2xl border border-white/10 bg-white/[.06] backdrop-blur-md p-5 md:p-8">
@@ -225,6 +211,9 @@
   </div>
 </div>
 
-  <script type="module" src="js/main.js"></script>
+<script src="js/data.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
 </body>
 </html>
