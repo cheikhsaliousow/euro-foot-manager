@@ -209,6 +209,74 @@ window.EFM = window.EFM || {};
   /* ── Construction d'un joueur ───────────────────────────── */
   const clamp = (v, min, max) => Math.max(min, Math.min(max, Math.round(v)));
 
+  const DETAIL_BY_POS = { GK: 'GK', DC: 'CB', DD: 'RB', DG: 'LB', MDF: 'CDM', MC: 'CM', MOC: 'CAM', AD: 'RW', AG: 'LW', BU: 'ST' };
+  const NAT_NAMES = {
+    FR: 'France', ES: 'Espagne', IT: 'Italie', DE: 'Allemagne', PT: 'Portugal',
+    NL: 'Pays-Bas', BE: 'Belgique', DK: 'Danemark', PL: 'Pologne', GR: 'Grèce',
+    RS: 'Serbie', ENG: 'Angleterre', BR: 'Brésil', AF: 'Afrique', TR: 'Turquie'
+  };
+
+  function hashString(value) {
+    let h = 2166136261;
+    const text = String(value);
+    for (let i = 0; i < text.length; i += 1) {
+      h ^= text.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function buildAttributes(overall, detail, r) {
+    const attacking = ['ST', 'LW', 'RW', 'CAM'].includes(detail);
+    const defensive = ['CB', 'LB', 'RB', 'CDM'].includes(detail);
+    const vary = (base, spread) => clamp(base + (r() - 0.5) * spread, 25, 99);
+    return {
+      technique: {
+        finition: vary(overall + (attacking ? 8 : -6), 14),
+        passe: vary(overall + (detail === 'CAM' || detail === 'CM' ? 7 : 0), 12),
+        dribble: vary(overall + (attacking ? 6 : 0), 14),
+        centre: vary(overall + (detail === 'LW' || detail === 'RW' || detail === 'LB' || detail === 'RB' ? 7 : -4), 14),
+        controle: vary(overall, 12)
+      },
+      mental: {
+        vision: vary(overall + (detail === 'CAM' ? 8 : 0), 14),
+        decision: vary(overall, 14),
+        sang_froid: vary(overall + (attacking ? 4 : 0), 14),
+        agressivite: vary(overall + (defensive ? 8 : -4), 16),
+        placement: vary(overall + (defensive ? 6 : 0), 12)
+      },
+      physique: {
+        vitesse: vary(overall + (attacking ? 6 : 0), 16),
+        endurance: vary(overall, 14),
+        force: vary(overall + (defensive ? 6 : -2), 16),
+        detente: vary(overall + (detail === 'GK' || detail === 'CB' ? 6 : 0), 16)
+      },
+      gardien: detail === 'GK' ? {
+        reflexe: vary(overall + 4, 12),
+        plongeon: vary(overall, 14),
+        main: vary(overall, 12),
+        relance: vary(overall - 6, 16)
+      } : null
+    };
+  }
+
+  function ensureProfile(p) {
+    if (!p) return p;
+    if (!p.detail) p.detail = DETAIL_BY_POS[p.pos] || p.pos;
+    if (!p.nationality) p.nationality = NAT_NAMES[p.nat] || p.nat;
+    if (!p.attributes) {
+      p.attributes = buildAttributes(p.overall || 65, p.detail, makeRng(hashString(p.id)));
+    }
+    if (!p.height) {
+      const hr = makeRng(hashString(p.id + ':size'));
+      p.height = p.detail === 'GK' ? 188 + rnd(hr, 0, 10) : 172 + rnd(hr, 0, 18);
+      p.weight = Math.round(p.height - 100 + (hr() - 0.5) * 8);
+      p.foot = hr() > 0.74 ? 'Gauche' : 'Droit';
+    }
+    if (!p.foot) p.foot = 'Droit';
+    return p;
+  }
+
   function buildPlayer(r, club, index, pos, overall, usedNames) {
     const used = usedNames || new Set();
     const localNat = club.flag === '🇫🇷' ? 'FR'
@@ -259,6 +327,13 @@ window.EFM = window.EFM || {};
       : age <= 26 ? clamp(overall + rnd(r, 1, 5), overall, 90)
       : overall;
 
+    const detail = DETAIL_BY_POS[pos] || pos;
+    const attributes = buildAttributes(clamp(overall, 45, 90), detail, r);
+    const height = detail === 'GK' ? 188 + rnd(r, 0, 10) : 172 + rnd(r, 0, 18);
+    const weight = Math.round(height - 100 + (r() - 0.5) * 8);
+    const foot = r() > 0.74 ? 'Gauche' : 'Droit';
+    const nationality = NAT_NAMES[nat] || nat;
+
     return {
       id: club.id + '-' + index,
       clubId: club.id,
@@ -271,6 +346,12 @@ window.EFM = window.EFM || {};
       overall: clamp(overall, 45, 90),
       potential,
       attrs,
+      detail,
+      nationality,
+      attributes,
+      height,
+      weight,
+      foot,
       value,
       wage,
       contract: rnd(r, 1, 4),
@@ -344,7 +425,7 @@ window.EFM = window.EFM || {};
   window.EFM.data = {
     CLUBS, CLUB_BY_ID, LEAGUES: LEAGUE_LIST, LEAGUE_BY_ID, setActiveLeague, activeLeagueOf, leagueClubs,
     NAMES, POSITIONS, POS_CAT, NAT_FLAGS, ROLE_NAMES, FORMATIONS,
-    makeRng, rnd, pick, generateWorld, buildSquad,
+    makeRng, rnd, pick, generateWorld, buildSquad, ensureProfile, buildAttributes,
     money, moneyFull, posCategory, ovrClass
   };
 })();

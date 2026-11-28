@@ -697,78 +697,12 @@
   }
 
   /* ── Modale joueur ──────────────────────────────────────── */
-  /* ── Fiche joueur : radar interactif ────────────────────── */
-  function radarAxes(p) {
-    const a = p.attrs || {};
-    const raw = p.pos === 'GK'
-      ? [['REF', a.reflexes], ['PB', a.handling], ['PAS', a.pass], ['PHY', a.physical], ['VIT', a.pace]]
-      : [['VIT', a.pace], ['TIR', a.shoot], ['PAS', a.pass], ['DRI', a.dribble], ['DEF', a.defend], ['PHY', a.physical]];
-    return raw.map(([label, value]) => [label, Math.max(30, Math.min(99, Math.round(value || 50)))]);
-  }
-
-  function radarSVG(p) {
-    const axes = radarAxes(p);
-    const cx = 90, cy = 84, r = 62;
-    const point = (index, ratio) => {
-      const angle = (Math.PI * 2 * index) / axes.length - Math.PI / 2;
-      return [cx + Math.cos(angle) * r * ratio, cy + Math.sin(angle) * r * ratio];
-    };
-    const rings = [0.33, 0.66, 1].map(ratio => {
-      const pts = axes.map((_, i) => point(i, ratio).map(v => v.toFixed(1)).join(',')).join(' ');
-      return '<polygon points="' + pts + '" fill="none" stroke="#e2e8f0" stroke-width="1"/>';
-    }).join('');
-    const spokes = axes.map((_, i) => {
-      const [x, y] = point(i, 1);
-      return '<line x1="' + cx + '" y1="' + cy + '" x2="' + x.toFixed(1) + '" y2="' + y.toFixed(1) + '" stroke="#eef2f7" stroke-width="1"/>';
-    }).join('');
-    const shape = axes.map(([, value], i) => point(i, Math.max(0.15, value / 100)).map(v => v.toFixed(1)).join(',')).join(' ');
-    const labels = axes.map(([label], i) => {
-      const [x, y] = point(i, 1.24);
-      return '<text x="' + x.toFixed(1) + '" y="' + (y + 3).toFixed(1) + '" text-anchor="middle" font-size="7.5" fill="#94a3b8" font-weight="700">' + label + '</text>';
-    }).join('');
-    const dots = axes.map(([label, value], i) => {
-      const [x, y] = point(i, Math.max(0.15, value / 100));
-      return '<g class="efm-radar__dot" data-label="' + label + '" data-value="' + value + '" tabindex="0">' +
-        '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="8" fill="transparent" class="efm-radar__hit"/>' +
-        '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="2.6" fill="#0f172a" class="efm-radar__point"/>' +
-      '</g>';
-    }).join('');
-
-    return '<svg class="efm-radar" viewBox="0 0 180 172" role="img" aria-label="Profil de qualités">' +
-      '<g class="efm-radar__grid">' + rings + spokes + '</g>' +
-      '<polygon class="efm-radar__shape" points="' + shape + '" fill="rgba(15,23,42,.16)" stroke="#0f172a" stroke-width="1.6"/>' +
-      dots + labels +
-      '<text class="efm-radar__value" x="' + cx + '" y="' + (cy + 3) + '" text-anchor="middle" font-size="9" font-weight="800" fill="#0f172a" opacity="0">50</text>' +
-    '</svg>';
-  }
-
-  function bindRadar(root) {
-    if (!root) return;
-    const svg = root.querySelector('.efm-radar');
-    if (!svg) return;
-    const value = svg.querySelector('.efm-radar__value');
-    const shape = svg.querySelector('.efm-radar__shape');
-    svg.querySelectorAll('.efm-radar__dot').forEach(dot => {
-      const point = dot.querySelector('.efm-radar__point');
-      const show = () => {
-        value.textContent = dot.dataset.value;
-        value.setAttribute('opacity', '1');
-        point.setAttribute('r', '4.5');
-        point.setAttribute('fill', '#16a34a');
-        shape.setAttribute('fill', 'rgba(22,163,74,.18)');
-      };
-      const hide = () => {
-        value.setAttribute('opacity', '0');
-        point.setAttribute('r', '2.6');
-        point.setAttribute('fill', '#0f172a');
-        shape.setAttribute('fill', 'rgba(15,23,42,.16)');
-      };
-      dot.addEventListener('mouseenter', show);
-      dot.addEventListener('mouseleave', hide);
-      dot.addEventListener('click', show);
-      dot.addEventListener('focus', show);
-      dot.addEventListener('blur', hide);
-    });
+  /* ── Fiche joueur (profil complet, version v2) ──────────── */
+  function profileBar(label, value) {
+    const color = value >= 80 ? '#16a34a' : value >= 65 ? '#f59e0b' : '#ef4444';
+    return '<div class="efm-attr"><span>' + label.replace(/_/g, ' ') + '</span>' +
+      '<i><b style="width:' + value + '%;background:' + color + '"></b></i>' +
+      '<em>' + value + '</em></div>';
   }
 
   function openPlayer(pid, context) {
@@ -776,53 +710,61 @@
     if (!p) return;
     const club = p.clubId === '__free__' ? null : clubOf(p.clubId);
     const isMine = p.clubId === state.clubId;
-    const starter = state.lineup.includes(p.id);
-    const attrs = p.pos === 'GK'
-      ? [['Réflexes', p.attrs.reflexes], ['Prise de balle', p.attrs.handling], ['Pied', p.attrs.pass], ['Physique', p.attrs.physical]]
-      : [['Vitesse', p.attrs.pace], ['Tir', p.attrs.shoot], ['Passe', p.attrs.pass], ['Dribble', p.attrs.dribble], ['Défense', p.attrs.defend], ['Physique', p.attrs.physical]];
-
     const marketEntry = state.market.find(m => m.pid === pid);
+    D.ensureProfile(p);
+
     let action = '';
     if (isMine) {
-      action = '<button type="button" data-action="sell-player" data-pid="' + p.id + '" class="w-full rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 px-3 py-2.5 text-[11px] font-bold text-rose-700 transition">Vendre pour ' + money(Math.round(p.value * 0.78 / 10000) * 10000) + '</button>';
+      action = '<button type="button" data-action="sell-player" data-pid="' + p.id + '" class="efm-outline efm-outline--danger">Vendre pour ' + money(Math.round(p.value * 0.78 / 10000) * 10000) + '</button>';
     } else if (marketEntry) {
-      action = '<button type="button" data-action="buy-player" data-pid="' + p.id + '" class="w-full rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-2.5 text-[11px] font-bold text-white transition">Recruter pour ' + money(marketEntry.price) + '</button>';
+      action = '<button type="button" data-action="buy-player" data-pid="' + p.id + '" class="efm-outline">Recruter pour ' + money(marketEntry.price) + '</button>';
     }
 
+    const a = p.attributes || {};
+    const block = (title, obj) => obj
+      ? '<div class="efm-profile__block"><p class="efm-profile__title">' + title + '</p>' +
+        Object.entries(obj).map(([key, value]) => profileBar(key, value)).join('') +
+      '</div>'
+      : '';
+    const rating = p.apps ? avRating(p) : '—';
+
     $('#player-modal-card').innerHTML =
-      '<div class="relative overflow-hidden rounded-t-[18px] bg-gradient-to-br from-slate-900 to-slate-800 p-5 text-white">' +
-        '<button type="button" data-action="modal-close" class="absolute top-3 right-3 w-8 h-8 rounded-full grid place-items-center bg-white/10 hover:bg-white/20 transition" aria-label="Fermer"><i data-lucide="x" class="w-4 h-4"></i></button>' +
-        '<div class="flex items-center gap-3.5">' +
-          '<div class="w-14 h-14 rounded-2xl bg-white/10 border border-white/15 grid place-items-center text-[20px] font-extrabold">' + p.shirt + '</div>' +
-          '<div class="min-w-0"><p class="text-[9px] font-bold uppercase tracking-[.18em] text-amber-300">' + D.ROLE_NAMES[p.pos] + ' · ' + natLabel(p.nat) + '</p><h3 class="text-[19px] font-bold leading-tight mt-0.5 truncate">' + esc(p.name) + '</h3><div class="mt-1 flex items-center gap-2 text-[10px] text-slate-300">' + (isMine ? '<span>Titulaire du club</span>' : club ? '<span class="truncate">' + esc(club.name) + '</span>' : '<span>Agent libre</span>') + '<span>·</span><span>' + p.age + ' ans</span></div></div>' +
+      '<div class="efm-profile">' +
+        '<div class="efm-profile__head">' +
+          '<div>' +
+            '<p class="efm-profile__num">#' + p.shirt + ' · ' + (p.detail || p.pos) + '</p>' +
+            '<h2 class="efm-profile__name">' + esc(p.name) + '</h2>' +
+            '<p class="efm-profile__meta">' + p.age + ' ans · ' + esc(p.nationality || natLabel(p.nat)) + ' · ' + p.height + ' cm · ' + p.weight + ' kg · pied ' + esc(p.foot || 'Droit') + '</p>' +
+          '</div>' +
+          '<div class="efm-profile__ovr"><b>' + p.overall + '</b><span>POT ' + p.potential + '</span></div>' +
         '</div>' +
-        '<div class="mt-4 grid grid-cols-4 gap-2 text-center">' +
-          '<div><p class="text-[7.5px] font-bold uppercase tracking-wider text-slate-400">Note</p><p class="text-[18px] font-extrabold text-amber-300">' + p.overall + '</p></div>' +
-          '<div><p class="text-[7.5px] font-bold uppercase tracking-wider text-slate-400">Potentiel</p><p class="text-[18px] font-extrabold">' + p.potential + '</p></div>' +
-          '<div><p class="text-[7.5px] font-bold uppercase tracking-wider text-slate-400">Valeur</p><p class="text-[13px] font-bold mt-1">' + money(p.value) + '</p></div>' +
-          '<div><p class="text-[7.5px] font-bold uppercase tracking-wider text-slate-400">Salaire</p><p class="text-[13px] font-bold mt-1">' + money(p.wage) + '</p></div>' +
+
+        '<div class="efm-profile__grid">' +
+          block('Technique', a.technique) +
+          block('Mental', a.mental) +
+          block('Physique', a.physique) +
+          block('Gardien', a.gardien) +
         '</div>' +
-      '</div>' +
-      '<div class="p-5 space-y-4">' +
-        '<div class="grid grid-cols-3 gap-2 text-center">' +
-          '<div class="rounded-lg border border-slate-100 bg-slate-50 px-2 py-2"><p class="text-[8px] uppercase tracking-wider text-slate-500 font-semibold">Forme</p><p class="text-[14px] font-bold text-slate-900">' + Math.round(p.form) + '</p></div>' +
-          '<div class="rounded-lg border border-slate-100 bg-slate-50 px-2 py-2"><p class="text-[8px] uppercase tracking-wider text-slate-500 font-semibold">Condition</p><p class="text-[14px] font-bold text-slate-900">' + p.fitness + '%</p></div>' +
-          '<div class="rounded-lg border border-slate-100 bg-slate-50 px-2 py-2"><p class="text-[8px] uppercase tracking-wider text-slate-500 font-semibold">Moral</p><p class="text-[14px] font-bold text-slate-900">' + p.morale + '</p></div>' +
+
+        '<div class="efm-profile__stats">' +
+          '<div><span>Matchs</span><b>' + (p.apps || 0) + '</b></div>' +
+          '<div><span>Buts</span><b>' + (p.goals || 0) + '</b></div>' +
+          '<div><span>Passes D.</span><b>' + (p.assists || 0) + '</b></div>' +
+          '<div><span>Note moy.</span><b>' + rating + '</b></div>' +
         '</div>' +
-        '<div class="rounded-2xl border border-slate-100 bg-gradient-to-b from-slate-50 to-white p-3"><div class="flex items-center justify-between mb-1"><p class="text-[9px] font-bold uppercase tracking-wider text-slate-500">Profil de qualités</p><span class="text-[8px] text-slate-400">survolez un point</span></div><div class="efm-radar-box">' + radarSVG(p) + '</div></div>' +
-        '<div><p class="text-[9px] font-bold uppercase tracking-wider text-slate-500 mb-2">Attributs</p><div class="grid grid-cols-2 gap-x-4 gap-y-2.5">' +
-          attrs.map(a => '<div><div class="flex items-center justify-between mb-1"><span class="text-[9.5px] text-slate-600">' + a[0] + '</span><span class="text-[10px] font-bold text-slate-900">' + a[1] + '</span></div>' + bar(a[1], a[1] >= 78 ? 'bar--emerald' : a[1] >= 62 ? 'bar--amber' : 'bar--rose') + '</div>').join('') +
-        '</div></div>' +
-        '<div class="grid grid-cols-3 gap-2 text-center border-t border-slate-100 pt-3">' +
-          '<div><p class="text-[8px] uppercase tracking-wider text-slate-400 font-semibold">Matchs</p><p class="text-[13px] font-bold">' + p.apps + '</p></div>' +
-          '<div><p class="text-[8px] uppercase tracking-wider text-slate-400 font-semibold">Buts</p><p class="text-[13px] font-bold">' + p.goals + '</p></div>' +
-          '<div><p class="text-[8px] uppercase tracking-wider text-slate-400 font-semibold">Note moy.</p><p class="text-[13px] font-bold">' + avRating(p) + '</p></div>' +
+
+        '<div class="efm-profile__foot">' +
+          '<span>Valeur <b>' + money(p.value) + '</b></span>' +
+          '<span>Salaire <b>' + money(p.wage) + '/mois</b></span>' +
+          '<span>Contrat <b>' + p.contract + ' an' + (p.contract > 1 ? 's' : '') + '</b></span>' +
+          '<span>Forme <b>' + Math.round(p.form) + '%</b></span>' +
         '</div>' +
-        '<div class="flex items-center justify-between text-[9px] text-slate-500"><span>Contrat : ' + p.contract + ' an(s)</span>' + (isMine ? '<span>' + (starter ? 'Dans le onze' : 'Sur le banc') + '</span>' : '') + '</div>' +
-        (action ? '<div>' + action + '</div>' : '') +
+
+        (action ? '<div class="efm-profile__actions">' + action + '</div>' : '') +
+        '<button type="button" class="efm-primary" data-action="modal-close" id="efm-profile-close">Fermer</button>' +
       '</div>';
+
     showModal('player-modal');
-    bindRadar($('#player-modal-card'));
   }
 
   function openSlotPicker(index) {
