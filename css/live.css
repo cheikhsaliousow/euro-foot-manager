@@ -376,3 +376,22 @@ body.live-open { overflow: hidden; }
   .live-team b { font-size: 11px; }
   .live-score__digits { font-size: 22px; }
 }
+
+
+/* Animations : arrêt du gardien, buteur, ballon frappé */
+.live-dot.is-save { animation: savePop .6s ease; }
+
+@keyframes savePop {
+  0% { transform: translate(-50%, -50%) scale(1); }
+  40% { transform: translate(-50%, -50%) scale(1.35); box-shadow: 0 0 0 6px rgba(251, 191, 36, .45); }
+  100% { transform: translate(-50%, -50%) scale(1); }
+}
+
+.live-dot.is-scorer {
+  box-shadow: 0 0 0 3px #fbbf24, 0 0 20px rgba(251, 191, 36, .85);
+  z-index: 3;
+}
+
+.live-ball.is-shot {
+  box-shadow: 0 0 0 3px rgba(251, 191, 36, .7), 0 2px 8px rgba(0, 0, 0, .5);
+}
