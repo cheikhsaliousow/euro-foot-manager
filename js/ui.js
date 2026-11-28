@@ -14,6 +14,8 @@
   let squadFilter = 'all';
   let matchTimer = null;
 let matchHalfTimer = null;
+  let liveMoveTimer = null;
+  let liveFlashTimer = null;
 
   const VIEWS = {
     accueil: ['Tableau de bord', 'Votre club en un coup d\'œil'],
@@ -118,7 +120,7 @@ let matchHalfTimer = null;
     const el = document.getElementById(id);
     if (!el) return;
     el.classList.add('hidden');
-    const anyOpen = ['player-modal', 'match-modal', 'news-modal'].some(mid => {
+    const anyOpen = ['player-modal', 'match-modal', 'news-modal', 'live-pitch'].some(mid => {
       const m = document.getElementById(mid);
       return m && !m.classList.contains('hidden');
     });
@@ -831,159 +833,193 @@ let matchHalfTimer = null;
     const result = res.result;
     const SPEED = 200;
     const HALF_PAUSE = 2600;
+    const MOVE_MS = 700;
 
-    const card = $('#match-modal-card');
-    card.innerHTML =
-      '<div class="scoreboard rounded-b-none rounded-t-[18px]">' +
-        '<div class="match-top">' +
-          '<span class="match-comp">' + esc(leagueNameOf(state)) + ' · Journée ' + res.fixture.round + '</span>' +
-          '<span class="match-clock" id="match-minute">0\'</span>' +
-        '</div>' +
-        '<div class="score-line">' +
-          '<div class="score-team">' + crest(home, 'lg') + '<p class="score-team__name">' + esc(home.name) + '</p></div>' +
-          '<div class="text-center">' +
-            '<div class="score-digits"><span id="score-home">0</span><span class="text-slate-500"> : </span><span id="score-away">0</span></div>' +
-            '<p class="match-phase" id="match-phase">1<sup>re</sup> mi-temps</p>' +
-            '<p class="text-[8px] text-slate-400 mt-1">xG <span id="xg-home">0.0</span> · <span id="xg-away">0.0</span></p>' +
-          '</div>' +
-          '<div class="score-team">' + crest(away, 'lg') + '<p class="score-team__name">' + esc(away.name) + '</p></div>' +
-        '</div>' +
-        '<div class="match-progress"><span id="match-progress"></span><i></i></div>' +
-        '<p class="match-venue">' + esc(home.stadiumName) + '</p>' +
-      '</div>' +
+    const overlay = $('#live-pitch');
+    if (!overlay) return;
+    overlay.classList.remove('hidden');
+    document.body.classList.add('live-open');
 
-      '<div id="match-halftime" class="match-halftime hidden">' +
-        '<p class="match-halftime__label">Mi-temps</p>' +
-        '<p class="match-halftime__score"><b id="ht-home">0</b><span>:</span><b id="ht-away">0</b></p>' +
-        '<p class="match-halftime__note">Les joueurs sont au vestiaire — reprise dans un instant.</p>' +
-      '</div>' +
+    $('#live-comp').textContent = leagueNameOf(state) + ' · Journée ' + res.fixture.round;
+    $('#live-home-crest').innerHTML = crest(home, 'sm');
+    $('#live-away-crest').innerHTML = crest(away, 'sm');
+    $('#live-home-name').textContent = home.name;
+    $('#live-away-name').textContent = away.name;
+    $('#live-home').textContent = '0';
+    $('#live-away').textContent = '0';
+    $('#live-clock').textContent = "0'";
+    $('#live-phase').textContent = '1<sup>re</sup> mi-temps';
+    $('#live-phase').className = 'live-phase';
+    $('#live-ticker').textContent = "Coup d'envoi";
+    $('#live-summary').classList.add('hidden');
+    $('#live-summary').innerHTML = '';
+    $('#live-continue').classList.add('hidden');
+    $('#live-skip').classList.remove('hidden');
+    $('#live-halftime').classList.add('hidden');
+    $('#live-flash').classList.add('hidden');
 
-      '<div class="p-4">' +
-        '<div class="match-feed-head"><span>Fil du match</span><span id="match-event-count">0 fait</span></div>' +
-        '<div id="match-events" class="event-feed match-feed space-y-0"><p class="match-feed__empty" id="match-feed-empty">Coup d\'envoi imminent…</p></div>' +
-        '<div id="match-summary" class="hidden mt-3 rounded-xl bg-slate-50 border border-slate-100 p-3 text-[10.5px] text-slate-600"></div>' +
-        '<div class="mt-3 flex items-center gap-2">' +
-          '<button type="button" id="match-skip" class="flex-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-3 py-2.5 text-[11px] font-semibold text-slate-700">Passer au résultat</button>' +
-          '<button type="button" id="match-continue" data-action="match-close" class="hidden flex-1 rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-2.5 text-[11px] font-bold text-white">Retour au vestiaire</button>' +
-        '</div>' +
-      '</div>';
+    const field = $('#live-players');
+    field.innerHTML = '';
+    const entries = [];
 
-    showModal('match-modal');
+    const addTeam = (players, club, side) => {
+      const groups = { GK: [], DEF: [], MIL: [], ATT: [] };
+      (players || []).forEach(player => {
+        if (!player) return;
+        const cat = groups[player.posCat] ? player.posCat : 'MIL';
+        groups[cat].push(player);
+      });
+      const baseX = { GK: 7, DEF: 22, MIL: 40, ATT: 62 };
+      Object.keys(groups).forEach(cat => {
+        const list = groups[cat];
+        list.forEach((player, index) => {
+          const n = list.length;
+          const y = n === 1 ? 50 : 15 + (70 * index) / (n - 1);
+          let x = baseX[cat];
+          if (side === 'away') x = 100 - x;
+          const dot = document.createElement('button');
+          dot.type = 'button';
+          dot.className = 'live-dot';
+          dot.dataset.name = player.name + ' · ' + (D.ROLE_NAMES[player.pos] || player.pos);
+          dot.style.background = club.c1;
+          dot.style.color = inkFor(club);
+          dot.style.left = x + '%';
+          dot.style.top = y + '%';
+          dot.innerHTML = '<span>' + (player.shirt || '') + '</span>';
+          dot.addEventListener('click', () => { $('#live-ticker').textContent = dot.dataset.name; });
+          field.appendChild(dot);
+          entries.push({ dot, cat, side, baseX: x, baseY: y });
+        });
+      });
+    };
 
-    document.getElementById('xg-home').textContent = result.xgH.toFixed(1);
-    document.getElementById('xg-away').textContent = result.xgA.toFixed(1);
+    addTeam(result.homeLineup, home, 'home');
+    addTeam(result.awayLineup, away, 'away');
 
-    const feed = document.getElementById('match-events');
-    const minuteEl = document.getElementById('match-minute');
-    const prog = document.getElementById('match-progress');
-    const scoreHome = document.getElementById('score-home');
-    const scoreAway = document.getElementById('score-away');
-    const phaseEl = document.getElementById('match-phase');
-    const countEl = document.getElementById('match-event-count');
+    const ball = $('#live-ball');
+    const clampPct = (value) => Math.max(3, Math.min(97, value));
+    const bySide = { home: entries.filter(e => e.side === 'home'), away: entries.filter(e => e.side === 'away') };
+    let possession = Math.random() < 0.5 ? 'home' : 'away';
+
+    const placeBall = () => {
+      const team = bySide[possession];
+      const pool = team.filter(e => e.cat !== 'GK');
+      const carrier = pool[Math.floor(Math.random() * pool.length)] || team[0];
+      if (!carrier) return;
+      const x = parseFloat(carrier.dot.style.left);
+      const y = parseFloat(carrier.dot.style.top);
+      const dir = possession === 'home' ? 1 : -1;
+      ball.style.left = clampPct(x + dir * (3 + Math.random() * 6)) + '%';
+      ball.style.top = clampPct(y + (Math.random() * 10 - 5)) + '%';
+    };
+
+    const moveStep = () => {
+      if (Math.random() < 0.3) possession = possession === 'home' ? 'away' : 'home';
+      entries.forEach(entry => {
+        const attacking = (entry.side === 'home') === (possession === 'home');
+        const shift = attacking ? 11 : -7;
+        let x = entry.side === 'home' ? entry.baseX + shift : entry.baseX - shift;
+        if (entry.cat === 'GK') x = entry.side === 'home' ? Math.min(x, 13) : Math.max(x, 87);
+        const jitterX = (Math.random() - 0.5) * 7;
+        const jitterY = (Math.random() - 0.5) * 9;
+        entry.dot.style.left = clampPct(x + jitterX) + '%';
+        entry.dot.style.top = clampPct(entry.baseY + jitterY) + '%';
+      });
+      placeBall();
+    };
+
+    if (liveMoveTimer) { clearInterval(liveMoveTimer); liveMoveTimer = null; }
+    moveStep();
+    liveMoveTimer = setInterval(moveStep, MOVE_MS);
+
     const events = result.events.slice().sort((a, b) => a.min - b.min);
-    let idx = 0, minute = 0, sh = 0, sa = 0, htDone = false, applied = 0;
+    let idx = 0, minute = 0, sh = 0, sa = 0, htDone = false, htHome = 0, htAway = 0;
 
-    if (matchTimer) { clearInterval(matchTimer); matchTimer = null; }
-      if (matchHalfTimer) { clearTimeout(matchHalfTimer); matchHalfTimer = null; }
-    if (matchHalfTimer) { clearTimeout(matchHalfTimer); matchHalfTimer = null; }
-
-    const pushRow = (html, kind) => {
-      document.getElementById('match-feed-empty')?.remove();
-      const row = document.createElement('div');
-      row.className = 'event-row ' + (kind ? 'event-row--' + kind : '');
-      row.innerHTML = html;
-      feed.appendChild(row);
-      feed.scrollTop = feed.scrollHeight;
-      applied += 1;
-      if (countEl) countEl.textContent = applied + (applied > 1 ? ' faits' : ' fait');
-    };
-
-    const renderEvent = (e) => {
-      const isHome = e.side === 'home';
-      const icon = e.type === 'goal' ? '⚽' : e.type === 'yellow' ? '🟨' : e.type === 'red' ? '🟥' : '🚑';
-      const label = e.type === 'goal'
-        ? '<span class="event-goal">' + esc(e.playerName) + '</span>' + (e.assistName ? ' <span class="text-slate-500">(' + esc(e.assistName) + ')</span>' : '')
-        : esc(e.playerName) + (e.type === 'yellow' ? ' — carton jaune' : e.type === 'red' ? ' — carton rouge' : ' — sort sur blessure');
-      pushRow(
-        '<span class="event-min">' + e.min + '\'</span>' +
-        '<span class="event-icon">' + icon + '</span>' +
-        '<span class="flex-1 min-w-0 ' + (isHome ? '' : 'text-right') + '">' + label + '</span>' +
-        '<span class="event-side">' + (isHome ? esc(home.short) : esc(away.short)) + '</span>',
-        e.type === 'goal' ? 'goal' : e.type === 'yellow' ? 'card' : e.type === 'red' ? 'red' : 'injury'
-      );
-    };
-
-    const popScore = (el) => {
-      el.classList.remove('score-pop');
+    const pop = (el) => {
+      el.classList.remove('pop');
       void el.offsetWidth;
-      el.classList.add('score-pop');
+      el.classList.add('pop');
+    };
+
+    const scoreUp = (side) => {
+      if (side === 'home') { sh += 1; $('#live-home').textContent = sh; pop($('#live-home')); }
+      else { sa += 1; $('#live-away').textContent = sa; pop($('#live-away')); }
+    };
+
+    const goalFx = (e) => {
+      ball.style.left = (e.side === 'home' ? '97' : '3') + '%';
+      ball.style.top = '50%';
+      const flash = $('#live-flash');
+      flash.textContent = 'BUT ! ' + e.min + "' — " + e.playerName;
+      flash.classList.remove('hidden');
+      if (liveFlashTimer) { clearTimeout(liveFlashTimer); liveFlashTimer = null; }
+      liveFlashTimer = setTimeout(() => flash.classList.add('hidden'), 1600);
+      $('#live-ticker').textContent = e.min + "' · But de " + e.playerName + (e.assistName ? ' (passe de ' + e.assistName + ')' : '');
+    };
+
+    const handle = (e) => {
+      if (e.type === 'goal') { scoreUp(e.side); goalFx(e); return; }
+      if (e.type === 'yellow') $('#live-ticker').textContent = e.min + "' · Carton jaune — " + e.playerName;
+      else if (e.type === 'red') $('#live-ticker').textContent = e.min + "' · Carton rouge — " + e.playerName;
+      else $('#live-ticker').textContent = e.min + "' · Blessure — " + e.playerName;
     };
 
     const applyUntil = (target) => {
-      while (idx < events.length && events[idx].min <= target) {
-        const e = events[idx++];
-        if (e.type === 'goal') {
-          if (e.side === 'home') { sh += 1; scoreHome.textContent = String(sh); popScore(scoreHome); }
-          else { sa += 1; scoreAway.textContent = String(sa); popScore(scoreAway); }
-        }
-        renderEvent(e);
-      }
+      while (idx < events.length && events[idx].min <= target) handle(events[idx++]);
+    };
+
+    const stopTimers = () => {
+      if (matchTimer) { clearInterval(matchTimer); matchTimer = null; }
+      if (matchHalfTimer) { clearTimeout(matchHalfTimer); matchHalfTimer = null; }
+      if (liveMoveTimer) { clearInterval(liveMoveTimer); liveMoveTimer = null; }
     };
 
     const finish = () => {
-      if (matchTimer) { clearInterval(matchTimer); matchTimer = null; }
-      if (matchHalfTimer) { clearTimeout(matchHalfTimer); matchHalfTimer = null; }
-      if (matchHalfTimer) { clearTimeout(matchHalfTimer); matchHalfTimer = null; }
+      stopTimers();
       applyUntil(90);
       minute = 90;
-      minuteEl.textContent = "90'";
-      prog.style.width = '100%';
-      phaseEl.innerHTML = 'Terminé';
-      phaseEl.className = 'match-phase is-over';
-      document.getElementById('match-halftime').classList.add('hidden');
+      $('#live-clock').textContent = "90'";
+      $('#live-phase').textContent = 'Terminé';
+      $('#live-phase').className = 'live-phase is-over';
+      $('#live-halftime').classList.add('hidden');
+      if (liveFlashTimer) { clearTimeout(liveFlashTimer); liveFlashTimer = null; }
+      $('#live-flash').classList.add('hidden');
 
       const userHome = res.userHome;
       const gf = userHome ? result.hg : result.ag;
       const ga = userHome ? result.ag : result.hg;
       const outcome = gf > ga ? 'Victoire' : gf === ga ? 'Match nul' : 'Défaite';
-      const summary = document.getElementById('match-summary');
-      summary.innerHTML =
-        '<div class="flex items-center justify-between"><p class="font-semibold text-slate-900">' + outcome + ' ' + gf + ' - ' + ga + '</p>' +
-        '<span class="text-[9px] font-semibold uppercase tracking-wider text-slate-400">Mi-temps ' + htHome + ' - ' + htAway + '</span></div>' +
-        '<p class="mt-1">' + (gf > ga ? 'Trois points précieux dans la course à l\'objectif.' : gf === ga ? 'Un point pris, il faudra faire mieux la prochaine fois.' : 'Le vestiaire devra réagir dès la prochaine journée.') + '</p>';
+      const summary = $('#live-summary');
+      summary.innerHTML = '<b>' + outcome + ' ' + gf + ' - ' + ga + '</b><span>Mi-temps ' + htHome + ' : ' + htAway + '</span>';
       summary.classList.remove('hidden');
-
-      document.getElementById('match-skip').classList.add('hidden');
-      document.getElementById('match-continue').classList.remove('hidden');
+      $('#live-skip').classList.add('hidden');
+      $('#live-continue').classList.remove('hidden');
       renderHeader();
     };
-
-    let htHome = 0, htAway = 0;
 
     const tick = () => {
       if (minute >= 90) return;
       minute += 1;
-      minuteEl.textContent = minute + "'";
-      prog.style.width = (minute / 90 * 100) + '%';
+      $('#live-clock').textContent = minute + "'";
       applyUntil(minute);
 
       if (minute >= 45 && !htDone) {
         htDone = true;
         htHome = sh; htAway = sa;
-        clearInterval(matchTimer); matchTimer = null;
-        phaseEl.innerHTML = 'Mi-temps';
-        phaseEl.className = 'match-phase is-half';
-        document.getElementById('ht-home').textContent = String(sh);
-        document.getElementById('ht-away').textContent = String(sa);
-        document.getElementById('match-halftime').classList.remove('hidden');
-        pushRow('<span class="event-min">45\'</span><span class="event-icon">⏸</span><span class="flex-1">Mi-temps — ' + sh + ' : ' + sa + '</span>', 'break');
+        if (matchTimer) { clearInterval(matchTimer); matchTimer = null; }
+        if (liveMoveTimer) { clearInterval(liveMoveTimer); liveMoveTimer = null; }
+        $('#live-phase').textContent = 'Mi-temps';
+        $('#live-phase').className = 'live-phase is-half';
+        $('#live-ht').textContent = sh + ' : ' + sa;
+        $('#live-halftime').classList.remove('hidden');
 
         matchHalfTimer = setTimeout(() => {
           matchHalfTimer = null;
-          if ($('#match-modal').classList.contains('hidden')) return;
-          document.getElementById('match-halftime').classList.add('hidden');
-          phaseEl.innerHTML = '2<sup>e</sup> mi-temps';
-          phaseEl.className = 'match-phase';
+          if ($('#live-pitch').classList.contains('hidden')) return;
+          $('#live-halftime').classList.add('hidden');
+          $('#live-phase').textContent = '2<sup>e</sup> mi-temps';
+          $('#live-phase').className = 'live-phase';
+          liveMoveTimer = setInterval(moveStep, MOVE_MS);
           matchTimer = setInterval(tick, SPEED);
         }, HALF_PAUSE);
         return;
@@ -992,10 +1028,24 @@ let matchHalfTimer = null;
       if (minute >= 90) finish();
     };
 
-    document.getElementById('match-skip').addEventListener('click', finish);
+    $('#live-skip').onclick = finish;
+    $('#live-continue').onclick = closeLive;
+    $('#live-close').onclick = closeLive;
 
+    if (matchTimer) { clearInterval(matchTimer); matchTimer = null; }
     matchTimer = setInterval(tick, SPEED);
     tick();
+  }
+
+  function closeLive() {
+    if (matchTimer) { clearInterval(matchTimer); matchTimer = null; }
+    if (matchHalfTimer) { clearTimeout(matchHalfTimer); matchHalfTimer = null; }
+    if (liveMoveTimer) { clearInterval(liveMoveTimer); liveMoveTimer = null; }
+    if (liveFlashTimer) { clearTimeout(liveFlashTimer); liveFlashTimer = null; }
+    const overlay = $('#live-pitch');
+    if (overlay) overlay.classList.add('hidden');
+    document.body.classList.remove('live-open');
+    renderCurrent();
   }
 
   /* ── Nouvelles ──────────────────────────────────────────── */
@@ -1340,10 +1390,7 @@ let matchHalfTimer = null;
             }
             return;
           case 'match-close':
-            if (matchTimer) { clearInterval(matchTimer); matchTimer = null; }
-      if (matchHalfTimer) { clearTimeout(matchHalfTimer); matchHalfTimer = null; }
-            hideModal('match-modal');
-            renderCurrent();
+            closeLive();
             return;
         }
       }
@@ -1354,10 +1401,8 @@ let matchHalfTimer = null;
 
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
-      if (!$('#match-modal').classList.contains('hidden')) {
-        if (matchTimer) { clearInterval(matchTimer); matchTimer = null; }
-      if (matchHalfTimer) { clearTimeout(matchHalfTimer); matchHalfTimer = null; }
-        hideModal('match-modal'); renderCurrent();
+      if (!$('#live-pitch').classList.contains('hidden')) {
+        closeLive();
       } else if (!$('#player-modal').classList.contains('hidden')) hideModal('player-modal');
       else if (!$('#news-modal').classList.contains('hidden')) hideModal('news-modal');
     });

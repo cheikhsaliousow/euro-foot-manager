@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="css/profile.css">
   <link rel="stylesheet" href="css/start.css">
   <link rel="stylesheet" href="css/pages.css?v=3">
-  <link rel="stylesheet" href="css/match.css">
+  <link rel="stylesheet" href="css/live.css">
 </head>
 
 <body class="text-slate-900 min-h-screen">
@@ -230,11 +230,60 @@
   <div id="player-modal-card" class="modal-panel" role="dialog" aria-modal="true"></div>
 </div>
 
-<!-- ══════════════ MODALE MATCH ══════════════ -->
-<div id="match-modal" class="hidden">
-  <div class="modal-backdrop" data-action="match-close"></div>
-  <div id="match-modal-card" class="modal-panel modal-panel--match" role="dialog" aria-modal="true"></div>
+<!-- ══════════════ MATCH EN DIRECT (terrain animé) ══════════════ -->
+<div id="live-pitch" class="hidden">
+  <div class="live-shell">
+
+    <header class="live-head">
+      <div>
+        <p id="live-comp" class="live-comp">Compétition</p>
+        <p id="live-phase" class="live-phase">1re mi-temps</p>
+      </div>
+      <div class="live-clock" id="live-clock">0'</div>
+      <button type="button" id="live-close" class="live-close" aria-label="Fermer">✕</button>
+    </header>
+
+    <div class="live-score">
+      <div class="live-team"><span id="live-home-crest"></span><b id="live-home-name"></b></div>
+      <div class="live-score__digits"><span id="live-home">0</span><i>:</i><span id="live-away">0</span></div>
+      <div class="live-team live-team--right"><b id="live-away-name"></b><span id="live-away-crest"></span></div>
+    </div>
+
+    <div id="live-field" class="live-field">
+      <svg class="live-lines" viewBox="0 0 1050 680" preserveAspectRatio="none" aria-hidden="true">
+        <rect x="6" y="6" width="1038" height="668" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="4"/>
+        <line x1="525" y1="6" x2="525" y2="674" stroke="rgba(255,255,255,.55)" stroke-width="4"/>
+        <circle cx="525" cy="340" r="72" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="4"/>
+        <circle cx="525" cy="340" r="6" fill="rgba(255,255,255,.7)"/>
+        <rect x="6" y="150" width="165" height="380" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="4"/>
+        <rect x="879" y="150" width="165" height="380" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="4"/>
+        <rect x="6" y="250" width="60" height="180" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="4"/>
+        <rect x="984" y="250" width="60" height="180" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="4"/>
+        <circle cx="120" cy="340" r="5" fill="rgba(255,255,255,.7)"/>
+        <circle cx="930" cy="340" r="5" fill="rgba(255,255,255,.7)"/>
+      </svg>
+      <div id="live-players" class="live-players"></div>
+      <div id="live-ball" class="live-ball"></div>
+      <div id="live-flash" class="live-flash hidden"></div>
+      <div id="live-halftime" class="live-halftime hidden">
+        <p class="live-halftime__label">Mi-temps</p>
+        <b id="live-ht" class="live-halftime__score">0 : 0</b>
+        <p class="live-halftime__note">Reprise dans un instant…</p>
+      </div>
+    </div>
+
+    <div class="live-foot">
+      <div id="live-ticker" class="live-ticker">Coup d'envoi</div>
+      <div id="live-summary" class="live-summary hidden"></div>
+      <div class="live-actions">
+        <button type="button" id="live-skip" class="live-btn live-btn--ghost">Passer au résultat</button>
+        <button type="button" id="live-continue" class="live-btn live-btn--solid hidden">Retour au vestiaire</button>
+      </div>
+    </div>
+
+  </div>
 </div>
+
 
 <!-- ══════════════ MODALE NOUVELLES ══════════════ -->
 <div id="news-modal" class="hidden">
