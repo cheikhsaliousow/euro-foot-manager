@@ -1,3 +1,5 @@
+import { STADIUMS_MORE } from './data-stadiums-more.js';
+
 /* Stades et capacités réelles — relevés 2026-2027.
    Clé = nom du club tel qu'utilisé dans data-clubs-real.js. */
 
@@ -52,5 +54,5 @@ export const STADIUMS = {
 };
 
 export function stadiumFor(clubName) {
-  return STADIUMS[clubName] || null;
+  return STADIUMS[clubName] || STADIUMS_MORE[clubName] || null;
 }

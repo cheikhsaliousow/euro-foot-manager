@@ -162,7 +162,7 @@ function stepClub() {
     <button type="button" class="efm-club" data-club="${club.id}">
       <span class="efm-club__name">${club.name}</span>
       <span class="efm-club__city">${club.stadium}</span>
-      <span class="efm-club__meta">${club.capacity.toLocaleString('fr-FR')} places · ${club.budgetM} M€ · force ${club.strength}</span>
+      <span class="efm-club__meta">${club.capacity ? club.capacity.toLocaleString('fr-FR') + ' places' : 'capacité n.c.'} · ${club.budgetM} M€ · force ${club.strength}</span>
     </button>`).join('');
 
   show(shell(`
@@ -210,7 +210,7 @@ function stepSquad() {
   show(shell(`
     <p class="efm-eyebrow">${countryFlagSVG(league.code, 14)} ${league.name}</p>
     <h1 class="efm-title">${club.name}</h1>
-    <p class="efm-sub">${club.stadium} · ${club.capacity.toLocaleString('fr-FR')} places · ${club.budgetM} M€ de budget</p>
+    <p class="efm-sub">${club.stadium} · ${club.capacity ? club.capacity.toLocaleString('fr-FR') + ' places' : 'capacité n.c.'} · ${club.budgetM} M€ de budget</p>
 
     <div class="efm-stats">
       <div class="efm-stat"><span>Manager</span><b>${state.manager}</b></div>
