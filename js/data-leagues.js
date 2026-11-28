@@ -16,6 +16,7 @@ const SUFFIX = ['FC', 'United', 'Sporting', 'Athletic', 'City', 'Rovers', 'SC', 
 const RAW = [
   {
     id: 'fr', country: 'France', name: 'Ligue 1', size: 18,
+    d2: { name: 'Ligue 2', size: 18 },
     core: [
       ['Olympique de Valmy', 'Lyon', 'Stade de Valmy', 48000, 15, 78],
       ['AS Fontvieille', 'Monaco', 'Stade Fontvieille', 18500, 22, 82],
@@ -30,6 +31,7 @@ const RAW = [
   },
   {
     id: 'en', country: 'Angleterre', name: 'Premier League', size: 20,
+    d2: { name: 'Championship', size: 24 },
     core: [
       ['London City', 'Londres', 'City Ground', 60000, 40, 88],
       ['Mersey Rovers', 'Liverpool', 'Mersey Park', 54000, 34, 85],
@@ -42,6 +44,7 @@ const RAW = [
   },
   {
     id: 'es', country: 'Espagne', name: 'LaLiga', size: 20,
+    d2: { name: 'Segunda División', size: 22 },
     core: [
       ['Real Alcázar', 'Séville', 'Estadio Alcázar', 57000, 30, 86],
       ['Catalunya FC', 'Barcelone', 'Camp Catalunya', 81000, 38, 88],
@@ -53,6 +56,7 @@ const RAW = [
   },
   {
     id: 'it', country: 'Italie', name: 'Serie A', size: 20,
+    d2: { name: 'Serie B', size: 20 },
     core: [
       ['Lombardia FC', 'Milan', 'San Siro Lombardia', 75000, 34, 87],
       ['Piemonte Calcio', 'Turin', 'Stadio Piemonte', 41000, 26, 82],
@@ -64,6 +68,7 @@ const RAW = [
   },
   {
     id: 'de', country: 'Allemagne', name: 'Bundesliga', size: 18,
+    d2: { name: '2. Bundesliga', size: 18 },
     core: [
       ['Bayern Süd', 'Munich', 'Süd Arena', 75000, 45, 90],
       ['Ruhr Verein', 'Dortmund', 'Ruhrstadion', 81000, 30, 85],
@@ -75,6 +80,7 @@ const RAW = [
   },
   {
     id: 'tr', country: 'Turquie', name: 'Süper Lig', size: 18,
+    d2: { name: 'TFF 1. Lig', size: 20 },
     core: [
       ['Istanbul Boğaz', 'Istanbul', 'Boğaz Arena', 52000, 20, 79],
       ['Galata SK', 'Istanbul', 'Galata Park', 52000, 18, 78],
@@ -86,6 +92,7 @@ const RAW = [
   },
   {
     id: 'pt', country: 'Portugal', name: 'Primeira Liga', size: 18,
+    d2: { name: 'Segunda Liga', size: 18 },
     core: [
       ['Lisboa Águias', 'Lisbonne', 'Estádio Águias', 65000, 22, 82],
       ['Porto Douro', 'Porto', 'Estádio Douro', 50000, 20, 81],
@@ -96,6 +103,7 @@ const RAW = [
   },
   {
     id: 'nl', country: 'Pays-Bas', name: 'Eredivisie', size: 18,
+    d2: { name: 'Eerste Divisie', size: 20 },
     core: [
       ['Amstel Rovers', 'Amsterdam', 'Amstel Arena', 55000, 20, 80],
       ['Rotterdam Haven', 'Rotterdam', 'Haven Stadion', 51000, 18, 78],
@@ -105,6 +113,7 @@ const RAW = [
   },
   {
     id: 'be', country: 'Belgique', name: 'Pro League', size: 18,
+    d2: { name: 'Challenger Pro League', size: 15 },
     core: [
       ['Royal Meuse', 'Liège', 'Stade de la Meuse', 27000, 9, 74],
       ['Bruxelles Union', 'Bruxelles', 'Union Park', 28000, 12, 76],
@@ -141,6 +150,7 @@ const RAW = [
   },
   {
     id: 'pl', country: 'Pologne', name: 'Ekstraklasa', size: 18,
+    d2: { name: 'I Liga', size: 18 },
     core: [
       ['Varsovie Legia', 'Varsovie', 'Stadion Legii', 31000, 8, 71],
       ['Cracovie Wisla', 'Cracovie', 'Stadion Wisly', 33000, 7, 70],
@@ -150,52 +160,63 @@ const RAW = [
   }
 ];
 
-function buildLeague(raw) {
+function makeClubs(raw, leagueId, size, core, baseStrength) {
   const clubs = [];
-  const used = new Set();
-  raw.core.forEach((row, index) => {
+  raw.core && core.forEach((row, index) => {
     const [name, city, stadium, capacity, budget, strength] = row;
-    clubs.push(club(raw.id + (index + 1), raw.country, name, city, stadium, capacity, budget, strength));
-    used.add(city);
+    clubs.push(club(leagueId + (index + 1), raw.country, name, city, stadium, capacity, budget, strength));
   });
 
   let cityIndex = 0;
-  while (clubs.length < raw.size) {
+  while (clubs.length < size) {
     const city = raw.cities[cityIndex % raw.cities.length];
     const suffix = SUFFIX[Math.floor(cityIndex / raw.cities.length) % SUFFIX.length];
     cityIndex += 1;
     const n = clubs.length;
-    const strength = 60 + Math.round((n % 7) * 3);
-    const capacity = 15000 + (n % 6) * 6000;
-    const budget = 3 + (n % 8);
+    const strength = Math.min(84, baseStrength + (n % 7) * 3);
+    const capacity = 12000 + (n % 6) * 5000;
+    const budget = Math.max(1, Math.round(baseStrength / 12) + (n % 6));
     clubs.push(club(
-      raw.id + (n + 1),
+      leagueId + (n + 1),
       raw.country,
       `${city} ${suffix}`,
       city,
       `${city} Arena`,
       capacity,
       budget,
-      Math.min(84, strength)
+      strength
     ));
   }
 
+  return clubs;
+}
+
+function buildLeague(raw, div) {
+  const isSecond = div === 2;
+  const id = isSecond ? raw.id + '2' : raw.id;
+  const name = isSecond ? raw.d2.name : raw.name;
+  const size = isSecond ? raw.d2.size : raw.size;
+  const core = isSecond ? [] : raw.core;
+  const baseStrength = isSecond ? 48 : 60;
+
   return {
-    id: raw.id,
+    id,
     country: raw.country,
-    name: raw.name,
+    name,
     code: CODES[raw.id],
-    size: raw.size,
-    clubs
+    division: div,
+    size,
+    clubs: makeClubs(raw, id, size, core, baseStrength)
   };
 }
 
 const ORDER = ['en', 'es', 'it', 'de', 'fr', 'pt', 'nl', 'be', 'tr', 'pl'];
 
 export const LEAGUES = ORDER
-  .map(id => RAW.find(league => league.id === id))
-  .filter(Boolean)
-  .map(buildLeague);
+  .flatMap(id => {
+    const raw = RAW.find(league => league.id === id);
+    return raw ? [buildLeague(raw, 1), buildLeague(raw, 2)] : [];
+  });
 
 export const LEAGUE_BY_ID = Object.fromEntries(LEAGUES.map(l => [l.id, l]));
 

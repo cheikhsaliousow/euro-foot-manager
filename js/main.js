@@ -66,9 +66,13 @@ function show(html) {
 function stepCountry() {
   const countries = [];
   LEAGUES.forEach(league => {
-    if (!countries.some(c => c.country === league.country)) {
-      countries.push({ country: league.country, code: league.code, leagues: 1, clubs: league.clubs.length });
+    let entry = countries.find(c => c.country === league.country);
+    if (!entry) {
+      entry = { country: league.country, code: league.code, leagues: 0, clubs: 0 };
+      countries.push(entry);
     }
+    entry.leagues += 1;
+    entry.clubs += league.clubs.length;
   });
 
   const cards = countries.map(item => `
@@ -100,7 +104,7 @@ function stepLeague() {
     <button type="button" class="efm-league" data-league="${league.id}">
       <span class="efm-league__flag">${countryFlagSVG(league.code, 40)}</span>
       <span class="efm-league__name">${league.name}</span>
-      <span class="efm-league__sub">${league.country} · ${league.clubs.length} clubs</span>
+      <span class="efm-league__sub">D${league.division} · ${league.clubs.length} clubs</span>
       <span class="efm-league__go">Choisir</span>
     </button>`).join('');
 
