@@ -1,7 +1,8 @@
 /* ============================================================
    Génération d'effectifs (base v2)
-   18 joueurs par club : 2 GK, 6 DF, 6 MF, 4 FW.
-   Noms stables : la graine dépend de l'identifiant du club.
+   18 joueurs par club, avec profil complet façon jeu de foot :
+   poste détaillé, nationalité, pied fort, taille, attributs par
+   famille, contrat et statistiques de saison.
    ============================================================ */
 
 const FIRST = [
@@ -19,8 +20,18 @@ const LAST = [
   'Muller', 'Schmidt', 'Weber', 'Wagner', 'Becker', 'Hoffmann', 'Klein', 'Wolf', 'Neumann', 'Schwarz'
 ];
 
-const POSITIONS = [
-  ['GK', 2], ['DF', 6], ['MF', 6], ['FW', 4]
+const NATIONS = {
+  FR: 'France', EN: 'Angleterre', ES: 'Espagne', IT: 'Italie', DE: 'Allemagne',
+  TR: 'Turquie', PT: 'Portugal', NL: 'Pays-Bas', BE: 'Belgique', PL: 'Pologne',
+  BR: 'Brésil', AR: 'Argentine', NG: 'Nigéria', SN: 'Sénégal', MA: 'Maroc', HR: 'Croatie'
+};
+
+/* Postes détaillés par ligne. */
+const LINES = [
+  { pos: 'GK', detail: ['GK'], count: 2 },
+  { pos: 'DF', detail: ['CB', 'CB', 'LB', 'RB', 'CB', 'LB'], count: 6 },
+  { pos: 'MF', detail: ['CDM', 'CM', 'CAM', 'CM', 'CDM', 'CAM'], count: 6 },
+  { pos: 'FW', detail: ['ST', 'ST', 'LW', 'RW'], count: 4 }
 ];
 
 function hashSeed(value) {
@@ -41,12 +52,41 @@ function makeRandom(seed) {
   };
 }
 
-function pick(list, rand) {
-  return list[Math.floor(rand() * list.length)];
-}
+const pick = (list, rand) => list[Math.floor(rand() * list.length)];
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+const vary = (base, spread, rand) => clamp(Math.round(base + (rand() - 0.5) * spread), 25, 99);
 
-function clamp(value, min, max) {
-  return Math.max(min, Math.min(max, value));
+function buildAttributes(overall, detail, rand) {
+  const attacking = ['ST', 'LW', 'RW', 'CAM'].includes(detail);
+  const defensive = ['CB', 'LB', 'RB', 'CDM'].includes(detail);
+  return {
+    technique: {
+      finition: vary(overall + (attacking ? 8 : -6), 14, rand),
+      passe: vary(overall + (detail === 'CAM' || detail === 'CM' ? 7 : 0), 12, rand),
+      dribble: vary(overall + (attacking ? 6 : 0), 14, rand),
+      centre: vary(overall + (detail === 'LW' || detail === 'RW' || detail === 'LB' || detail === 'RB' ? 7 : -4), 14, rand),
+      controle: vary(overall, 12, rand)
+    },
+    mental: {
+      vision: vary(overall + (detail === 'CAM' ? 8 : 0), 14, rand),
+      decision: vary(overall, 14, rand),
+      sang_froid: vary(overall + (attacking ? 4 : 0), 14, rand),
+      agressivite: vary(overall + (defensive ? 8 : -4), 16, rand),
+      placement: vary(overall + (defensive ? 6 : 0), 12, rand)
+    },
+    physique: {
+      vitesse: vary(overall + (attacking ? 6 : 0), 16, rand),
+      endurance: vary(overall, 14, rand),
+      force: vary(overall + (defensive ? 6 : -2), 16, rand),
+      detente: vary(overall + (detail === 'GK' || detail === 'CB' ? 6 : 0), 16, rand)
+    },
+    gardien: detail === 'GK' ? {
+      reflexe: vary(overall + 4, 12, rand),
+      plongeon: vary(overall, 14, rand),
+      main: vary(overall, 12, rand),
+      relance: vary(overall - 6, 16, rand)
+    } : null
+  };
 }
 
 export function generateSquad(club) {
@@ -54,27 +94,39 @@ export function generateSquad(club) {
   const players = [];
   let shirt = 1;
 
-  POSITIONS.forEach(([pos, count]) => {
-    for (let i = 0; i < count; i += 1) {
-      const base = club.strength + (pos === 'GK' ? -2 : pos === 'FW' ? 1 : 0);
-      const variance = Math.round((rand() - 0.5) * 14);
-      const overall = clamp(base + variance, 45, 95);
-      const age = 18 + Math.floor(rand() * 17);
+  LINES.forEach(line => {
+    for (let i = 0; i < line.count; i += 1) {
+      const detail = line.detail[i] || line.pos;
+      const base = club.strength + (line.pos === 'GK' ? -2 : line.pos === 'FW' ? 1 : 0);
+      const overall = clamp(base + Math.round((rand() - 0.5) * 14), 45, 95);
+      const stats = buildAttributes(overall, detail, rand);
+      const nationality = pick(Object.keys(NATIONS), rand);
+      const height = detail === 'GK' ? 188 + Math.floor(rand() * 10) : 172 + Math.floor(rand() * 18);
+      const weight = Math.round(height - 100 + (rand() - 0.5) * 8);
+
       players.push({
         id: club.id + '-p' + shirt,
         clubId: club.id,
         number: shirt,
         name: pick(FIRST, rand) + ' ' + pick(LAST, rand),
-        pos,
-        age,
+        pos: line.pos,
+        detail,
+        age: 18 + Math.floor(rand() * 17),
         overall,
-        pace: clamp(overall + Math.round((rand() - 0.5) * 16), 30, 99),
-        shoot: clamp(overall + (pos === 'FW' ? 8 : -4) + Math.round((rand() - 0.5) * 14), 25, 99),
-        pass: clamp(overall + (pos === 'MF' ? 6 : -2) + Math.round((rand() - 0.5) * 12), 25, 99),
-        defend: clamp(overall + (pos === 'DF' ? 8 : pos === 'GK' ? 4 : -8) + Math.round((rand() - 0.5) * 14), 25, 99),
+        potential: clamp(overall + Math.floor(rand() * 9), overall, 99),
+        nationality: NATIONS[nationality],
+        nationCode: nationality,
+        foot: rand() > 0.76 ? 'Gauche' : rand() > 0.5 ? 'Droit' : 'Droit',
+        height,
+        weight,
         form: 70 + Math.floor(rand() * 25),
+        morale: 60 + Math.floor(rand() * 35),
+        fitness: 88 + Math.floor(rand() * 12),
+        attributes: stats,
+        contractYears: 1 + Math.floor(rand() * 4),
         valueM: Math.max(0.2, Math.round(((overall - 40) ** 2) / 90 * 10) / 10),
-        wageK: Math.max(2, Math.round((overall - 40) * 1.6))
+        wageK: Math.max(2, Math.round((overall - 40) * 1.6)),
+        season: { apps: 0, goals: 0, assists: 0, minutes: 0, yellow: 0, red: 0, rating: 0 }
       });
       shirt += 1;
     }

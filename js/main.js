@@ -257,6 +257,74 @@ function stepClub() {
   });
 }
 
+
+/* ── Profil joueur ── */
+function bar(label, value) {
+  const color = value >= 80 ? '#16a34a' : value >= 65 ? '#f59e0b' : '#ef4444';
+  return `<div class="efm-attr"><span>${label}</span><i><b style="width:${value}%;background:${color}"></b></i><em>${value}</em></div>`;
+}
+
+function openPlayerProfile(player) {
+  document.getElementById('efm-player-modal')?.remove();
+  const a = player.attributes || {};
+  const block = (title, obj) => obj ? `
+    <div class="efm-profile__block">
+      <p class="efm-profile__title">${title}</p>
+      ${Object.entries(obj).map(([k, v]) => bar(k.replace(/_/g, ' '), v)).join('')}
+    </div>` : '';
+  const s = player.season || {};
+
+  const modal = document.createElement('div');
+  modal.id = 'efm-player-modal';
+  modal.className = 'efm-modal';
+  modal.innerHTML = `
+    <div class="efm-profile">
+      <div class="efm-profile__head">
+        <div>
+          <p class="efm-profile__num">#${player.number} · ${player.detail || player.pos}</p>
+          <h2 class="efm-profile__name">${player.name}</h2>
+          <p class="efm-profile__meta">${player.age} ans · ${player.nationality} · ${player.height} cm · ${player.weight} kg · pied ${player.foot}</p>
+        </div>
+        <div class="efm-profile__ovr"><b>${player.overall}</b><span>POT ${player.potential}</span></div>
+      </div>
+
+      <div class="efm-profile__grid">
+        ${block('Technique', a.technique)}
+        ${block('Mental', a.mental)}
+        ${block('Physique', a.physique)}
+        ${block('Gardien', a.gardien)}
+      </div>
+
+      <div class="efm-profile__stats">
+        <div><span>Matchs</span><b>${s.apps || 0}</b></div>
+        <div><span>Buts</span><b>${s.goals || 0}</b></div>
+        <div><span>Passes D.</span><b>${s.assists || 0}</b></div>
+        <div><span>Note moy.</span><b>${s.rating ? s.rating.toFixed(1) : '—'}</b></div>
+      </div>
+
+      <div class="efm-profile__foot">
+        <span>Valeur ${player.valueM.toFixed(1)} M€</span>
+        <span>Salaire ${player.wageK} k€/mois</span>
+        <span>Contrat ${player.contractYears} an${player.contractYears > 1 ? 's' : ''}</span>
+        <span>Forme ${player.form}%</span>
+      </div>
+
+      <button type="button" class="efm-primary" id="efm-profile-close">Fermer</button>
+    </div>`;
+  document.body.appendChild(modal);
+  modal.addEventListener('click', event => { if (event.target === modal) modal.remove(); });
+  modal.querySelector('#efm-profile-close').addEventListener('click', () => modal.remove());
+}
+
+function bindPlayerRows() {
+  document.querySelectorAll('.efm-row').forEach(row => {
+    row.addEventListener('click', () => {
+      const player = state.squad.find(p => p.id === row.dataset.player);
+      if (player) openPlayerProfile(player);
+    });
+  });
+}
+
 /* ── 4. Effectif généré ── */
 function stepSquad() {
   const league = LEAGUES.find(l => l.id === state.leagueId);
@@ -280,9 +348,9 @@ function stepSquad() {
 
   const group = pos => state.squad.filter(p => p.pos === pos);
   const row = p => `
-    <tr>
+    <tr class="efm-row" data-player="${p.id}">
       <td class="efm-num">${p.number}</td>
-      <td><b>${p.name}</b><span class="efm-pos">${p.pos}</span></td>
+      <td><b>${p.name}</b><span class="efm-pos">${p.detail || p.pos}</span></td>
       <td class="efm-num">${p.age}</td>
       <td class="efm-num efm-ovr">${p.overall}</td>
       <td class="efm-num">${p.valueM.toFixed(1)}</td>
@@ -316,6 +384,7 @@ function stepSquad() {
       <button type="button" class="efm-primary" id="efm-restart">Changer de club</button>
     </div>`));
 
+  bindPlayerRows();
   $('#efm-restart').addEventListener('click', () => stepClub());
   document.getElementById('efm-back-slots')?.addEventListener('click', () => stepSlots());
 }
