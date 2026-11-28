@@ -589,3 +589,26 @@ html, body {
   .efm-profile__stats { grid-template-columns: repeat(3, 1fr); }
   .efm-profile__actions { grid-template-columns: repeat(2, 1fr); }
 }
+
+
+/* Radar interactif */
+.efm-radar__grid polygon, .efm-radar__grid line { transition: opacity .2s ease; }
+.efm-radar__shape {
+  transition: fill .2s ease, d .3s ease;
+  transform-origin: 90px 84px;
+  animation: radarIn .45s ease both;
+}
+.efm-radar__dot { cursor: pointer; outline: none; }
+.efm-radar__point { transition: r .18s ease, fill .18s ease; }
+.efm-radar__hit { pointer-events: all; }
+.efm-radar__dot:hover .efm-radar__point,
+.efm-radar__dot:focus .efm-radar__point { r: 4.5; fill: #16a34a; }
+.efm-radar__dot:hover .efm-radar__hit,
+.efm-radar__dot:focus .efm-radar__hit { fill: rgba(22,163,74,.12); }
+.efm-radar__value { transition: opacity .18s ease; pointer-events: none; }
+.efm-radar:hover .efm-radar__shape { fill: rgba(15,23,42,.22); }
+
+@keyframes radarIn {
+  from { transform: scale(.35); opacity: .2; }
+  to { transform: scale(1); opacity: 1; }
+}

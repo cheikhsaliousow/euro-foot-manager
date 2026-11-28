@@ -302,12 +302,58 @@ function radarSVG(player) {
     const pts = axes.map((_, i) => point(i, ratio).map(v => v.toFixed(1)).join(',')).join(' ');
     return `<polygon points="${pts}" fill="none" stroke="#e2e8f0" stroke-width="1"/>`;
   }).join('');
+  const spokes = axes.map((_, i) => {
+    const [x, y] = point(i, 1);
+    return `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#eef2f7" stroke-width="1"/>`;
+  }).join('');
   const shape = axes.map(([, value], i) => point(i, Math.max(0.15, value / 100)).map(v => v.toFixed(1)).join(',')).join(' ');
   const labels = axes.map(([label], i) => {
     const [x, y] = point(i, 1.24);
     return `<text x="${x.toFixed(1)}" y="${(y + 3).toFixed(1)}" text-anchor="middle" font-size="7.5" fill="#94a3b8" font-weight="700">${label}</text>`;
   }).join('');
-  return `<svg class="efm-radar" viewBox="0 0 180 170" aria-hidden="true">${rings}<polygon points="${shape}" fill="rgba(15,23,42,.16)" stroke="#0f172a" stroke-width="1.6"/>${labels}</svg>`;
+  const dots = axes.map(([label, value], i) => {
+    const [x, y] = point(i, Math.max(0.15, value / 100));
+    return `<g class="efm-radar__dot" data-label="${label}" data-value="${value}" tabindex="0">
+      <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="7" fill="transparent" class="efm-radar__hit"/>
+      <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.6" fill="#0f172a" class="efm-radar__point"/>
+    </g>`;
+  }).join('');
+
+  return `<svg class="efm-radar" viewBox="0 0 180 170" aria-hidden="true">
+    <g class="efm-radar__grid">${rings}${spokes}</g>
+    <polygon class="efm-radar__shape" points="${shape}" fill="rgba(15,23,42,.16)" stroke="#0f172a" stroke-width="1.6"/>
+    ${dots}
+    ${labels}
+    <text class="efm-radar__value" x="${cx}" y="${cy + 3}" text-anchor="middle" font-size="9" font-weight="800" fill="#0f172a" opacity="0">50</text>
+  </svg>`;
+}
+
+function bindRadar(root) {
+  const svg = root.querySelector('.efm-radar');
+  if (!svg) return;
+  const value = svg.querySelector('.efm-radar__value');
+  const shape = svg.querySelector('.efm-radar__shape');
+  svg.querySelectorAll('.efm-radar__dot').forEach(dot => {
+    const show = () => {
+      const v = dot.dataset.value;
+      value.textContent = v;
+      value.setAttribute('opacity', '1');
+      dot.querySelector('.efm-radar__point').setAttribute('r', '4.5');
+      dot.querySelector('.efm-radar__point').setAttribute('fill', '#16a34a');
+      shape.setAttribute('fill', 'rgba(22,163,74,.18)');
+    };
+    const hide = () => {
+      value.setAttribute('opacity', '0');
+      dot.querySelector('.efm-radar__point').setAttribute('r', '2.6');
+      dot.querySelector('.efm-radar__point').setAttribute('fill', '#0f172a');
+      shape.setAttribute('fill', 'rgba(15,23,42,.16)');
+    };
+    dot.addEventListener('mouseenter', show);
+    dot.addEventListener('mouseleave', hide);
+    dot.addEventListener('click', show);
+    dot.addEventListener('focus', show);
+    dot.addEventListener('blur', hide);
+  });
 }
 
 function toast(text) {
@@ -409,6 +455,7 @@ function openPlayerProfile(player) {
   document.body.appendChild(modal);
   modal.addEventListener('click', event => { if (event.target === modal) modal.remove(); });
   modal.querySelector('#efm-profile-close').addEventListener('click', () => modal.remove());
+  bindRadar(modal);
   modal.querySelectorAll('[data-act]').forEach(button => {
     button.addEventListener('click', () => toast('Bientôt disponible : ' + button.textContent.trim()));
   });
