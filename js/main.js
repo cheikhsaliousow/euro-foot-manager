@@ -6,6 +6,9 @@
 
 import { LEAGUES } from './data-leagues.js';
 import { generateSquad, squadStrength, squadValue } from './data-squads.js';
+import { countryFlagSVG } from './country-flags.js';
+
+const FLAG_CODE = { fr: 'FR', en: 'GB', es: 'ES', it: 'IT', de: 'DE' };
 
 const state = {
   leagueId: null,
@@ -64,7 +67,7 @@ function show(html) {
 function stepLeague() {
   const cards = LEAGUES.map(league => `
     <button type="button" class="efm-league" data-league="${league.id}">
-      <span class="efm-league__flag">${league.flag}</span>
+      <span class="efm-league__flag">${countryFlagSVG(FLAG_CODE[league.id] || 'FR', 26)}</span>
       <span class="efm-league__body">
         <span class="efm-league__name">${league.name}</span>
         <span class="efm-league__sub">${league.country} · ${league.clubs.length} clubs</span>
@@ -90,7 +93,7 @@ function stepLeague() {
 function stepManager() {
   const league = LEAGUES.find(l => l.id === state.leagueId);
   show(shell(`
-    <p class="efm-eyebrow">${league.flag} ${league.country}</p>
+    <p class="efm-eyebrow">${countryFlagSVG(FLAG_CODE[league.id] || 'FR', 14)} ${league.country}</p>
     <h1 class="efm-title">Qui êtes-vous, coach ?</h1>
     <p class="efm-sub">Votre nom apparaîtra dans les médias et l'histoire du club.</p>
     <div class="efm-card">
@@ -122,7 +125,7 @@ function stepClub() {
     </button>`).join('');
 
   show(shell(`
-    <p class="efm-eyebrow">${league.flag} ${league.name}</p>
+    <p class="efm-eyebrow">${countryFlagSVG(FLAG_CODE[league.id] || 'FR', 14)} ${league.name}</p>
     <h1 class="efm-title">Choisissez votre club</h1>
     <p class="efm-sub">${league.clubs.length} clubs, ${league.clubs.length} défis. Le budget et l'objectif dépendent de votre choix.</p>
     <div class="efm-clubs">${cards}</div>`));
@@ -162,7 +165,7 @@ function stepSquad() {
     </table></div>` : '';
 
   show(shell(`
-    <p class="efm-eyebrow">${league.flag} ${league.name}</p>
+    <p class="efm-eyebrow">${countryFlagSVG(FLAG_CODE[league.id] || 'FR', 14)} ${league.name}</p>
     <h1 class="efm-title">${club.name}</h1>
     <p class="efm-sub">${club.city} · ${club.stadium} · ${club.capacity.toLocaleString('fr-FR')} places · ${club.budgetM} M€ de budget</p>
 

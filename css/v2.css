@@ -178,3 +178,24 @@
   .efm-title { font-size: 22px; }
   .efm-league__go { display: none; }
 }
+
+/* Fond photo de l'écran d'accueil + drapeaux SVG */
+#start-screen .start-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background:
+    linear-gradient(180deg, rgba(248, 250, 252, .62) 0%, rgba(248, 250, 252, .78) 55%, rgba(248, 250, 252, .92) 100%),
+    url('../assets/bg-start.jpg') center / cover no-repeat;
+}
+
+.country-flag-svg { display: inline-block; border-radius: 3px; box-shadow: 0 1px 4px rgba(15,23,42,.18); vertical-align: -3px; }
+
+.efm-league__flag { display: inline-flex; align-items: center; justify-content: center; width: 34px; }
+
+.efm-league, .efm-club, .efm-card, .efm-stat {
+  background: rgba(255, 255, 255, .62);
+  border: 1px solid rgba(255, 255, 255, .70);
+  backdrop-filter: blur(16px) saturate(1.05);
+  -webkit-backdrop-filter: blur(16px) saturate(1.05);
+}
