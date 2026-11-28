@@ -1,0 +1,49 @@
+/* ============================================================
+   Fonds plein écran des menus
+   - Accueil + Tactique : terrain d'entraînement (pelouse)
+   - Matchs : stade de nuit
+   ============================================================ */
+
+.view[data-view-name="accueil"],
+.view[data-view-name="tactique"] {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  margin: 0 !important;
+  padding: 86px 24px 28px;
+  border-radius: 0;
+  overflow-y: auto;
+  background:
+    linear-gradient(180deg, rgba(248, 250, 252, .70) 0%, rgba(248, 250, 252, .82) 55%, rgba(248, 250, 252, .92) 100%),
+    url('../assets/bg-accueil.jpg') center / cover no-repeat fixed;
+}
+
+.view[data-view-name="matchs"] {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  margin: 0 !important;
+  padding: 86px 24px 28px;
+  border-radius: 0;
+  overflow-y: auto;
+  background:
+    linear-gradient(180deg, rgba(248, 250, 252, .80) 0%, rgba(248, 250, 252, .88) 55%, rgba(248, 250, 252, .94) 100%),
+    url('../assets/bg-match.jpg') center / cover no-repeat fixed;
+}
+
+/* Les cartes gardent le verre dépoli sur ces fonds */
+.view[data-view-name="accueil"] .panel,
+.view[data-view-name="tactique"] .panel,
+.view[data-view-name="matchs"] .panel {
+  background: rgba(255, 255, 255, .86) !important;
+  border-color: rgba(255, 255, 255, .70) !important;
+  backdrop-filter: blur(14px) saturate(1.04);
+  -webkit-backdrop-filter: blur(14px) saturate(1.04);
+  box-shadow: 0 10px 30px rgba(15, 23, 42, .08);
+}
+
+@media (max-width: 640px) {
+  .view[data-view-name="accueil"],
+  .view[data-view-name="tactique"],
+  .view[data-view-name="matchs"] { padding: 76px 14px 84px; }
+}
