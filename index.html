@@ -92,41 +92,44 @@
 </div>
 
 <!-- ══════════════ TOP BAR ══════════════ -->
-<header id="app-header" class="hidden sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-slate-200">
-  <div class="max-w-[1400px] mx-auto px-3 sm:px-4 md:px-8 h-14 flex items-center gap-2 sm:gap-3 md:gap-4">
+<header id="app-header" class="hidden sticky top-0 z-30 bg-transparent">
+  <div class="max-w-[1400px] mx-auto px-3 sm:px-4 md:px-8 h-16 flex items-center gap-2 sm:gap-3">
 
-    <nav class="top-dock hidden md:flex items-center">
+    <nav class="top-dock flex items-center">
       <button type="button" data-view="accueil" class="nav-item active flex flex-col items-center justify-center">
-        <i data-lucide="map" class="nav-icon"></i> <span>Accueil</span>
+        <i data-lucide="map" class="nav-icon"></i><span>Accueil</span>
       </button>
       <button type="button" data-view="effectif" class="nav-item flex flex-col items-center justify-center">
-        <i data-lucide="users" class="nav-icon"></i> <span>Effectif</span>
+        <i data-lucide="users" class="nav-icon"></i><span>Effectif</span>
       </button>
       <button type="button" data-view="tactique" class="nav-item flex flex-col items-center justify-center">
-        <i data-lucide="clipboard-list" class="nav-icon"></i> <span>Tactique</span>
+        <i data-lucide="clipboard-list" class="nav-icon"></i><span>Tactique</span>
       </button>
-      <button type="button" data-view="matchs" class="nav-item flex flex-col items-center justify-center">
-        <i data-lucide="calendar-days" class="nav-icon"></i> <span>Matchs</span>
+      <button type="button" data-view="matchs" class="nav-item relative flex flex-col items-center justify-center">
+        <i data-lucide="calendar-days" class="nav-icon"></i><span>Matchs</span>
+        <span id="matches-badge" class="count-badge hidden">0</span>
       </button>
-      <span class="top-dock-sep" aria-hidden="true"></span>
       <button type="button" id="more-menu-btn" data-view="plus" class="nav-item flex flex-col items-center justify-center">
-        <i data-lucide="layout-grid" class="nav-icon"></i> <span>Plus</span>
+        <i data-lucide="layout-grid" class="nav-icon"></i><span>Plus</span>
       </button>
     </nav>
 
-    <span id="mobile-view-title" class="md:hidden text-[12px] font-semibold text-slate-900 truncate">Accueil</span>
-
-    <div class="ml-auto flex items-center gap-1 sm:gap-2">
-      <button type="button" data-action="news-open" class="relative w-7 h-7 sm:w-9 sm:h-9 rounded-full border border-slate-200 bg-white hover:bg-slate-50 transition grid place-items-center shrink-0" aria-label="Actualités">
-        <i data-lucide="bell" class="w-3.5 h-3.5 text-slate-600"></i>
+    <div class="ml-auto flex items-center gap-1.5 sm:gap-2">
+      <button type="button" data-action="news-open" class="relative w-9 h-9 rounded-full grid place-items-center hover:bg-white/60 transition shrink-0" aria-label="Actualités">
+        <i data-lucide="bell" class="w-[18px] h-[18px] text-slate-700"></i>
         <span id="notification-badge" class="count-badge hidden">0</span>
       </button>
 
-      <button type="button" data-view="recompenses" class="relative w-7 h-7 sm:w-9 sm:h-9 rounded-full border border-amber-200 bg-amber-50 hover:bg-amber-100 transition grid place-items-center shrink-0" aria-label="Récompenses" title="Récompenses">
-        <i data-lucide="gift" class="w-4 h-4 text-amber-700"></i>
+      <button type="button" data-view="recompenses" class="relative w-10 h-10 rounded-full border-2 border-amber-300 bg-amber-100 hover:bg-amber-200 transition grid place-items-center shrink-0" aria-label="Récompenses" title="Récompenses">
+        <i data-lucide="gift" class="w-[18px] h-[18px] text-amber-700"></i>
+        <span class="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-rose-600 ring-2 ring-white"></span>
       </button>
 
-      <div id="top-clock" class="flex items-center gap-1.5 rounded-full border border-slate-200 px-2.5 py-1 shrink-0" title="Date et heure du jeu">
+      <div class="hidden sm:flex items-center justify-center w-10 h-10 rounded-full border border-slate-200 bg-white/80 shrink-0" title="Pièces">
+        <span id="header-coins" class="text-[13px] font-bold text-slate-700 tabular-nums">0</span>
+      </div>
+
+      <div id="top-clock" class="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white/80 px-2.5 py-1 shrink-0" title="Date et heure du jeu">
         <i data-lucide="clock" class="hidden sm:block w-3.5 h-3.5 text-slate-500"></i>
         <div class="flex flex-col items-start leading-none">
           <span id="gameDate" class="hidden sm:block text-[8px] font-semibold text-slate-500 whitespace-nowrap">jeu. 1 janv. 2026</span>
@@ -134,9 +137,14 @@
         </div>
       </div>
 
-      <div class="flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 shrink-0">
+      <div class="flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 shrink-0">
         <i data-lucide="banknote" class="w-3.5 h-3.5 text-emerald-700"></i>
-        <span id="header-money" class="text-[12px] font-semibold text-emerald-800 tabular-nums">0 €</span>
+        <span id="header-money" class="text-[12.5px] font-semibold text-emerald-800 tabular-nums">0 €</span>
+      </div>
+
+      <div class="hidden sm:flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-2.5 py-1.5 shrink-0">
+        <span id="header-bcoins" class="text-[12.5px] font-bold text-amber-800 tabular-nums">0</span>
+        <span class="text-[9px] font-bold text-amber-700">B</span>
       </div>
     </div>
   </div>
