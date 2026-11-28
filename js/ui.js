@@ -33,6 +33,9 @@
   const $ = (sel) => document.querySelector(sel);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clubOf = (id) => D.CLUB_BY_ID[id];
+  let selectedLeagueId = (D.LEAGUES.find(l => l.id === 'fr') || D.LEAGUES[0] || {}).id || 'fr';
+  const leagueOf = (s) => (s && D.LEAGUE_BY_ID[s.leagueId]) || D.LEAGUE_BY_ID[selectedLeagueId] || D.LEAGUES[0] || { name: 'Championnat', clubs: D.CLUBS, country: '' };
+  const leagueNameOf = (s) => leagueOf(s).name;
   const money = D.money;
   const ord = (n) => (n === 1 ? '1er' : n + 'e');
   const ordPlace = (n) => (n === 1 ? '1re' : n + 'e');
@@ -86,7 +89,7 @@
     return p.apps ? (p.ratingSum / p.apps).toFixed(2).replace('.', ',') : '—';
   }
   function fmtDateRound(roundNo) {
-    return 'Journée ' + roundNo + ' / ' + E.ROUNDS;
+    return 'Journée ' + roundNo + ' / ' + E.roundsOf(state);
   }
 
   function toast(message, tone) {
@@ -140,7 +143,7 @@
     topCrest.textContent = club.short;
     $('#top-club-name').textContent = club.short + ' · ' + club.city;
     $('#topSeason').textContent = 'Saison ' + E.seasonLabel(state);
-    $('#topRound').textContent = state.seasonOver ? 'Saison terminée' : 'Journée ' + Math.min(state.round + 1, E.ROUNDS) + ' / ' + E.ROUNDS;
+    $('#topRound').textContent = state.seasonOver ? 'Saison terminée' : 'Journée ' + Math.min(state.round + 1, E.roundsOf(state)) + ' / ' + E.roundsOf(state);
     $('#budgetAmount').textContent = money(state.budget);
     const unread = E.unreadCount(state);
     const badge = $('#news-badge');
@@ -176,7 +179,7 @@
     if (!state) return;
     const date = $('#pageDate');
     const hide = currentView === 'plus' || currentView === 'parametres';
-    date.textContent = hide ? '' : 'Saison ' + E.seasonLabel(state) + (state.seasonOver ? ' · saison terminée' : ' · journée ' + Math.min(state.round + 1, E.ROUNDS) + ' / ' + E.ROUNDS);
+    date.textContent = hide ? '' : 'Saison ' + E.seasonLabel(state) + (state.seasonOver ? ' · saison terminée' : ' · journée ' + Math.min(state.round + 1, E.roundsOf(state)) + ' / ' + E.roundsOf(state));
     date.classList.toggle('hidden', !date.textContent);
   }
 
@@ -288,9 +291,9 @@
         '<div class="relative z-[1] flex flex-wrap items-start gap-4 md:gap-6">' +
           crest(club, 'xl') +
           '<div class="min-w-[180px] flex-1">' +
-            '<p class="text-[9px] font-bold uppercase tracking-[.2em] text-amber-300">Saison ' + E.seasonLabel(state) + ' · ' + (state.seasonOver ? 'Terminée' : 'Journée ' + Math.min(state.round + 1, E.ROUNDS) + ' / ' + E.ROUNDS) + '</p>' +
+            '<p class="text-[9px] font-bold uppercase tracking-[.2em] text-amber-300">Saison ' + E.seasonLabel(state) + ' · ' + (state.seasonOver ? 'Terminée' : 'Journée ' + Math.min(state.round + 1, E.roundsOf(state)) + ' / ' + E.roundsOf(state)) + '</p>' +
             '<h3 class="text-[22px] md:text-[26px] leading-tight font-bold mt-1">' + esc(club.name) + '</h3>' +
-            '<p class="text-[11px] text-slate-300 mt-1">' + club.city + ' · ' + club.country + ' · ' + club.stadium.toLocaleString('fr-FR') + ' places</p>' +
+            '<p class="text-[11px] text-slate-300 mt-1">' + esc(club.stadiumName) + ' · ' + club.stadium.toLocaleString('fr-FR') + ' places · ' + esc(leagueNameOf(state)) + '</p>' +
             '<div class="flex flex-wrap items-center gap-1.5 mt-3">' +
               '<span class="inline-flex items-center gap-1 rounded-full bg-white/10 border border-white/10 px-2.5 py-1 text-[9.5px] font-semibold text-slate-200"><i data-lucide="user-round" class="w-3 h-3"></i>' + esc(state.manager) + '</span>' +
               '<span class="inline-flex items-center gap-1 rounded-full bg-amber-400/15 border border-amber-400/30 px-2.5 py-1 text-[9.5px] font-semibold text-amber-200"><i data-lucide="target" class="w-3 h-3"></i> Objectif : ' + objective.label + '</span>' +
@@ -319,7 +322,7 @@
 
     const right =
       '<div class="space-y-4">' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Classement</p><p class="panel-sub">Top 6 · ' + E.ROUNDS + ' journées</p></div><button type="button" data-action="nav" data-view="classement" class="ml-auto text-[10px] font-semibold text-slate-500 hover:text-slate-900">Tout voir</button></div><div class="px-3 py-2">' + miniTable() + '</div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Classement</p><p class="panel-sub">Top 6 · ' + E.roundsOf(state) + ' journées</p></div><button type="button" data-action="nav" data-view="classement" class="ml-auto text-[10px] font-semibold text-slate-500 hover:text-slate-900">Tout voir</button></div><div class="px-3 py-2">' + miniTable() + '</div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Actualités du club</p><p class="panel-sub">Le fil des dernières nouvelles</p></div><button type="button" data-action="news-open" class="ml-auto text-[10px] font-semibold text-slate-500 hover:text-slate-900">Tout voir</button></div><div class="px-4 py-2">' +
           (news.length ? news.map(n => '<div class="news-item"><span class="news-dot" style="background:' + (n.tone === 'good' ? '#10b981' : n.tone === 'bad' ? '#f43f5e' : '#64748b') + '"></span><div class="min-w-0"><p class="text-[10.5px] font-semibold text-slate-900 leading-snug">' + esc(n.title) + '</p><p class="text-[9px] text-slate-500 mt-0.5 line-clamp-2">' + esc(n.body) + '</p></div></div>').join('') : '<p class="text-[11px] text-slate-500 py-2">Pas encore d\'actualité.</p>') +
         '</div></div>' +
@@ -448,14 +451,14 @@
   function renderMatchs() {
     const table = E.userRow(state);
     const from = showAllCalendar ? 1 : Math.max(1, state.round - 1);
-    const to = showAllCalendar ? E.ROUNDS : Math.min(E.ROUNDS, state.round + 2);
+    const to = showAllCalendar ? E.roundsOf(state) : Math.min(E.roundsOf(state), state.round + 2);
 
     let roundsHtml = '';
     for (let r = from; r <= to; r++) {
       const fixtures = state.fixtures.filter(f => f.round === r);
       const isNext = r === state.round + 1 && !state.seasonOver;
       roundsHtml += '<div class="border-b border-slate-100 last:border-0">' +
-        '<div class="flex items-center gap-2 px-4 py-2 ' + (isNext ? 'bg-amber-50/60' : 'bg-slate-50/60') + '"><span class="text-[9px] font-bold uppercase tracking-wider text-slate-500">Journée ' + r + '</span>' + (isNext ? '<span class="text-[8px] font-bold text-amber-700 bg-amber-100 border border-amber-200 rounded-full px-1.5 py-0.5">À VENIR</span>' : '') + '<span class="ml-auto text-[8.5px] text-slate-400">' + fixtures.filter(f => f.played).length + '/6 joués</span></div>' +
+        '<div class="flex items-center gap-2 px-4 py-2 ' + (isNext ? 'bg-amber-50/60' : 'bg-slate-50/60') + '"><span class="text-[9px] font-bold uppercase tracking-wider text-slate-500">Journée ' + r + '</span>' + (isNext ? '<span class="text-[8px] font-bold text-amber-700 bg-amber-100 border border-amber-200 rounded-full px-1.5 py-0.5">À VENIR</span>' : '') + '<span class="ml-auto text-[8.5px] text-slate-400">' + fixtures.filter(f => f.played).length + '/' + fixtures.length + ' joués</span></div>' +
         fixtures.map(f => {
           const home = clubOf(f.home), away = clubOf(f.away);
           const mine = f.home === state.clubId || f.away === state.clubId;
@@ -471,7 +474,7 @@
     $('#view-matchs').innerHTML =
       '<div class="grid grid-cols-1 xl:grid-cols-3 gap-4">' +
         '<div class="xl:col-span-2 space-y-4">' + nextMatchCard() +
-          '<div class="panel overflow-hidden"><div class="panel-head"><div><p class="panel-title">Calendrier</p><p class="panel-sub">Euro Ligue · ' + E.ROUNDS + ' journées</p></div><button type="button" data-action="toggle-calendar" class="ml-auto text-[10px] font-semibold text-slate-600 hover:text-slate-900">' + (showAllCalendar ? 'Réduire' : 'Tout afficher') + '</button></div>' + roundsHtml + '</div>' +
+          '<div class="panel overflow-hidden"><div class="panel-head"><div><p class="panel-title">Calendrier</p><p class="panel-sub">' + leagueNameOf(state) + ' · ' + E.roundsOf(state) + ' journées</p></div><button type="button" data-action="toggle-calendar" class="ml-auto text-[10px] font-semibold text-slate-600 hover:text-slate-900">' + (showAllCalendar ? 'Réduire' : 'Tout afficher') + '</button></div>' + roundsHtml + '</div>' +
         '</div>' +
         '<div class="space-y-4">' +
           '<div class="panel"><div class="panel-head"><div><p class="panel-title">Votre saison</p><p class="panel-sub">Bilan en cours</p></div></div><div class="p-3">' +
@@ -534,7 +537,7 @@
 
     $('#view-classement').innerHTML =
       '<div class="grid grid-cols-1 xl:grid-cols-3 gap-4">' +
-        '<div class="xl:col-span-2 panel overflow-hidden"><div class="panel-head"><div><p class="panel-title">Euro Ligue · Saison ' + E.seasonLabel(state) + '</p><p class="panel-sub">Victoire 3 pts · nul 1 pt · les deux derniers sont relégués</p></div></div><div class="overflow-x-auto"><table class="data-table min-w-[680px]"><thead><tr><th class="ctr">#</th><th>Club</th><th class="ctr">J</th><th class="ctr">V</th><th class="ctr">N</th><th class="ctr">D</th><th class="ctr">BP</th><th class="ctr">BC</th><th class="ctr">Diff</th><th class="ctr">Pts</th><th class="ctr">Forme</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>' +
+        '<div class="xl:col-span-2 panel overflow-hidden"><div class="panel-head"><div><p class="panel-title">' + leagueNameOf(state) + ' · Saison ' + E.seasonLabel(state) + '</p><p class="panel-sub">Victoire 3 pts · nul 1 pt · les deux derniers sont relégués</p></div></div><div class="overflow-x-auto"><table class="data-table min-w-[680px]"><thead><tr><th class="ctr">#</th><th>Club</th><th class="ctr">J</th><th class="ctr">V</th><th class="ctr">N</th><th class="ctr">D</th><th class="ctr">BP</th><th class="ctr">BC</th><th class="ctr">Diff</th><th class="ctr">Pts</th><th class="ctr">Forme</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>' +
         '<div class="space-y-4">' +
           '<div class="panel"><div class="panel-head"><div><p class="panel-title">Vos buteurs</p><p class="panel-sub">Cette saison</p></div></div><div class="p-3">' +
             (scorers.length ? scorers.map(p => '<div class="flex items-center gap-2 py-1.5 border-b border-slate-100 last:border-0">' + ovrBadge(p.overall) + '<div class="min-w-0 flex-1"><p class="text-[10.5px] font-semibold text-slate-800 truncate">' + esc(p.name) + '</p><p class="text-[8.5px] text-slate-400">' + D.ROLE_NAMES[p.pos] + '</p></div><span class="text-[12px] font-bold text-slate-900 tabular-nums">' + p.goals + '</span></div>').join('') : '<p class="text-[10px] text-slate-500">Aucun but marqué.</p>') +
@@ -673,7 +676,7 @@
           '<div class="panel"><div class="panel-head"><div><p class="panel-title">Le mot du président</p><p class="panel-sub">Attentes pour la saison</p></div></div><div class="p-4 text-[10.5px] text-slate-600 leading-relaxed"><p>« ' + state.objective.text + ' Nous vous avons donné les moyens de vos ambitions : ' + money(state.budget) + ' de budget et un effectif de ' + E.squadOf(state).length + ' joueurs. Le conseil suivra vos résultats de près. »</p><p class="mt-2 text-[9px] text-slate-400">— La direction du ' + esc(club.name) + '</p></div></div>' +
         '</div>' +
         '<div class="space-y-4"><div class="panel"><div class="panel-head"><div><p class="panel-title">Palmarès du club</p><p class="panel-sub">Vos saisons</p></div></div><div class="px-4 py-2">' + history + '</div></div>' +
-          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Infos club</p></div></div><div class="p-4 space-y-2 text-[10px]"><div class="flex justify-between"><span class="text-slate-500">Stade</span><span class="font-semibold text-slate-800">' + club.stadium.toLocaleString('fr-FR') + ' places</span></div><div class="flex justify-between"><span class="text-slate-500">Prix des places</span><span class="font-semibold text-slate-800">' + club.ticket + ' €</span></div><div class="flex justify-between"><span class="text-slate-500">Couleurs</span><span class="font-semibold text-slate-800 inline-flex items-center gap-1"><i class="w-3 h-3 rounded-sm inline-block border border-slate-200" style="background:' + club.c1 + '"></i><i class="w-3 h-3 rounded-sm inline-block border border-slate-200" style="background:' + club.c2 + '"></i></span></div><div class="flex justify-between"><span class="text-slate-500">Saison</span><span class="font-semibold text-slate-800">' + E.seasonLabel(state) + '</span></div></div></div></div>' +
+          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Infos club</p></div></div><div class="p-4 space-y-2 text-[10px]"><div class="flex justify-between"><span class="text-slate-500">Stade</span><span class="font-semibold text-slate-800 text-right">' + esc(club.stadiumName) + '<br><span class="text-slate-500 font-normal">' + club.stadium.toLocaleString('fr-FR') + ' places</span></span></div><div class="flex justify-between"><span class="text-slate-500">Prix des places</span><span class="font-semibold text-slate-800">' + club.ticket + ' €</span></div><div class="flex justify-between"><span class="text-slate-500">Couleurs</span><span class="font-semibold text-slate-800 inline-flex items-center gap-1"><i class="w-3 h-3 rounded-sm inline-block border border-slate-200" style="background:' + club.c1 + '"></i><i class="w-3 h-3 rounded-sm inline-block border border-slate-200" style="background:' + club.c2 + '"></i></span></div><div class="flex justify-between"><span class="text-slate-500">Championnat</span><span class="font-semibold text-slate-800">' + esc(leagueNameOf(state)) + '</span></div><div class="flex justify-between"><span class="text-slate-500">Saison</span><span class="font-semibold text-slate-800">' + E.seasonLabel(state) + '</span></div></div></div></div>' +
       '</div>';
   }
 
@@ -687,13 +690,87 @@
           '<div class="mt-4 flex flex-wrap gap-2"><button type="button" data-action="save-now" class="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-2 text-[10.5px] font-semibold text-white"><i data-lucide="save" class="w-3.5 h-3.5"></i> Sauvegarder</button>' +
           '<button type="button" data-action="export-save" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-3 py-2 text-[10.5px] font-semibold text-slate-700"><i data-lucide="download" class="w-3.5 h-3.5"></i> Exporter</button></div>' +
         '</div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Carrière</p><p class="panel-sub">Informations du manager</p></div></div><div class="p-4 space-y-2 text-[10.5px]"><div class="flex justify-between"><span class="text-slate-500">Manager</span><span class="font-semibold text-slate-800">' + esc(state.manager) + '</span></div><div class="flex justify-between"><span class="text-slate-500">Club</span><span class="font-semibold text-slate-800">' + esc(clubOf(state.clubId).name) + '</span></div><div class="flex justify-between"><span class="text-slate-500">Saison</span><span class="font-semibold text-slate-800">' + E.seasonLabel(state) + '</span></div><div class="flex justify-between"><span class="text-slate-500">Journée</span><span class="font-semibold text-slate-800">' + Math.min(state.round + 1, E.ROUNDS) + ' / ' + E.ROUNDS + '</span></div></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Carrière</p><p class="panel-sub">Informations du manager</p></div></div><div class="p-4 space-y-2 text-[10.5px]"><div class="flex justify-between"><span class="text-slate-500">Manager</span><span class="font-semibold text-slate-800">' + esc(state.manager) + '</span></div><div class="flex justify-between"><span class="text-slate-500">Club</span><span class="font-semibold text-slate-800">' + esc(clubOf(state.clubId).name) + '</span></div><div class="flex justify-between"><span class="text-slate-500">Saison</span><span class="font-semibold text-slate-800">' + E.seasonLabel(state) + '</span></div><div class="flex justify-between"><span class="text-slate-500">Journée</span><span class="font-semibold text-slate-800">' + Math.min(state.round + 1, E.roundsOf(state)) + ' / ' + E.roundsOf(state) + '</span></div></div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Nouvelle carrière</p><p class="panel-sub">Cette action efface la partie en cours</p></div></div><div class="p-4"><p class="text-[10px] text-slate-500">Commencez avec un autre club ou un autre manager. La sauvegarde actuelle sera supprimée définitivement.</p><button type="button" data-action="reset-game" class="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-2 text-[10.5px] font-bold text-white"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Recommencer une carrière</button></div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 1.0</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>Les clubs, joueurs et compétitions sont fictifs. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 1.0</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>20 championnats européens, 379 clubs, stades et capacités réelles. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
       '</div>';
   }
 
   /* ── Modale joueur ──────────────────────────────────────── */
+  /* ── Fiche joueur : radar interactif ────────────────────── */
+  function radarAxes(p) {
+    const a = p.attrs || {};
+    const raw = p.pos === 'GK'
+      ? [['REF', a.reflexes], ['PB', a.handling], ['PAS', a.pass], ['PHY', a.physical], ['VIT', a.pace]]
+      : [['VIT', a.pace], ['TIR', a.shoot], ['PAS', a.pass], ['DRI', a.dribble], ['DEF', a.defend], ['PHY', a.physical]];
+    return raw.map(([label, value]) => [label, Math.max(30, Math.min(99, Math.round(value || 50)))]);
+  }
+
+  function radarSVG(p) {
+    const axes = radarAxes(p);
+    const cx = 90, cy = 84, r = 62;
+    const point = (index, ratio) => {
+      const angle = (Math.PI * 2 * index) / axes.length - Math.PI / 2;
+      return [cx + Math.cos(angle) * r * ratio, cy + Math.sin(angle) * r * ratio];
+    };
+    const rings = [0.33, 0.66, 1].map(ratio => {
+      const pts = axes.map((_, i) => point(i, ratio).map(v => v.toFixed(1)).join(',')).join(' ');
+      return '<polygon points="' + pts + '" fill="none" stroke="#e2e8f0" stroke-width="1"/>';
+    }).join('');
+    const spokes = axes.map((_, i) => {
+      const [x, y] = point(i, 1);
+      return '<line x1="' + cx + '" y1="' + cy + '" x2="' + x.toFixed(1) + '" y2="' + y.toFixed(1) + '" stroke="#eef2f7" stroke-width="1"/>';
+    }).join('');
+    const shape = axes.map(([, value], i) => point(i, Math.max(0.15, value / 100)).map(v => v.toFixed(1)).join(',')).join(' ');
+    const labels = axes.map(([label], i) => {
+      const [x, y] = point(i, 1.24);
+      return '<text x="' + x.toFixed(1) + '" y="' + (y + 3).toFixed(1) + '" text-anchor="middle" font-size="7.5" fill="#94a3b8" font-weight="700">' + label + '</text>';
+    }).join('');
+    const dots = axes.map(([label, value], i) => {
+      const [x, y] = point(i, Math.max(0.15, value / 100));
+      return '<g class="efm-radar__dot" data-label="' + label + '" data-value="' + value + '" tabindex="0">' +
+        '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="8" fill="transparent" class="efm-radar__hit"/>' +
+        '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="2.6" fill="#0f172a" class="efm-radar__point"/>' +
+      '</g>';
+    }).join('');
+
+    return '<svg class="efm-radar" viewBox="0 0 180 172" role="img" aria-label="Profil de qualités">' +
+      '<g class="efm-radar__grid">' + rings + spokes + '</g>' +
+      '<polygon class="efm-radar__shape" points="' + shape + '" fill="rgba(15,23,42,.16)" stroke="#0f172a" stroke-width="1.6"/>' +
+      dots + labels +
+      '<text class="efm-radar__value" x="' + cx + '" y="' + (cy + 3) + '" text-anchor="middle" font-size="9" font-weight="800" fill="#0f172a" opacity="0">50</text>' +
+    '</svg>';
+  }
+
+  function bindRadar(root) {
+    if (!root) return;
+    const svg = root.querySelector('.efm-radar');
+    if (!svg) return;
+    const value = svg.querySelector('.efm-radar__value');
+    const shape = svg.querySelector('.efm-radar__shape');
+    svg.querySelectorAll('.efm-radar__dot').forEach(dot => {
+      const point = dot.querySelector('.efm-radar__point');
+      const show = () => {
+        value.textContent = dot.dataset.value;
+        value.setAttribute('opacity', '1');
+        point.setAttribute('r', '4.5');
+        point.setAttribute('fill', '#16a34a');
+        shape.setAttribute('fill', 'rgba(22,163,74,.18)');
+      };
+      const hide = () => {
+        value.setAttribute('opacity', '0');
+        point.setAttribute('r', '2.6');
+        point.setAttribute('fill', '#0f172a');
+        shape.setAttribute('fill', 'rgba(15,23,42,.16)');
+      };
+      dot.addEventListener('mouseenter', show);
+      dot.addEventListener('mouseleave', hide);
+      dot.addEventListener('click', show);
+      dot.addEventListener('focus', show);
+      dot.addEventListener('blur', hide);
+    });
+  }
+
   function openPlayer(pid, context) {
     const p = E.playerById(state, pid);
     if (!p) return;
@@ -732,6 +809,7 @@
           '<div class="rounded-lg border border-slate-100 bg-slate-50 px-2 py-2"><p class="text-[8px] uppercase tracking-wider text-slate-500 font-semibold">Condition</p><p class="text-[14px] font-bold text-slate-900">' + p.fitness + '%</p></div>' +
           '<div class="rounded-lg border border-slate-100 bg-slate-50 px-2 py-2"><p class="text-[8px] uppercase tracking-wider text-slate-500 font-semibold">Moral</p><p class="text-[14px] font-bold text-slate-900">' + p.morale + '</p></div>' +
         '</div>' +
+        '<div class="rounded-2xl border border-slate-100 bg-gradient-to-b from-slate-50 to-white p-3"><div class="flex items-center justify-between mb-1"><p class="text-[9px] font-bold uppercase tracking-wider text-slate-500">Profil de qualités</p><span class="text-[8px] text-slate-400">survolez un point</span></div><div class="efm-radar-box">' + radarSVG(p) + '</div></div>' +
         '<div><p class="text-[9px] font-bold uppercase tracking-wider text-slate-500 mb-2">Attributs</p><div class="grid grid-cols-2 gap-x-4 gap-y-2.5">' +
           attrs.map(a => '<div><div class="flex items-center justify-between mb-1"><span class="text-[9.5px] text-slate-600">' + a[0] + '</span><span class="text-[10px] font-bold text-slate-900">' + a[1] + '</span></div>' + bar(a[1], a[1] >= 78 ? 'bar--emerald' : a[1] >= 62 ? 'bar--amber' : 'bar--rose') + '</div>').join('') +
         '</div></div>' +
@@ -744,6 +822,7 @@
         (action ? '<div>' + action + '</div>' : '') +
       '</div>';
     showModal('player-modal');
+    bindRadar($('#player-modal-card'));
   }
 
   function openSlotPicker(index) {
@@ -790,6 +869,12 @@
     const res = E.playRound(state);
     if (res.error) { toast(res.error, 'error'); return; }
     E.save(state);
+    if (res.bye) {
+      toast('Journée ' + res.round + ' : repos, vous ne jouez pas.', 'warn');
+      renderCurrent();
+      renderHeader();
+      return;
+    }
     openMatchModal(res);
     renderHeader();
   }
@@ -801,7 +886,7 @@
     const card = $('#match-modal-card');
     card.innerHTML =
       '<div class="scoreboard rounded-b-none rounded-t-[18px]">' +
-        '<div class="flex items-center justify-between text-[8.5px] font-semibold uppercase tracking-widest text-slate-400 mb-3"><span>Euro Ligue · Journée ' + res.fixture.round + '</span><span id="match-minute">0\'</span></div>' +
+        '<div class="flex items-center justify-between text-[8.5px] font-semibold uppercase tracking-widest text-slate-400 mb-3"><span>' + leagueNameOf(state) + ' · Journée ' + res.fixture.round + '</span><span id="match-minute">0\'</span></div>' +
         '<div class="score-line">' +
           '<div class="score-team">' + crest(home, 'lg') + '<p class="score-team__name">' + esc(home.name) + '</p></div>' +
           '<div class="text-center"><div class="score-digits"><span id="score-home">0</span><span class="text-slate-500"> : </span><span id="score-away">0</span></div><p class="text-[8px] text-slate-400 mt-1">xG <span id="xg-home">0.0</span> · <span id="xg-away">0.0</span></p></div>' +
@@ -892,17 +977,22 @@
   /* ── Écran de démarrage ─────────────────────────────────── */
   function renderClubGrid() {
     const grid = $('#start-club-grid');
+    if (!grid) return;
+    if (!state && D.LEAGUE_BY_ID[selectedLeagueId]) D.setActiveLeague(selectedLeagueId);
+    const league = leagueOf(state);
+    const info = $('#start-league-info');
+    if (info) info.textContent = league.country + ' · ' + league.clubs.length + ' clubs · ' + Math.round(league.clubs.reduce((a, c) => a + c.rating, 0) / Math.max(1, league.clubs.length)) + ' de note moyenne';
     grid.innerHTML = D.CLUBS.map(club =>
       '<button type="button" class="club-pick ' + (selectedClubId === club.id ? 'is-selected' : '') + '" data-club-id="' + club.id + '">' +
         crest(club, 'sm') +
-        '<span class="min-w-0 flex-1"><span class="club-pick__name block truncate">' + esc(club.name) + '</span><span class="club-pick__meta block">' + club.city + ' · ' + money(club.budget) + '</span><span class="block mt-0.5">' + stars(club.rating) + '</span></span>' +
+        '<span class="min-w-0 flex-1"><span class="club-pick__name block truncate">' + esc(club.name) + '</span><span class="club-pick__meta block">' + club.city + ' · ' + money(club.budget) + '</span><span class="club-pick__meta block">' + esc(club.stadiumName) + '</span><span class="block mt-0.5">' + stars(club.rating) + '</span></span>' +
       '</button>').join('');
   }
 
   function showStartStep(n) {
     document.querySelectorAll('[data-start-step]').forEach(el => el.classList.toggle('hidden', el.dataset.startStep !== String(n)));
     document.querySelectorAll('[data-step-dot]').forEach(el => el.classList.toggle('is-on', Number(el.dataset.stepDot) <= n));
-    $('#start-step-label').textContent = 'Étape ' + n + ' / 3 — ' + (n === 1 ? 'Le manager' : n === 2 ? 'Le club' : 'L\'objectif');
+    $('#start-step-label').textContent = 'Étape ' + n + ' / 3 — ' + (n === 1 ? 'Le manager' : n === 2 ? 'Championnat et club' : 'L\'objectif');
   }
 
   function renderRecap() {
@@ -911,21 +1001,22 @@
     const objective = E.objectiveFor(club);
     $('#start-recap').innerHTML =
       '<div class="rounded-xl border border-white/10 bg-white/[.05] p-4">' +
-        '<div class="flex items-center gap-3">' + crest(club, 'lg') + '<div><p class="text-[9px] font-semibold uppercase tracking-widest text-amber-400">' + club.country + ' · ' + club.city + '</p><p class="text-[15px] font-bold">' + esc(club.name) + '</p><p class="text-[10px] text-slate-400">' + stars(club.rating) + '</p></div></div>' +
+        '<div class="flex items-center gap-3">' + crest(club, 'lg') + '<div><p class="text-[9px] font-semibold uppercase tracking-widest text-amber-400">' + club.country + ' · ' + leagueNameOf(state) + ' · ' + club.city + '</p><p class="text-[15px] font-bold">' + esc(club.name) + '</p><p class="text-[10px] text-slate-400">' + stars(club.rating) + '</p></div></div>' +
         '<div class="mt-4 grid grid-cols-3 gap-2 text-center">' +
           '<div class="rounded-lg bg-white/[.06] border border-white/10 p-2"><p class="text-[8px] uppercase tracking-wider text-slate-400">Budget</p><p class="text-[12px] font-bold mt-0.5">' + money(club.budget) + '</p></div>' +
-          '<div class="rounded-lg bg-white/[.06] border border-white/10 p-2"><p class="text-[8px] uppercase tracking-wider text-slate-400">Stade</p><p class="text-[12px] font-bold mt-0.5">' + (club.stadium / 1000) + ' k</p></div>' +
+          '<div class="rounded-lg bg-white/[.06] border border-white/10 p-2"><p class="text-[8px] uppercase tracking-wider text-slate-400">Stade</p><p class="text-[12px] font-bold mt-0.5">' + club.stadium.toLocaleString('fr-FR') + '</p><p class="text-[7.5px] text-slate-500 truncate">' + esc(club.stadiumName) + '</p></div>' +
           '<div class="rounded-lg bg-white/[.06] border border-white/10 p-2"><p class="text-[8px] uppercase tracking-wider text-slate-400">Effectif</p><p class="text-[12px] font-bold mt-0.5">21 joueurs</p></div>' +
         '</div>' +
         '<div class="mt-3 rounded-lg bg-amber-400/10 border border-amber-400/25 p-3"><p class="text-[9px] font-bold uppercase tracking-wider text-amber-300">Objectif du président</p><p class="text-[11px] text-slate-200 mt-1">' + objective.text + '</p></div>' +
-        '<p class="text-[9.5px] text-slate-400 mt-3">Manager : <b class="text-slate-200">' + esc(name) + '</b> · Saison 2026-2027 · 12 clubs</p>' +
+        '<p class="text-[9.5px] text-slate-400 mt-3">Manager : <b class="text-slate-200">' + esc(name) + '</b> · Saison 2026-2027 · ' + D.CLUBS.length + ' clubs</p>' +
       '</div>';
   }
 
   function kickoff() {
     const name = ($('#manager-name').value || '').trim() || 'Alex Moreau';
     if (!selectedClubId) return;
-    state = E.newGame(name, selectedClubId);
+    D.setActiveLeague(selectedLeagueId);
+    state = E.newGame(name, selectedClubId, selectedLeagueId);
     E.save(state);
     startGame();
     toast('Bienvenue, ' + state.manager + ' ! La saison commence.');
@@ -939,6 +1030,17 @@
       showStartStep(2);
     });
     $('#manager-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#start-next-1').click(); });
+    const select = $('#start-league-select');
+    if (select) {
+      select.innerHTML = D.LEAGUES.map(l => '<option value="' + l.id + '">' + l.country + ' — ' + l.name + ' (' + l.clubs.length + ' clubs)</option>').join('');
+      select.value = selectedLeagueId;
+      select.addEventListener('change', () => {
+        selectedLeagueId = select.value;
+        selectedClubId = null;
+        $('#start-next-2').disabled = true;
+        renderClubGrid();
+      });
+    }
     $('#start-club-grid').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-club-id]');
       if (!btn) return;
@@ -957,6 +1059,10 @@
   }
 
   function startGame() {
+    if (state) {
+      selectedLeagueId = state.leagueId || selectedLeagueId;
+      D.setActiveLeague(selectedLeagueId);
+    }
     $('#start-screen').classList.add('hidden');
     $('#app-header').classList.remove('hidden');
     const nav = $('#bottom-nav');
@@ -1084,6 +1190,8 @@
     bindActions();
     renderClubGrid();
 
+    if (!D.LEAGUE_BY_ID[selectedLeagueId]) selectedLeagueId = (D.LEAGUES[0] || {}).id || 'fr';
+    D.setActiveLeague(selectedLeagueId);
     const saved = E.load();
     if (saved) {
       state = saved;
@@ -1095,8 +1203,11 @@
     // Mode démonstration : ?demo=1 (facultatif, sans sauvegarde existante).
     const params = new URLSearchParams(window.location.search);
     if (params.get('demo') === '1') {
-      const clubId = D.CLUB_BY_ID[params.get('club')] ? params.get('club') : 'valmy';
-      state = E.newGame('Alex Moreau', clubId);
+      const wantedClub = params.get('club');
+      const anyClub = D.LEAGUES.reduce((found, l) => found || l.clubs.find(c => c.id === wantedClub), null);
+      const club = anyClub || D.CLUBS[0];
+      selectedLeagueId = club.leagueId || selectedLeagueId;
+      state = E.newGame('Alex Moreau', club.id, selectedLeagueId);
       E.save(state);
       startGame();
       return;

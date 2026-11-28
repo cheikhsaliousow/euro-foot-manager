@@ -11,6 +11,7 @@
 <link href="assets/vendor/fonts.css" rel="stylesheet">
 <link rel="stylesheet" href="css/game.css">
   <link rel="stylesheet" href="css/coach-base.css">
+  <link rel="stylesheet" href="css/profile.css">
 </head>
 
 <body class="text-slate-900 min-h-screen">
@@ -62,8 +63,12 @@
       <!-- Étape 2 : club -->
       <div data-start-step="2" class="hidden">
         <h2 class="text-[18px] font-semibold">Choisissez votre club</h2>
-        <p class="mt-1 text-[12px] text-slate-400">Douze clubs, douze défis. Le budget et l'objectif dépendent de votre choix.</p>
-        <div id="start-club-grid" class="mt-4 grid grid-cols-2 md:grid-cols-3 gap-2.5 max-h-[46vh] overflow-y-auto pr-1"></div>
+        <p class="mt-1 text-[12px] text-slate-400">20 championnats, 379 clubs, 10 pays. Le budget et l'objectif dépendent de votre choix.</p>
+        <label class="block mt-4 text-[10px] font-semibold uppercase tracking-wider text-slate-400" for="start-league-select">Championnat</label>
+        <select id="start-league-select"
+          class="mt-1.5 w-full rounded-xl border border-white/15 bg-white/[.07] px-4 py-3 text-[13px] font-medium text-white outline-none transition focus:border-amber-400/70 focus:bg-slate-900"></select>
+        <p id="start-league-info" class="mt-1.5 text-[10px] text-slate-500"></p>
+        <div id="start-club-grid" class="mt-3 grid grid-cols-2 md:grid-cols-3 gap-2.5 max-h-[42vh] overflow-y-auto pr-1"></div>
         <div class="mt-4 flex items-center gap-2">
           <button type="button" id="start-back-2" class="rounded-xl border border-white/15 px-4 py-3 text-[12px] font-semibold text-slate-300 transition hover:bg-white/10">Retour</button>
           <button type="button" id="start-next-2" class="flex-1 rounded-xl bg-amber-400 px-4 py-3 text-[13px] font-bold text-slate-950 transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-40" disabled>
@@ -235,6 +240,7 @@
   </div>
 </div>
 
+<script src="js/data-real.js"></script>
 <script src="js/data.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/ui.js"></script>

@@ -19,21 +19,95 @@ window.EFM = window.EFM || {};
   const rnd = (r, min, max) => min + Math.floor(r() * (max - min + 1));
   const pick = (r, arr) => arr[Math.floor(r() * arr.length)];
 
-  /* ── Les 12 clubs ───────────────────────────────────────── */
-  const CLUBS = [
-    { id: 'valmy',      name: 'Olympique de Valmy',   short: 'VAL', city: 'Lyon',       country: 'France',   flag: '🇫🇷', c1: '#1d4ed8', c2: '#ffffff', rating: 80, budget: 15000000, stadium: 48000, ticket: 38 },
-    { id: 'alcazar',    name: 'Real Alcázar',         short: 'ALC', city: 'Séville',    country: 'Espagne',  flag: '🇪🇸', c1: '#c9a227', c2: '#ffffff', rating: 79, budget: 13500000, stadium: 52000, ticket: 36 },
-    { id: 'lombardia',  name: 'AC Lombardia',         short: 'LOM', city: 'Milan',      country: 'Italie',   flag: '🇮🇹', c1: '#b91c1c', c2: '#0f172a', rating: 78, budget: 12000000, stadium: 61000, ticket: 34 },
-    { id: 'rheinstadt', name: 'FC Rheinstadt',        short: 'RHE', city: 'Cologne',    country: 'Allemagne',flag: '🇩🇪', c1: '#facc15', c2: '#111827', rating: 77, budget: 11000000, stadium: 50000, ticket: 33 },
-    { id: 'douro',      name: 'Atlético Douro',       short: 'DOU', city: 'Porto',      country: 'Portugal', flag: '🇵🇹', c1: '#15803d', c2: '#ffffff', rating: 75, budget: 8200000,  stadium: 42000, ticket: 29 },
-    { id: 'amstel',     name: 'Amstel Rovers',        short: 'AMS', city: 'Amsterdam',  country: 'Pays-Bas', flag: '🇳🇱', c1: '#ea580c', c2: '#ffffff', rating: 73, budget: 6600000,  stadium: 39000, ticket: 27 },
-    { id: 'meuse',      name: 'Royal Meuse',          short: 'MEU', city: 'Liège',      country: 'Belgique', flag: '🇧🇪', c1: '#111827', c2: '#facc15', rating: 71, budget: 5200000,  stadium: 30000, ticket: 25 },
-    { id: 'nordvik',    name: 'AFC Nordvik',          short: 'NOR', city: 'Copenhague', country: 'Danemark', flag: '🇩🇰', c1: '#0284c7', c2: '#ffffff', rating: 70, budget: 4600000,  stadium: 26000, ticket: 24 },
-    { id: 'krakow',     name: 'Kraków United',        short: 'KRA', city: 'Cracovie',   country: 'Pologne',  flag: '🇵🇱', c1: '#dc2626', c2: '#ffffff', rating: 68, budget: 3600000,  stadium: 24000, ticket: 20 },
-    { id: 'panellinios',name: 'Panellinios Athènes',  short: 'PAN', city: 'Athènes',    country: 'Grèce',    flag: '🇬🇷', c1: '#1e40af', c2: '#93c5fd', rating: 66, budget: 3000000,  stadium: 21000, ticket: 18 },
-    { id: 'beograd',    name: 'Beograd 1921',         short: 'BEO', city: 'Belgrade',   country: 'Serbie',   flag: '🇷🇸', c1: '#7f1d1d', c2: '#d1d5db', rating: 64, budget: 2200000,  stadium: 19000, ticket: 15 },
-    { id: 'caledonia',  name: 'Caledonia FC',         short: 'CAL', city: 'Édimbourg',  country: 'Écosse',   flag: '🏴', c1: '#166534', c2: '#f8fafc', rating: 62, budget: 1600000,  stadium: 17000, ticket: 14 }
+  /* ── Championnats européens (20 divisions, 379 clubs) ───── */
+  const COUNTRY_FLAG = {
+    'Angleterre': '🏴', 'Écosse': '🏴', 'Espagne': '🇪🇸', 'Italie': '🇮🇹',
+    'Allemagne': '🇩🇪', 'France': '🇫🇷', 'Portugal': '🇵🇹', 'Pays-Bas': '🇳🇱',
+    'Belgique': '🇧🇪', 'Turquie': '🇹🇷', 'Pologne': '🇵🇱', 'Suisse': '🇨🇭', 'Grèce': '🇬🇷'
+  };
+
+  const KITS = [
+    ['#1d4ed8', '#ffffff'], ['#b91c1c', '#0f172a'], ['#15803d', '#ffffff'],
+    ['#facc15', '#111827'], ['#0f172a', '#f8fafc'], ['#ea580c', '#ffffff'],
+    ['#7c3aed', '#ffffff'], ['#0891b2', '#0f172a'], ['#be123c', '#ffffff'],
+    ['#4d7c0f', '#ffffff'], ['#1e3a8a', '#93c5fd'], ['#c2410c', '#111827']
   ];
+
+  function shortOfClub(name) {
+    const clean = name
+      .replace(/\b(FC|CF|AC|AS|SC|SK|AFC|CD|UD|SV|VfB|VfL|TSG|FSV|BK|IF|FK|CS|US|RC|RCD|CA|SS|SSC|SSV|1\.)$/gi, ' ')
+      .replace(/[^\p{L}\s]/gu, ' ')
+      .trim();
+    const words = clean.split(/\s+/).filter(Boolean);
+    const strip = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    if (words.length >= 2) {
+      const initials = (words[0][0] + words[1][0] + (words[2] ? words[2][0] : '')).toUpperCase();
+      if (initials.length >= 3) return strip(initials);
+    }
+    const longest = words.slice().sort((a, b) => b.length - a.length)[0] || name;
+    return strip(longest).slice(0, 3).toUpperCase();
+  }
+
+  function legacyLeague(league, index) {
+    const flag = COUNTRY_FLAG[league.country] || '🏳️';
+    const clubs = league.clubs.map((club, i) => {
+      const kit = KITS[(index * 3 + i) % KITS.length];
+      return {
+        id: club.id,
+        name: club.name,
+        short: shortOfClub(club.name),
+        city: club.city,
+        country: club.country,
+        flag,
+        c1: kit[0],
+        c2: kit[1],
+        rating: club.strength,
+        budget: Math.round(club.budgetM * 1000000),
+        stadium: club.capacity || 15000,
+        stadiumName: club.stadium || (club.city + ' Arena'),
+        ticket: Math.round(12 + club.strength / 5),
+        leagueId: league.id,
+        leagueName: league.name
+      };
+    });
+    return {
+      id: league.id,
+      name: league.name,
+      country: league.country,
+      code: league.code,
+      division: league.division,
+      size: clubs.length,
+      clubs
+    };
+  }
+
+  const REAL = (window.EFM && window.EFM.real) || { LEAGUES: [] };
+  const LEAGUE_LIST = REAL.LEAGUES.map(legacyLeague);
+  const LEAGUE_BY_ID = {};
+  LEAGUE_LIST.forEach(l => { LEAGUE_BY_ID[l.id] = l; });
+
+  const CLUBS = [];
+  const CLUB_BY_ID = {};
+  let activeLeague = LEAGUE_LIST.find(l => l.id === 'fr') || LEAGUE_LIST[0];
+
+  function setActiveLeague(id) {
+    const league = LEAGUE_BY_ID[id] || LEAGUE_LIST[0];
+    if (!league) return null;
+    activeLeague = league;
+    CLUBS.length = 0;
+    Object.keys(CLUB_BY_ID).forEach(key => { delete CLUB_BY_ID[key]; });
+    league.clubs.forEach(club => {
+      CLUBS.push(club);
+      CLUB_BY_ID[club.id] = club;
+    });
+    return league;
+  }
+
+  function activeLeagueOf() { return activeLeague; }
+  function leagueClubs(id) {
+    const league = LEAGUE_BY_ID[id] || activeLeague;
+    return league ? league.clubs : [];
+  }
 
   /* ── Noms par nationalité ───────────────────────────────── */
   const NAMES = {
@@ -50,6 +124,7 @@ window.EFM = window.EFM || {};
     RS: { first: ['Nikola','Marko','Stefan','Luka','Miloš','Dušan','Aleksa','Filip','Nemanja','Vuk'], last: ['Jovanović','Petrović','Nikolić','Marković','Đorđević','Stojanović','Ilić','Pavlović','Milovanović','Todorović'] },
     ENG: { first: ['Jack','Harry','Ollie','Callum','Reece','Mason','Toby','Lewis','Alfie','Ben'], last: ['Smith','Taylor','Brown','Wilson','Walker','Wright','Robinson','Clarke','Hall','Green'] },
     BR: { first: ['Gabriel','Rafael','Vinícius','Matheus','Caio','Bruno','Igor','Léo','Felipe','João'], last: ['Souza','Lima','Alves','Rocha','Dias','Nunes','Mendes','Barbosa','Cardoso','Teixeira'] },
+    TR: { first: ['Emre','Mehmet','Kerem','Burak','Cenk','Hakan','Serdar','Umut','Arda','Okan'], last: ['Yılmaz','Kaya','Demir','Şahin','Çelik','Yıldız','Aydın','Öztürk','Arslan','Doğan'] },
     AF: { first: ['Ibrahim','Moussa','Amadou','Youssef','Karim','Ismaël','Cheikh','Adama','Souleymane','Ousmane'], last: ['Diallo','Traoré','Koné','Camara','Touré','Keita','Diop','Ndiaye','Cissé','Coulibaly'] }
   };
 
@@ -58,7 +133,7 @@ window.EFM = window.EFM || {};
   /* ── Postes ─────────────────────────────────────────────── */
   const POSITIONS = ['GK','DC','DD','DG','MDF','MC','MOC','AD','AG','BU'];
   const POS_CAT = { GK: 'GK', DC: 'DEF', DD: 'DEF', DG: 'DEF', MDF: 'MIL', MC: 'MIL', MOC: 'MIL', AD: 'ATT', AG: 'ATT', BU: 'ATT' };
-  const NAT_FLAGS = { FR: '🇫🇷', ES: '🇪🇸', IT: '🇮🇹', DE: '🇩🇪', PT: '🇵🇹', NL: '🇳🇱', BE: '🇧🇪', DK: '🇩🇰', PL: '🇵🇱', GR: '🇬🇷', RS: '🇷🇸', ENG: '🏴', BR: '🇧🇷', AF: '🌍' };
+  const NAT_FLAGS = { FR: '🇫🇷', ES: '🇪🇸', IT: '🇮🇹', DE: '🇩🇪', PT: '🇵🇹', NL: '🇳🇱', BE: '🇧🇪', DK: '🇩🇰', PL: '🇵🇱', GR: '🇬🇷', RS: '🇷🇸', ENG: '🏴', BR: '🇧🇷', AF: '🌍', TR: '🇹🇷' };
   const ROLE_NAMES = { GK: 'Gardien', DC: 'Défenseur central', DD: 'Latéral droit', DG: 'Latéral gauche', MDF: 'Milieu défensif', MC: 'Milieu central', MOC: 'Meneur de jeu', AD: 'Ailier droit', AG: 'Ailier gauche', BU: 'Buteur' };
 
   const SQUAD_TEMPLATE = ['GK','GK','GK','DC','DC','DC','DC','DD','DD','DG','DG','MDF','MDF','MC','MC','MC','MOC','AD','AG','BU','BU'];
@@ -241,8 +316,7 @@ window.EFM = window.EFM || {};
   }
 
   /* ── Génération du monde ────────────────────────────────── */
-  const CLUB_BY_ID = {};
-  CLUBS.forEach(c => { CLUB_BY_ID[c.id] = c; });
+  setActiveLeague(activeLeague ? activeLeague.id : 'fr');
 
   function generateWorld(seed) {
     const all = [];
@@ -268,7 +342,8 @@ window.EFM = window.EFM || {};
   function ovrClass(o) { return o >= 80 ? 'ovr--elite' : o >= 72 ? 'ovr--good' : o >= 64 ? 'ovr--ok' : 'ovr--low'; }
 
   window.EFM.data = {
-    CLUBS, CLUB_BY_ID, NAMES, POSITIONS, POS_CAT, NAT_FLAGS, ROLE_NAMES, FORMATIONS,
+    CLUBS, CLUB_BY_ID, LEAGUES: LEAGUE_LIST, LEAGUE_BY_ID, setActiveLeague, activeLeagueOf, leagueClubs,
+    NAMES, POSITIONS, POS_CAT, NAT_FLAGS, ROLE_NAMES, FORMATIONS,
     makeRng, rnd, pick, generateWorld, buildSquad,
     money, moneyFull, posCategory, ovrClass
   };

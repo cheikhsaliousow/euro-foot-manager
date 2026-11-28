@@ -7,7 +7,21 @@
 
   const D = window.EFM.data;
   const SAVE_KEY = 'efm.save.v1';
-  const ROUNDS = 22;
+  const ROUNDS = 22; /* conservé pour compatibilité */
+
+  function roundsFor(size) {
+    const n = Math.max(2, size || 2);
+    return (n % 2 === 0 ? n - 1 : n) * 2;
+  }
+
+  function roundsOf(state) {
+    if (!state) return ROUNDS;
+    if (state.rounds) return state.rounds;
+    const max = Array.isArray(state.fixtures)
+      ? state.fixtures.reduce((m, f) => Math.max(m, f.round || 0), 0)
+      : 0;
+    return max || ROUNDS;
+  }
 
   const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
   const round = (v) => Math.round(v);
@@ -18,9 +32,12 @@
   /* ── Objectifs du président ─────────────────────────────── */
   function objectiveFor(club) {
     const rank = D.CLUBS.slice().sort((a, b) => b.rating - a.rating).findIndex(c => c.id === club.id) + 1;
-    if (rank <= 3) return { rank, target: 3, label: 'Podium', text: 'Terminer sur le podium de l\'Euro Ligue.' };
-    if (rank <= 8) return { rank, target: 6, label: 'Top 6', text: 'Terminer dans les six premiers du championnat.' };
-    return { rank, target: 10, label: 'Maintien', text: 'Terminer dans les dix premiers et éviter la zone rouge.' };
+    const size = D.CLUBS.length;
+    const top = Math.max(3, Math.min(6, Math.round(size * 0.25)));
+    const keep = size - Math.max(3, Math.round(size * 0.2));
+    if (rank <= 3) return { rank, target: top, label: 'Podium', text: 'Terminer sur le podium du championnat.' };
+    if (rank <= Math.ceil(size / 2)) return { rank, target: top + 2, label: 'Top ' + (top + 2), text: 'Terminer dans la première moitié du championnat.' };
+    return { rank, target: keep, label: 'Maintien', text: 'Assurer le maintien et éviter la zone rouge.' };
   }
 
   /* ── Calendrier (aller-retour, méthode du cercle) ───────── */
@@ -31,6 +48,7 @@
       const j = Math.floor(rng() * (i + 1));
       [teams[i], teams[j]] = [teams[j], teams[i]];
     }
+    if (teams.length % 2 === 1) teams.push('__bye__');
     const n = teams.length;
     const arr = teams.slice();
     const first = [];
@@ -38,6 +56,7 @@
       const pairs = [];
       for (let i = 0; i < n / 2; i++) {
         let home = arr[i], away = arr[n - 1 - i];
+        if (home === '__bye__' || away === '__bye__') continue;
         if ((r + i) % 2 === 1) { const t = home; home = away; away = t; }
         pairs.push({ home, away });
       }
@@ -56,8 +75,20 @@
   }
 
   /* ── Nouvelle carrière ──────────────────────────────────── */
-  function newGame(managerName, clubId) {
-    const club = D.CLUB_BY_ID[clubId];
+  function findClubAnywhere(clubId) {
+    for (let i = 0; i < D.LEAGUES.length; i++) {
+      const league = D.LEAGUES[i];
+      const club = league.clubs.find(c => c.id === clubId);
+      if (club) return { league, club };
+    }
+    return null;
+  }
+
+  function newGame(managerName, clubId, leagueId) {
+    const found = findClubAnywhere(clubId);
+    const league = (leagueId && D.LEAGUE_BY_ID[leagueId]) || (found && found.league) || D.LEAGUES[0];
+    D.setActiveLeague(league.id);
+    const club = league.clubs.find(c => c.id === clubId) || league.clubs[0];
     if (!club) throw new Error('Club inconnu');
     const world = D.generateWorld(2026);
     const state = {
@@ -65,7 +96,10 @@
       createdAt: Date.now(),
       updatedAt: Date.now(),
       manager: (managerName || 'Alex Moreau').trim().slice(0, 28),
-      clubId,
+      clubId: club.id,
+      leagueId: league.id,
+      leagueName: league.name,
+      rounds: roundsFor(league.clubs.length),
       season: 2026,
       round: 0,
       seasonOver: false,
@@ -328,8 +362,13 @@
     return state.fixtures.find(f => f.round === roundNo && (f.home === state.clubId || f.away === state.clubId)) || null;
   }
   function nextFixture(state) {
-    if (state.seasonOver || state.round >= ROUNDS) return null;
-    return userFixtureForRound(state, state.round + 1);
+    if (state.seasonOver) return null;
+    const total = roundsOf(state);
+    for (let round = state.round + 1; round <= total; round++) {
+      const fixture = userFixtureForRound(state, round);
+      if (fixture) return fixture;
+    }
+    return null;
   }
 
   function formOf(state, clubId) {
@@ -341,10 +380,23 @@
   /* ── Jouer une journée ──────────────────────────────────── */
   function playRound(state) {
     if (state.seasonOver) return { error: 'La saison est terminée.' };
-    if (state.round >= ROUNDS) return { error: 'La saison est terminée.' };
+    if (state.round >= roundsOf(state)) return { error: 'La saison est terminée.' };
     const roundNo = state.round + 1;
     const fixture = userFixtureForRound(state, roundNo);
-    if (!fixture) return { error: 'Aucun match programmé.' };
+    if (!fixture) {
+      /* Journée de repos (championnat à nombre impair de clubs). */
+      state.fixtures.forEach(f => {
+        if (f.round === roundNo && !f.played) {
+          const q = quickResult(state, f.home, f.away);
+          f.hg = q.hg; f.ag = q.ag; f.played = true;
+        }
+      });
+      state.round = roundNo;
+      state.morale = clamp(state.morale + 1, 15, 99);
+      state.updatedAt = Date.now();
+      if (state.round >= roundsOf(state)) endSeason(state);
+      return { bye: true, round: roundNo };
+    }
     if (fixture.played) return { error: 'Ce match est déjà joué.' };
 
     const userHome = fixture.home === state.clubId;
@@ -368,7 +420,7 @@
 
     applyFinances(state, userHome);
 
-    if (state.round >= ROUNDS) endSeason(state);
+    if (state.round >= roundsOf(state)) endSeason(state);
 
     state.updatedAt = Date.now();
     return { fixture, result, userHome };
@@ -455,7 +507,9 @@
     const table = tableView(state);
     const me = table.find(r => r.club.id === state.clubId);
     const champion = table[0];
-    const prize = me.pos === 1 ? 6000000 : Math.max(250000, (13 - me.pos) * 380000);
+    const size = table.length;
+    const factor = Math.max(0.6, size / 18);
+    const prize = me.pos === 1 ? Math.round(6000000 * factor) : Math.max(200000, Math.round((size + 1 - me.pos) * 320000 * factor));
     state.budget += prize;
     addTx(state, 'Prime de classement (P' + me.pos + ')', prize, 'trophy');
     state.history.push({ season: state.season, pos: me.pos, pts: me.pts, gf: me.gf, ga: me.ga, champion: champion.club.id, prize });
@@ -466,7 +520,7 @@
       addNews(state, 'Saison terminée — ' + ordPlace(me.pos) + ' place',
         'Vous terminez avec ' + me.pts + ' points. Objectif fixé : ' + state.objective.label + '. Prime de classement : ' + D.money(prize) + '.', me.pos <= state.objective.target ? 'good' : 'bad');
     }
-    if (me.pos >= 11) {
+    if (me.pos > table.length - 3) {
       addNews(state, 'Assemblée générale tendue', 'Le conseil d\'administration attend une réaction immédiate la saison prochaine.', 'bad');
     }
   }
@@ -662,7 +716,13 @@
       if (!raw) return null;
       const s = JSON.parse(raw);
       if (!s || s.version !== 1 || !s.clubId || !Array.isArray(s.players)) return null;
+      if (!s.leagueId) {
+        const found = findClubAnywhere(s.clubId);
+        s.leagueId = found ? found.league.id : 'fr';
+      }
+      D.setActiveLeague(s.leagueId);
       if (!D.CLUB_BY_ID[s.clubId]) return null;
+      if (!s.rounds) s.rounds = roundsFor(D.CLUBS.length);
       return s;
     } catch (err) {
       console.warn('Chargement impossible', err);
@@ -673,7 +733,7 @@
 
   /* ── Export ─────────────────────────────────────────────── */
   window.EFM.engine = {
-    ROUNDS, SAVE_KEY, TRAINING_FOCUS, FACILITIES,
+    ROUNDS, roundsFor, roundsOf, SAVE_KEY, TRAINING_FOCUS, FACILITIES,
     newGame, seasonLabel, objectiveFor,
     playerById, squadOf, clubOf, lineupPlayers, autoLineup, formationOf,
     strengthFor, tableView, userRow, nextFixture, userFixtureForRound, formOf,

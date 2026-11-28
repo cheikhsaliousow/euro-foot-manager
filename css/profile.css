@@ -1,0 +1,66 @@
+/* ============================================================
+   Euro Foot Manager — fiche joueur (radar de qualités)
+   Repris de la fiche créée pour la v2.
+   ============================================================ */
+
+.efm-radar-box {
+  display: grid;
+  place-items: center;
+  padding: 2px 0 0;
+}
+
+.efm-radar {
+  width: 100%;
+  max-width: 230px;
+  height: auto;
+  overflow: visible;
+}
+
+.efm-radar__grid polygon,
+.efm-radar__grid line {
+  transition: opacity .2s ease;
+}
+
+.efm-radar__shape {
+  transition: fill .2s ease;
+  transform-origin: 90px 84px;
+  animation: radarIn .45s ease both;
+}
+
+.efm-radar__dot {
+  cursor: pointer;
+  outline: none;
+}
+
+.efm-radar__point {
+  transition: r .18s ease, fill .18s ease;
+}
+
+.efm-radar__hit {
+  pointer-events: all;
+}
+
+.efm-radar__dot:hover .efm-radar__point,
+.efm-radar__dot:focus .efm-radar__point {
+  r: 4.5;
+  fill: #16a34a;
+}
+
+.efm-radar__dot:hover .efm-radar__hit,
+.efm-radar__dot:focus .efm-radar__hit {
+  fill: rgba(22, 163, 74, .12);
+}
+
+.efm-radar__value {
+  transition: opacity .18s ease;
+  pointer-events: none;
+}
+
+.efm-radar:hover .efm-radar__shape {
+  fill: rgba(15, 23, 42, .22);
+}
+
+@keyframes radarIn {
+  from { opacity: 0; transform: scale(.85); }
+  to { opacity: 1; transform: scale(1); }
+}
