@@ -1,98 +1,200 @@
 /* ============================================================
-   Euro Foot Manager — Base v2
-   5 championnats européens × 12 clubs.
-   Format compact : [nom, ville, stade, capacité, budget M€, force]
+   Euro Foot Manager — championnats européens (v2)
+   Nombre de clubs = format officiel de chaque championnat.
+   Les clubs « core » sont nommés ; les autres sont générés à
+   partir de villes réelles pour compléter l'effectif du championnat.
    ============================================================ */
 
-function make(id, country, row) {
-  const [name, city, stadium, capacity, budget, strength] = row;
-  return { id, name, city, stadium, capacity, budgetM: budget, strength, country };
+const CODES = { fr: 'FR', en: 'GB', es: 'ES', it: 'IT', de: 'DE', tr: 'TR', pt: 'PT', nl: 'NL', be: 'BE', sct: 'GB', ch: 'CH', gr: 'GR', pl: 'PL' };
+
+function club(id, country, name, city, stadium, capacity, budget, strength) {
+  return { id, country, name, city, stadium, capacity, budgetM: budget, strength };
 }
 
-const FR = [
-  ['Olympique de Valmy', 'Lyon', 'Stade de Valmy', 48000, 15, 78],
-  ['Racing Sevran', 'Sevran', 'Parc Sevran', 32000, 9, 71],
-  ['AS Fontvieille', 'Monaco', 'Stade Fontvieille', 18500, 22, 82],
-  ['ES Garona', 'Toulouse', 'Stade Garona', 33000, 8, 69],
-  ['FC Armor', 'Rennes', 'Roazhon Armor', 29000, 7, 68],
-  ['Côte d’Azur FC', 'Nice', 'Allianz Azur', 36000, 11, 74],
-  ['Nord Métropole', 'Lille', 'Stade Nord', 50000, 12, 76],
-  ['RC Vesle', 'Reims', 'Stade Vesle', 21000, 5, 64],
-  ['FC Estuaire', 'Nantes', 'Stade Estuaire', 37000, 9, 70],
-  ['Alpes United', 'Grenoble', 'Stade des Alpes', 20000, 4, 62],
-  ['Bordeaux Atlantique', 'Bordeaux', 'Matmut Atlantique', 42000, 10, 72],
-  ['Provence Sporting', 'Marseille', 'Stade Provence', 60000, 18, 80]
+const SUFFIX = ['FC', 'United', 'Sporting', 'Athletic', 'City', 'Rovers', 'SC', 'Town'];
+
+const RAW = [
+  {
+    id: 'fr', country: 'France', name: 'Ligue 1', size: 18,
+    core: [
+      ['Olympique de Valmy', 'Lyon', 'Stade de Valmy', 48000, 15, 78],
+      ['AS Fontvieille', 'Monaco', 'Stade Fontvieille', 18500, 22, 82],
+      ['Provence Sporting', 'Marseille', 'Stade Provence', 60000, 18, 80],
+      ['Nord Métropole', 'Lille', 'Stade Nord', 50000, 12, 76],
+      ['Côte d’Azur FC', 'Nice', 'Allianz Azur', 36000, 11, 74],
+      ['FC Estuaire', 'Nantes', 'Stade Estuaire', 37000, 9, 70],
+      ['Bordeaux Atlantique', 'Bordeaux', 'Matmut Atlantique', 42000, 10, 72],
+      ['Racing Sevran', 'Sevran', 'Parc Sevran', 32000, 9, 71]
+    ],
+    cities: ['Rennes', 'Reims', 'Toulouse', 'Montpellier', 'Strasbourg', 'Lens', 'Brest', 'Auxerre', 'Le Havre', 'Angers', 'Metz', 'Lorient']
+  },
+  {
+    id: 'en', country: 'Angleterre', name: 'Premier League', size: 20,
+    core: [
+      ['London City', 'Londres', 'City Ground', 60000, 40, 88],
+      ['Mersey Rovers', 'Liverpool', 'Mersey Park', 54000, 34, 85],
+      ['Manchester Union', 'Manchester', 'Union Stadium', 62000, 42, 89],
+      ['Thames Athletic', 'Londres', 'Thames Arena', 48000, 26, 81],
+      ['Tyneside United', 'Newcastle', 'Tyneside Park', 52000, 24, 80],
+      ['Midlands Rovers', 'Birmingham', 'Midlands Ground', 42000, 18, 76]
+    ],
+    cities: ['Leeds', 'Brighton', 'Bristol', 'Sheffield', 'Nottingham', 'Norwich', 'Southampton', 'Leicester', 'Wolverhampton', 'Everton', 'Fulham', 'Brentford', 'Crystal Palace', 'Bournemouth']
+  },
+  {
+    id: 'es', country: 'Espagne', name: 'LaLiga', size: 20,
+    core: [
+      ['Real Alcázar', 'Séville', 'Estadio Alcázar', 57000, 30, 86],
+      ['Catalunya FC', 'Barcelone', 'Camp Catalunya', 81000, 38, 88],
+      ['Madrid Unión', 'Madrid', 'Estadio Unión', 76000, 40, 89],
+      ['Valencia CF', 'Valence', 'Mestalla Nueva', 49000, 18, 78],
+      ['Bilbao Athletic', 'Bilbao', 'San Mamés Nueva', 53000, 16, 77]
+    ],
+    cities: ['Málaga', 'Vigo', 'Saragosse', 'Valladolid', 'Las Palmas', 'Murcie', 'Oviedo', 'Grenade', 'Elche', 'Getafe', 'Osasuna', 'Rayo', 'Alavés', 'Mallorca', 'Cadix']
+  },
+  {
+    id: 'it', country: 'Italie', name: 'Serie A', size: 20,
+    core: [
+      ['Lombardia FC', 'Milan', 'San Siro Lombardia', 75000, 34, 87],
+      ['Piemonte Calcio', 'Turin', 'Stadio Piemonte', 41000, 26, 82],
+      ['Roma Capitale', 'Rome', 'Stadio Olimpico', 70000, 28, 84],
+      ['Napoli Partenopei', 'Naples', 'San Paolo', 60000, 22, 81],
+      ['Toscana FC', 'Florence', 'Artemio Franchi', 43000, 14, 74]
+    ],
+    cities: ['Venise', 'Gênes', 'Bologne', 'Palerme', 'Bari', 'Cagliari', 'Vérone', 'Bergame', 'Udine', 'Lecce', 'Parme', 'Côme', 'Monza', 'Salerne', 'Turin']
+  },
+  {
+    id: 'de', country: 'Allemagne', name: 'Bundesliga', size: 18,
+    core: [
+      ['Bayern Süd', 'Munich', 'Süd Arena', 75000, 45, 90],
+      ['Ruhr Verein', 'Dortmund', 'Ruhrstadion', 81000, 30, 85],
+      ['Rheinstadt FC', 'Cologne', 'Rheinstadion', 50000, 24, 82],
+      ['Sachsen United', 'Leipzig', 'Sachsen Arena', 47000, 22, 80],
+      ['Schwaben FC', 'Stuttgart', 'Schwaben Arena', 60000, 20, 78]
+    ],
+    cities: ['Hambourg', 'Francfort', 'Berlin', 'Brême', 'Hanovre', 'Fribourg', 'Mayence', 'Augsbourg', 'Wolfsburg', 'Mönchengladbach', 'Hoffenheim', 'St-Pauli', 'Heidenheim']
+  },
+  {
+    id: 'tr', country: 'Turquie', name: 'Süper Lig', size: 18,
+    core: [
+      ['Istanbul Boğaz', 'Istanbul', 'Boğaz Arena', 52000, 20, 79],
+      ['Galata SK', 'Istanbul', 'Galata Park', 52000, 18, 78],
+      ['Fener Sahil', 'Istanbul', 'Sahil Stadı', 50000, 17, 77],
+      ['Ankara Başkent', 'Ankara', 'Başkent Arena', 45000, 12, 73],
+      ['İzmir Ege', 'Izmir', 'Ege Stadı', 42000, 10, 71]
+    ],
+    cities: ['Bursa', 'Trabzon', 'Antalya', 'Adana', 'Konya', 'Gaziantep', 'Kayseri', 'Samsun', 'Rizespor', 'Alanya', 'Kasımpaşa', 'Karagümrük', 'Sivasspor']
+  },
+  {
+    id: 'pt', country: 'Portugal', name: 'Primeira Liga', size: 18,
+    core: [
+      ['Lisboa Águias', 'Lisbonne', 'Estádio Águias', 65000, 22, 82],
+      ['Porto Douro', 'Porto', 'Estádio Douro', 50000, 20, 81],
+      ['Braga Minho', 'Braga', 'Minho Arena', 30000, 12, 75],
+      ['Sporting Tejo', 'Lisbonne', 'Tejo Stadium', 50000, 18, 79]
+    ],
+    cities: ['Guimarães', 'Coimbra', 'Faro', 'Aveiro', 'Setúbal', 'Leiria', 'Funchal', 'Ponta Delgada', 'Viseu', 'Chaves', 'Estoril', 'Rio Ave', 'Arouca', 'Moreirense']
+  },
+  {
+    id: 'nl', country: 'Pays-Bas', name: 'Eredivisie', size: 18,
+    core: [
+      ['Amstel Rovers', 'Amsterdam', 'Amstel Arena', 55000, 20, 80],
+      ['Rotterdam Haven', 'Rotterdam', 'Haven Stadion', 51000, 18, 78],
+      ['Eindhoven Licht', 'Eindhoven', 'Licht Arena', 35000, 15, 76]
+    ],
+    cities: ['Utrecht', 'Alkmaar', 'Twente', 'Heerenveen', 'Groningue', 'Nimègue', 'Arnhem', 'Breda', 'Sittard', 'Zwolle', 'Almelo', 'Leeuwarden', 'Kerkrade', 'Volendam', 'Waalwijk']
+  },
+  {
+    id: 'be', country: 'Belgique', name: 'Pro League', size: 16,
+    core: [
+      ['Royal Meuse', 'Liège', 'Stade de la Meuse', 27000, 9, 74],
+      ['Bruxelles Union', 'Bruxelles', 'Union Park', 28000, 12, 76],
+      ['Flandre FC', 'Bruges', 'Flandre Arena', 29000, 13, 76]
+    ],
+    cities: ['Anvers', 'Gand', 'Charleroi', 'Genk', 'Malines', 'Louvain', 'Courtrai', 'Saint-Trond', 'Westerlo', 'Eupen', 'Ostende', 'Beveren', 'Dender']
+  },
+  {
+    id: 'sct', country: 'Écosse', name: 'Scottish Premiership', size: 12,
+    core: [
+      ['Glasgow Celtic', 'Glasgow', 'Celtic Park', 60000, 12, 77],
+      ['Glasgow Rangers', 'Glasgow', 'Ibrox', 50000, 11, 76],
+      ['Edinburgh Hearts', 'Édimbourg', 'Tynecastle', 20000, 5, 68]
+    ],
+    cities: ['Aberdeen', 'Dundee', 'Motherwell', 'Kilmarnock', 'Perth', 'Livingston', 'Paisley', 'Falkirk']
+  },
+  {
+    id: 'ch', country: 'Suisse', name: 'Super League', size: 12,
+    core: [
+      ['Bâle Rheinstadt', 'Bâle', 'St. Jakob', 38000, 12, 75],
+      ['Zurich FC', 'Zurich', 'Letzigrund', 26000, 10, 74],
+      ['Genève Servette', 'Genève', 'Stade de Genève', 30000, 9, 72]
+    ],
+    cities: ['Berne', 'Lucerne', 'Saint-Gall', 'Lugano', 'Sion', 'Lausanne', 'Yverdon', 'Winterthour', 'Zurich']
+  },
+  {
+    id: 'gr', country: 'Grèce', name: 'Super League', size: 14,
+    core: [
+      ['Athènes Olympique', 'Athènes', 'Olympic Arena', 45000, 10, 74],
+      ['Le Pirée FC', 'Le Pirée', 'Karaiskakis', 32000, 9, 73],
+      ['Thessalonique FC', 'Thessalonique', 'Toumba', 28000, 7, 70]
+    ],
+    cities: ['Patras', 'Héraklion', 'Larissa', 'Volos', 'Ioannina', 'Kalamata', 'Rhodes', 'Serres', 'Trieste', 'Kifisia', 'Panetolikos']
+  },
+  {
+    id: 'pl', country: 'Pologne', name: 'Ekstraklasa', size: 18,
+    core: [
+      ['Varsovie Legia', 'Varsovie', 'Stadion Legii', 31000, 8, 71],
+      ['Cracovie Wisla', 'Cracovie', 'Stadion Wisly', 33000, 7, 70],
+      ['Poznan Lech', 'Poznań', 'Stadion Miejski', 42000, 7, 70]
+    ],
+    cities: ['Gdańsk', 'Wrocław', 'Katowice', 'Łódź', 'Lublin', 'Szczecin', 'Białystok', 'Zabrze', 'Chorzów', 'Radom', 'Kielce', 'Częstochowa', 'Płock', 'Gliwice']
+  }
 ];
 
-const EN = [
-  ['London City', 'Londres', 'City Ground', 60000, 40, 88],
-  ['Mersey Rovers', 'Liverpool', 'Mersey Park', 54000, 34, 85],
-  ['Manchester Union', 'Manchester', 'Union Stadium', 62000, 42, 89],
-  ['Thames Athletic', 'Londres', 'Thames Arena', 48000, 26, 81],
-  ['Yorkshire FC', 'Leeds', 'Yorkshire Park', 38000, 16, 75],
-  ['Midlands Rovers', 'Birmingham', 'Midlands Ground', 42000, 18, 76],
-  ['Tyneside United', 'Newcastle', 'Tyneside Park', 52000, 24, 80],
-  ['South Coast FC', 'Brighton', 'Coast Arena', 32000, 14, 73],
-  ['Bristol Rovers', 'Bristol', 'Bristol Ground', 27000, 9, 69],
-  ['Sheffield Steel', 'Sheffield', 'Steel Park', 39000, 15, 74],
-  ['Nottingham Forest FC', 'Nottingham', 'Forest Ground', 30000, 11, 71],
-  ['East Anglia FC', 'Norwich', 'Anglia Park', 27000, 8, 67]
-];
+function buildLeague(raw) {
+  const clubs = [];
+  const used = new Set();
+  raw.core.forEach((row, index) => {
+    const [name, city, stadium, capacity, budget, strength] = row;
+    clubs.push(club(raw.id + (index + 1), raw.country, name, city, stadium, capacity, budget, strength));
+    used.add(city);
+  });
 
-const ES = [
-  ['Real Alcázar', 'Séville', 'Estadio Alcázar', 57000, 30, 86],
-  ['Catalunya FC', 'Barcelone', 'Camp Catalunya', 81000, 38, 88],
-  ['Madrid Unión', 'Madrid', 'Estadio Unión', 76000, 40, 89],
-  ['Valencia CF', 'Valence', 'Mestalla Nueva', 49000, 18, 78],
-  ['Bilbao Athletic', 'Bilbao', 'San Mamés Nueva', 53000, 16, 77],
-  ['Andalucía CF', 'Málaga', 'La Rosaleda', 30000, 9, 69],
-  ['Galicia Sporting', 'Vigo', 'Balaídos', 29000, 8, 68],
-  ['Aragón FC', 'Saragosse', 'La Romareda', 34000, 7, 66],
-  ['Castilla Real', 'Valladolid', 'Zorrilla', 27000, 6, 64],
-  ['Canarias FC', 'Las Palmas', 'Gran Canaria', 32000, 7, 65],
-  ['Murcia Unión', 'Murcie', 'Nueva Condomina', 31000, 5, 62],
-  ['Asturias CF', 'Oviedo', 'Carlos Tartiere', 30000, 6, 63]
-];
+  let cityIndex = 0;
+  while (clubs.length < raw.size) {
+    const city = raw.cities[cityIndex % raw.cities.length];
+    const suffix = SUFFIX[Math.floor(cityIndex / raw.cities.length) % SUFFIX.length];
+    cityIndex += 1;
+    const n = clubs.length;
+    const strength = 60 + Math.round((n % 7) * 3);
+    const capacity = 15000 + (n % 6) * 6000;
+    const budget = 3 + (n % 8);
+    clubs.push(club(
+      raw.id + (n + 1),
+      raw.country,
+      `${city} ${suffix}`,
+      city,
+      `${city} Arena`,
+      capacity,
+      budget,
+      Math.min(84, strength)
+    ));
+  }
 
-const IT = [
-  ['Lombardia FC', 'Milan', 'San Siro Lombardia', 75000, 34, 87],
-  ['Piemonte Calcio', 'Turin', 'Stadio Piemonte', 41000, 26, 82],
-  ['Roma Capitale', 'Rome', 'Stadio Olimpico', 70000, 28, 84],
-  ['Napoli Partenopei', 'Naples', 'San Paolo', 60000, 22, 81],
-  ['Toscana FC', 'Florence', 'Artemio Franchi', 43000, 14, 74],
-  ['Veneto United', 'Venise', 'Penzo Arena', 30000, 9, 68],
-  ['Genova 1893', 'Gênes', 'Marassi', 36000, 11, 71],
-  ['Bologna Rosso', 'Bologne', "Renato Dall'Ara", 38000, 10, 70],
-  ['Sicilia Calcio', 'Palerme', 'Barbera', 36000, 8, 67],
-  ['Puglia Sport', 'Bari', 'San Nicola', 58000, 7, 65],
-  ['Sardegna FC', 'Cagliari', 'Unipol Domus', 16000, 6, 63],
-  ['Verona Arena', 'Vérone', 'Bentegodi', 39000, 9, 68]
-];
+  return {
+    id: raw.id,
+    country: raw.country,
+    name: raw.name,
+    code: CODES[raw.id],
+    size: raw.size,
+    clubs
+  };
+}
 
-const DE = [
-  ['Rheinstadt FC', 'Cologne', 'Rheinstadion', 50000, 24, 82],
-  ['Bayern Süd', 'Munich', 'Süd Arena', 75000, 45, 90],
-  ['Ruhr Verein', 'Dortmund', 'Ruhrstadion', 81000, 30, 85],
-  ['Hansa Nord', 'Hambourg', 'Nord Arena', 57000, 18, 76],
-  ['Schwaben FC', 'Stuttgart', 'Schwaben Arena', 60000, 20, 78],
-  ['Hessen 05', 'Francfort', 'Hessen Park', 51000, 17, 76],
-  ['Sachsen United', 'Leipzig', 'Sachsen Arena', 47000, 22, 80],
-  ['Berliner SC', 'Berlin', 'Olympiastadion', 74000, 19, 77],
-  ['Weser Bremen', 'Brême', 'Weserstadion', 42000, 11, 71],
-  ['Niedersachsen FC', 'Hanovre', 'Niedersachsen Arena', 49000, 12, 72],
-  ['Pfalz Kaiserslautern', 'Kaiserslautern', 'Betzenberg', 49000, 8, 66],
-  ['Baden Freiburg', 'Fribourg', 'Baden Arena', 34000, 9, 68]
-];
-
-export const LEAGUES = [
-  { id: 'fr', country: 'France', name: 'Championnat de France', flag: '🇫🇷', color: '#2563eb', clubs: FR.map((r, i) => make('fr' + (i + 1), 'FR', r)) },
-  { id: 'en', country: 'Angleterre', name: 'English Premier League', flag: '🇬🇧', color: '#dc2626', clubs: EN.map((r, i) => make('en' + (i + 1), 'EN', r)) },
-  { id: 'es', country: 'Espagne', name: 'Liga Española', flag: '🇪🇸', color: '#f59e0b', clubs: ES.map((r, i) => make('es' + (i + 1), 'ES', r)) },
-  { id: 'it', country: 'Italie', name: 'Serie Italia', flag: '🇮🇹', color: '#16a34a', clubs: IT.map((r, i) => make('it' + (i + 1), 'IT', r)) },
-  { id: 'de', country: 'Allemagne', name: 'Bundesliga', flag: '🇩🇪', color: '#111827', clubs: DE.map((r, i) => make('de' + (i + 1), 'DE', r)) }
-];
+export const LEAGUES = RAW.map(buildLeague);
 
 export const LEAGUE_BY_ID = Object.fromEntries(LEAGUES.map(l => [l.id, l]));
+
+export const TOTAL_CLUBS = LEAGUES.reduce((sum, l) => sum + l.clubs.length, 0);
 
 export function leagueClubs(leagueId) {
   return (LEAGUE_BY_ID[leagueId] || LEAGUES[0]).clubs;
@@ -101,5 +203,3 @@ export function leagueClubs(leagueId) {
 export function clubById(leagueId, clubId) {
   return leagueClubs(leagueId).find(c => c.id === clubId) || null;
 }
-
-export const TOTAL_CLUBS = LEAGUES.reduce((sum, l) => sum + l.clubs.length, 0);
