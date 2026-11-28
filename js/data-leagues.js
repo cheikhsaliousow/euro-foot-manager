@@ -104,7 +104,7 @@ const RAW = [
     cities: ['Utrecht', 'Alkmaar', 'Twente', 'Heerenveen', 'Groningue', 'Nimègue', 'Arnhem', 'Breda', 'Sittard', 'Zwolle', 'Almelo', 'Leeuwarden', 'Kerkrade', 'Volendam', 'Waalwijk']
   },
   {
-    id: 'be', country: 'Belgique', name: 'Pro League', size: 16,
+    id: 'be', country: 'Belgique', name: 'Pro League', size: 18,
     core: [
       ['Royal Meuse', 'Liège', 'Stade de la Meuse', 27000, 9, 74],
       ['Bruxelles Union', 'Bruxelles', 'Union Park', 28000, 12, 76],
@@ -190,7 +190,12 @@ function buildLeague(raw) {
   };
 }
 
-export const LEAGUES = RAW.map(buildLeague);
+const ORDER = ['en', 'es', 'it', 'de', 'fr', 'pt', 'nl', 'be', 'tr', 'pl'];
+
+export const LEAGUES = ORDER
+  .map(id => RAW.find(league => league.id === id))
+  .filter(Boolean)
+  .map(buildLeague);
 
 export const LEAGUE_BY_ID = Object.fromEntries(LEAGUES.map(l => [l.id, l]));
 

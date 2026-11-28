@@ -233,7 +233,12 @@ const FLAGS = {
     viewBox: '0 0 24 16',
     ratio: 1.5,
     shapes: '<rect width="24" height="16" fill="#012169"/><g transform="scale(0.4)"><rect width="60" height="30" fill="#012169"/><path d="M0 0l60 30m0-30L0 30" stroke="#ffffff" stroke-width="6"/><path d="M30 0v30M0 15h60" stroke="#ffffff" stroke-width="8"/><path d="M30 0v30M0 15h60" stroke="#C8102E" stroke-width="5"/></g><g fill="#ffffff"><circle cx="6" cy="12" r="0.8"/><circle cx="17" cy="4" r="0.8"/><circle cx="20" cy="8" r="0.8"/><circle cx="17" cy="12" r="0.8"/><circle cx="20" cy="14" r="0.7"/></g>'
-  }
+},
+  TR: {
+    ratio: 1.5,
+    viewBox: '0 0 1200 800',
+    shapes: '<rect width="1200" height="800" fill="#e30a17"/><circle cx="425" cy="400" r="230" fill="#fff"/><circle cx="470" cy="400" r="185" fill="#e30a17"/><polygon points="625,400 647,458 708,458 658,494 677,553 625,517 573,553 592,494 542,458 603,458" fill="#fff"/>'
+  },
 };
 
 const COUNTRY_CODES = {
@@ -282,6 +287,7 @@ const COUNTRY_CODES = {
   'Corée du Sud': 'KR',
   'Russie': 'RU',
   'Australie': 'AU'
+
 };
 
 export function countryCodeFromName(name) {
