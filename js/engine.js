@@ -1,0 +1,686 @@
+/* ============================================================
+   EURO FOOT MANAGER — moteur de jeu
+   État, calendrier, simulation de match, transferts, finances.
+   ============================================================ */
+(function () {
+  'use strict';
+
+  const D = window.EFM.data;
+  const SAVE_KEY = 'efm.save.v1';
+  const ROUNDS = 22;
+
+  const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+  const round = (v) => Math.round(v);
+  const ordPos = (n) => (n === 1 ? '1er' : n + 'e');
+  const ordPlace = (n) => (n === 1 ? '1re' : n + 'e');
+  const uid = () => Math.random().toString(36).slice(2, 10);
+
+  /* ── Objectifs du président ─────────────────────────────── */
+  function objectiveFor(club) {
+    const rank = D.CLUBS.slice().sort((a, b) => b.rating - a.rating).findIndex(c => c.id === club.id) + 1;
+    if (rank <= 3) return { rank, target: 3, label: 'Podium', text: 'Terminer sur le podium de l\'Euro Ligue.' };
+    if (rank <= 8) return { rank, target: 6, label: 'Top 6', text: 'Terminer dans les six premiers du championnat.' };
+    return { rank, target: 10, label: 'Maintien', text: 'Terminer dans les dix premiers et éviter la zone rouge.' };
+  }
+
+  /* ── Calendrier (aller-retour, méthode du cercle) ───────── */
+  function buildFixtures(clubIds, seed) {
+    const rng = D.makeRng(seed || 4242);
+    const teams = clubIds.slice();
+    for (let i = teams.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [teams[i], teams[j]] = [teams[j], teams[i]];
+    }
+    const n = teams.length;
+    const arr = teams.slice();
+    const first = [];
+    for (let r = 0; r < n - 1; r++) {
+      const pairs = [];
+      for (let i = 0; i < n / 2; i++) {
+        let home = arr[i], away = arr[n - 1 - i];
+        if ((r + i) % 2 === 1) { const t = home; home = away; away = t; }
+        pairs.push({ home, away });
+      }
+      first.push(pairs);
+      arr.splice(1, 0, arr.pop());
+    }
+    const fixtures = [];
+    let id = 0;
+    first.forEach((pairs, r) => {
+      pairs.forEach(p => fixtures.push({ id: ++id, round: r + 1, home: p.home, away: p.away, hg: null, ag: null, played: false }));
+    });
+    first.forEach((pairs, r) => {
+      pairs.forEach(p => fixtures.push({ id: ++id, round: n + r, home: p.away, away: p.home, hg: null, ag: null, played: false }));
+    });
+    return fixtures;
+  }
+
+  /* ── Nouvelle carrière ──────────────────────────────────── */
+  function newGame(managerName, clubId) {
+    const club = D.CLUB_BY_ID[clubId];
+    if (!club) throw new Error('Club inconnu');
+    const world = D.generateWorld(2026);
+    const state = {
+      version: 1,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      manager: (managerName || 'Alex Moreau').trim().slice(0, 28),
+      clubId,
+      season: 2026,
+      round: 0,
+      seasonOver: false,
+      budget: club.budget,
+      morale: 72,
+      board: 64,
+      reputation: club.rating,
+      players: world.players,
+      fixtures: buildFixtures(D.CLUBS.map(c => c.id), 2026),
+      tactics: { formation: '4-3-3', mentality: 'equilibre' },
+      lineup: [],
+      lineupSeason: 2026,
+      training: { focus: 'attaque', intensity: 'normal', usedRound: -1, sessions: 0 },
+      facilities: { stade: 1, entrainement: 1, formation: 1 },
+      market: [],
+      news: [],
+      transactions: [],
+      history: [],
+      lastResult: null,
+      objective: objectiveFor(club),
+      stats: { played: 0, wins: 0, draws: 0, losses: 0, gf: 0, ga: 0, points: 0 }
+    };
+
+    state.lineup = autoLineup(state, clubId);
+    state.market = generateMarket(state);
+
+    addNews(state, 'Bienvenue sur le banc !',
+      'Les clés du club vous sont confiées pour la saison ' + seasonLabel(state) + '. Votre objectif : ' + state.objective.text.toLowerCase(), 'info');
+    addNews(state, 'Le mercato est ouvert',
+      'Votre cellule de recrutement a identifié plusieurs joueurs disponibles. Direction l\'onglet Transferts pour renforcer l\'effectif.', 'info');
+
+    return state;
+  }
+
+  function seasonLabel(state) {
+    return state.season + '-' + String((state.season + 1) % 100).padStart(2, '0');
+  }
+
+  /* ── Accès aux données ──────────────────────────────────── */
+  function playerById(state, id) { return state.players.find(p => p.id === id) || null; }
+  function squadOf(state, clubId) { return state.players.filter(p => p.clubId === (clubId || state.clubId)); }
+  function clubOf(state) { return D.CLUB_BY_ID[state.clubId]; }
+
+  function addNews(state, title, body, tone) {
+    state.news.unshift({ id: uid(), round: state.round, season: state.season, title, body, tone: tone || 'info', read: false });
+    if (state.news.length > 45) state.news.length = 45;
+  }
+  function unreadCount(state) { return state.news.filter(n => !n.read).length; }
+  function markNewsRead(state) { state.news.forEach(n => { n.read = true; }); }
+
+  function addTx(state, label, amount, icon) {
+    state.transactions.unshift({ id: uid(), round: state.round, label, amount, icon: icon || 'euro' });
+    if (state.transactions.length > 70) state.transactions.length = 70;
+  }
+
+  /* ── Composition ────────────────────────────────────────── */
+  function formationOf(state) { return D.FORMATIONS[state.tactics.formation] || D.FORMATIONS['4-3-3']; }
+
+  function pickForSlot(pool, used, slot) {
+    const slotCat = D.POS_CAT[slot.pos[0]] || 'MIL';
+    let best = null, bestScore = -1e9;
+    for (const p of pool) {
+      if (used.has(p.id)) continue;
+      let score = p.overall + p.form * 0.07 + p.fitness * 0.03;
+      if (slot.pos.includes(p.pos)) score += 15;
+      else if (p.posCat === slotCat) score += 4;
+      else score -= 14;
+      if (p.injury > 0) score -= 250;
+      if (p.fitness < 55) score -= 10;
+      if (score > bestScore) { bestScore = score; best = p; }
+    }
+    return best;
+  }
+
+  function autoLineupFor(state, clubId, formationKey) {
+    const formation = D.FORMATIONS[formationKey] || D.FORMATIONS['4-3-3'];
+    const pool = squadOf(state, clubId);
+    const used = new Set();
+    return formation.slots.map(slot => {
+      const p = pickForSlot(pool, used, slot);
+      if (!p) return null;
+      used.add(p.id);
+      return p.id;
+    });
+  }
+  function autoLineup(state) { return autoLineupFor(state, state.clubId, state.tactics.formation); }
+
+  function lineupPlayers(state) {
+    const slots = formationOf(state).slots;
+    return slots.map((slot, i) => {
+      const p = playerById(state, state.lineup[i]);
+      return p && p.clubId === state.clubId ? p : null;
+    });
+  }
+
+  /* ── Force d'une équipe ─────────────────────────────────── */
+  function strengthFor(state, clubId, isUser) {
+    const formation = isUser ? formationOf(state) : D.FORMATIONS['4-3-3'];
+    const ids = isUser ? state.lineup : autoLineupFor(state, clubId, '4-3-3');
+    const club = D.CLUB_BY_ID[clubId];
+    const players = ids.map(id => playerById(state, id)).filter(p => p && p.clubId === clubId);
+
+    if (!players.length) return { attack: 55, defense: 55, overall: 55, fit: 1 };
+
+    let fitPenalty = 0;
+    formation.slots.forEach((slot, i) => {
+      const p = playerById(state, ids[i]);
+      if (!p) { fitPenalty += 6; return; }
+      if (slot.pos.includes(p.pos)) return;
+      const slotCat = D.POS_CAT[slot.pos[0]] || 'MIL';
+      fitPenalty += p.posCat === slotCat ? 2 : 6;
+    });
+    const fit = clamp(1 - fitPenalty / 100, 0.82, 1);
+
+    const byCat = { GK: [], DEF: [], MIL: [], ATT: [] };
+    players.forEach(p => { (byCat[p.posCat] || byCat.MIL).push(p.overall); });
+    const avg = (arr, fallback) => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : fallback;
+
+    const gk = avg(byCat.GK, avg(byCat.DEF, 62) - 2);
+    const def = avg(byCat.DEF, 62);
+    const mid = avg(byCat.MIL, 62);
+    const att = avg(byCat.ATT, 62);
+
+    const avgFitness = players.reduce((a, p) => a + p.fitness, 0) / players.length;
+    const avgForm = players.reduce((a, p) => a + p.form, 0) / players.length;
+
+    let attack = att * 0.52 + mid * 0.32 + def * 0.16;
+    let defense = def * 0.46 + gk * 0.30 + mid * 0.24;
+
+    attack *= 0.95 + (avgForm - 60) * 0.0015;
+    defense *= 0.95 + (avgForm - 60) * 0.0015;
+    attack *= 0.95 + (avgFitness - 88) * 0.003;
+    defense *= 0.95 + (avgFitness - 88) * 0.003;
+
+    if (isUser) {
+      const m = state.tactics.mentality;
+      if (m === 'offensif') { attack *= 1.07; defense *= 0.94; }
+      else if (m === 'defensif') { attack *= 0.94; defense *= 1.07; }
+      attack *= 0.96 + state.morale * 0.0006;
+      defense *= 0.96 + state.morale * 0.0006;
+    }
+
+    attack *= fit;
+    defense *= fit;
+
+    return {
+      attack: clamp(attack, 35, 96),
+      defense: clamp(defense, 35, 96),
+      overall: clamp((attack + defense) / 2, 35, 96),
+      fit
+    };
+  }
+
+  /* ── Aléas ──────────────────────────────────────────────── */
+  function poisson(lambda) {
+    const L = Math.exp(-Math.max(0.05, lambda));
+    let k = 0, p = 1;
+    do { k++; p *= Math.random(); } while (p > L);
+    return k - 1;
+  }
+  function weightedPick(items, weightFn) {
+    let total = 0;
+    const weights = items.map(it => { const w = Math.max(0, weightFn(it)); total += w; return w; });
+    if (total <= 0) return items[Math.floor(Math.random() * items.length)] || null;
+    let r = Math.random() * total;
+    for (let i = 0; i < items.length; i++) { r -= weights[i]; if (r <= 0) return items[i]; }
+    return items[items.length - 1];
+  }
+
+  function simulateMatch(state, homeId, awayId) {
+    const sH = strengthFor(state, homeId, homeId === state.clubId);
+    const sA = strengthFor(state, awayId, awayId === state.clubId);
+    const userHome = homeId === state.clubId;
+    const userAway = awayId === state.clubId;
+
+    const xgH = clamp(1.28 * Math.pow(sH.attack / sA.defense, 2.05) * 1.13 * (0.78 + Math.random() * 0.44), 0.18, 4.4);
+    const xgA = clamp(1.28 * Math.pow(sA.attack / sH.defense, 2.05) * 0.95 * (0.78 + Math.random() * 0.44), 0.18, 4.4);
+
+    const hg = Math.min(7, poisson(xgH));
+    const ag = Math.min(7, poisson(xgA));
+
+    const homeLineup = (userHome ? lineupPlayers(state) : autoLineupFor(state, homeId, '4-3-3').map(id => playerById(state, id))).filter(Boolean);
+    const awayLineup = (userAway ? lineupPlayers(state) : autoLineupFor(state, awayId, '4-3-3').map(id => playerById(state, id))).filter(Boolean);
+
+    const events = [];
+    const goalWeight = p => p.posCat === 'ATT' ? 9 : p.posCat === 'MIL' ? 3.4 : p.posCat === 'DEF' ? 1.1 : 0.02;
+
+    for (let i = 0; i < hg; i++) {
+      const scorer = weightedPick(homeLineup, goalWeight);
+      const assistPool = homeLineup.filter(p => !scorer || p.id !== scorer.id);
+      const assist = Math.random() < 0.72 ? weightedPick(assistPool, p => p.posCat === 'MIL' ? 5 : p.posCat === 'ATT' ? 3 : p.posCat === 'GK' ? 0.08 : 1.4) : null;
+      events.push({ min: 1 + Math.floor(Math.random() * 90), side: 'home', type: 'goal', playerId: scorer ? scorer.id : null, playerName: scorer ? scorer.name : 'But contre son camp', assistName: assist ? assist.name : null });
+    }
+    for (let i = 0; i < ag; i++) {
+      const scorer = weightedPick(awayLineup, goalWeight);
+      const assistPool = awayLineup.filter(p => !scorer || p.id !== scorer.id);
+      const assist = Math.random() < 0.68 ? weightedPick(assistPool, p => p.posCat === 'MIL' ? 5 : p.posCat === 'ATT' ? 3 : p.posCat === 'GK' ? 0.08 : 1.4) : null;
+      events.push({ min: 1 + Math.floor(Math.random() * 90), side: 'away', type: 'goal', playerId: scorer ? scorer.id : null, playerName: scorer ? scorer.name : 'But contre son camp', assistName: assist ? assist.name : null });
+    }
+
+    const addCards = (lineup, side) => {
+      const count = Math.random() < 0.55 ? Math.floor(Math.random() * 3) : 0;
+      const carded = new Set();
+      for (let i = 0; i < count; i++) {
+        const pool = lineup.filter(pl => !carded.has(pl.id));
+        const p = weightedPick(pool, pl => pl.posCat === 'DEF' ? 5 : pl.posCat === 'MIL' ? 4 : 2);
+        if (!p) break;
+        carded.add(p.id);
+        events.push({ min: 10 + Math.floor(Math.random() * 80), side, type: 'yellow', playerId: p.id, playerName: p.name });
+      }
+    };
+    addCards(homeLineup, 'home');
+    addCards(awayLineup, 'away');
+
+    events.sort((a, b) => a.min - b.min || (a.type === 'goal' ? -1 : 1));
+
+    return {
+      hg, ag, events, homeLineup, awayLineup,
+      xgH: Math.round(xgH * 10) / 10,
+      xgA: Math.round(xgA * 10) / 10,
+      homeId, awayId
+    };
+  }
+
+  function quickResult(state, homeId, awayId) {
+    const sH = strengthFor(state, homeId, false);
+    const sA = strengthFor(state, awayId, false);
+    const xgH = clamp(1.28 * Math.pow(sH.attack / sA.defense, 2.05) * 1.13 * (0.82 + Math.random() * 0.36), 0.15, 4.2);
+    const xgA = clamp(1.28 * Math.pow(sA.attack / sH.defense, 2.05) * 0.95 * (0.82 + Math.random() * 0.36), 0.15, 4.2);
+    return { hg: Math.min(7, poisson(xgH)), ag: Math.min(7, poisson(xgA)) };
+  }
+
+  /* ── Classement ─────────────────────────────────────────── */
+  function tableView(state) {
+    const rows = D.CLUBS.map(club => ({
+      club, mp: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, gd: 0, pts: 0, form: []
+    }));
+    const byId = {};
+    rows.forEach(r => { byId[r.club.id] = r; });
+    const played = state.fixtures.filter(f => f.played).sort((a, b) => a.round - b.round || a.id - b.id);
+    played.forEach(f => {
+      const h = byId[f.home], a = byId[f.away];
+      if (!h || !a) return;
+      h.mp++; a.mp++;
+      h.gf += f.hg; h.ga += f.ag;
+      a.gf += f.ag; a.ga += f.hg;
+      if (f.hg > f.ag) { h.w++; a.l++; h.pts += 3; h.form.push('W'); a.form.push('L'); }
+      else if (f.hg < f.ag) { a.w++; h.l++; a.pts += 3; a.form.push('W'); h.form.push('L'); }
+      else { h.d++; a.d++; h.pts++; a.pts++; h.form.push('D'); a.form.push('D'); }
+    });
+    rows.forEach(r => { r.gd = r.gf - r.ga; r.form = r.form.slice(-5); });
+    rows.sort((x, y) => y.pts - x.pts || y.gd - x.gd || y.gf - x.gf || y.club.rating - x.club.rating || x.club.name.localeCompare(y.club.name));
+    rows.forEach((r, i) => { r.pos = i + 1; });
+    return rows;
+  }
+
+  function userRow(state) { return tableView(state).find(r => r.club.id === state.clubId); }
+
+  function userFixtureForRound(state, roundNo) {
+    return state.fixtures.find(f => f.round === roundNo && (f.home === state.clubId || f.away === state.clubId)) || null;
+  }
+  function nextFixture(state) {
+    if (state.seasonOver || state.round >= ROUNDS) return null;
+    return userFixtureForRound(state, state.round + 1);
+  }
+
+  function formOf(state, clubId) {
+    const rows = tableView(state);
+    const row = rows.find(r => r.club.id === clubId);
+    return row ? row.form : [];
+  }
+
+  /* ── Jouer une journée ──────────────────────────────────── */
+  function playRound(state) {
+    if (state.seasonOver) return { error: 'La saison est terminée.' };
+    if (state.round >= ROUNDS) return { error: 'La saison est terminée.' };
+    const roundNo = state.round + 1;
+    const fixture = userFixtureForRound(state, roundNo);
+    if (!fixture) return { error: 'Aucun match programmé.' };
+    if (fixture.played) return { error: 'Ce match est déjà joué.' };
+
+    const userHome = fixture.home === state.clubId;
+    const result = simulateMatch(state, fixture.home, fixture.away);
+
+    fixture.hg = result.hg;
+    fixture.ag = result.ag;
+    fixture.played = true;
+
+    // Les autres matchs de la journée
+    state.fixtures.forEach(f => {
+      if (f.round === roundNo && !f.played) {
+        const q = quickResult(state, f.home, f.away);
+        f.hg = q.hg; f.ag = q.ag; f.played = true;
+      }
+    });
+
+    state.round = roundNo;
+    applyUserMatch(state, result, userHome);
+    state.lastResult = { round: roundNo, homeId: fixture.home, awayId: fixture.away, hg: result.hg, ag: result.ag };
+
+    applyFinances(state, userHome);
+
+    if (state.round >= ROUNDS) endSeason(state);
+
+    state.updatedAt = Date.now();
+    return { fixture, result, userHome };
+  }
+
+  function applyUserMatch(state, result, userHome) {
+    const userSide = userHome ? 'home' : 'away';
+    const gf = userHome ? result.hg : result.ag;
+    const ga = userHome ? result.ag : result.hg;
+    const win = gf > ga, draw = gf === ga;
+    const opponentId = userHome ? result.awayId : result.homeId;
+    const opponent = D.CLUB_BY_ID[opponentId];
+
+    state.stats.played++;
+    state.stats.gf += gf;
+    state.stats.ga += ga;
+    if (win) { state.stats.wins++; state.stats.points += 3; }
+    else if (draw) { state.stats.draws++; state.stats.points += 1; }
+    else state.stats.losses++;
+
+    state.morale = clamp(state.morale + (win ? 5 : draw ? 0 : -6), 15, 99);
+    state.board = clamp(state.board + (win ? 5 : draw ? 1 : -6), 5, 99);
+
+    const lineup = lineupPlayers(state).filter(Boolean);
+    const goalsByPlayer = {};
+    result.events.filter(e => e.type === 'goal' && e.side === userSide && e.playerId).forEach(e => {
+      goalsByPlayer[e.playerId] = (goalsByPlayer[e.playerId] || 0) + 1;
+    });
+
+    lineup.forEach(p => {
+      const rating = clamp(6.3 + (p.overall - 65) * 0.02 + (win ? 0.45 : draw ? 0.05 : -0.35) + (Math.random() * 0.9 - 0.45), 4.4, 9.7);
+      p.apps++;
+      p.ratingSum += rating;
+      p.form = clamp(Math.round(p.form * 0.72 + rating * 10 * 0.28), 20, 96);
+      p.fitness = clamp(p.fitness - (6 + Math.floor(Math.random() * 9)), 30, 100);
+      p.goals += goalsByPlayer[p.id] || 0;
+      p.morale = clamp(p.morale + (win ? 3 : draw ? 0 : -4), 20, 99);
+      if (Math.random() < 0.055) {
+        p.injury = 1 + Math.floor(Math.random() * 3);
+        result.events.push({ min: 15 + Math.floor(Math.random() * 70), side: userSide, type: 'injury', playerId: p.id, playerName: p.name });
+      }
+    });
+
+    // Récupération des remplaçants
+    squadOf(state).forEach(p => {
+      if (!lineup.some(l => l.id === p.id)) {
+        p.fitness = clamp(p.fitness + 7, 30, 100);
+        p.form = clamp(p.form + 1, 20, 96);
+      }
+      if (p.injury > 0) p.injury = Math.max(0, p.injury - 1);
+    });
+
+    result.events.sort((a, b) => a.min - b.min);
+    const score = gf + '-' + ga;
+    const verb = win ? 'Victoire' : draw ? 'Match nul' : 'Défaite';
+    addNews(state,
+      verb + ' ' + score + ' contre ' + opponent.name,
+      (win ? 'Belle performance de vos hommes. ' : draw ? 'Un point pris au forceps. ' : 'Il faudra réagir dès la prochaine journée. ') +
+      'Votre équipe pointe désormais à la ' + ordPlace(userRow(state).pos) + ' place.',
+      win ? 'good' : draw ? 'info' : 'bad');
+  }
+
+  function applyFinances(state, userHome) {
+    const club = clubOf(state);
+    const stade = state.facilities.stade;
+    const attendance = userHome ? Math.round(club.stadium * (0.70 + Math.random() * 0.18) * (1 + 0.08 * (stade - 1))) : 0;
+    const gate = userHome ? Math.round(attendance * club.ticket * 0.55) : 0;
+    const sponsor = Math.round(105000 + club.rating * 2600);
+    const wages = squadOf(state).reduce((a, p) => a + p.wage, 0);
+    const other = 28000;
+
+    if (gate > 0) addTx(state, 'Billetterie · ' + attendance.toLocaleString('fr-FR') + ' spectateurs', gate, 'ticket');
+    addTx(state, 'Sponsors et droits TV', sponsor, 'handshake');
+    addTx(state, 'Salaires de l\'effectif', -wages, 'users');
+    addTx(state, 'Frais de fonctionnement', -other, 'building');
+
+    state.budget += gate + sponsor - wages - other;
+  }
+
+  /* ── Fin de saison / nouvelle saison ────────────────────── */
+  function endSeason(state) {
+    if (state.seasonOver) return;
+    state.seasonOver = true;
+    const table = tableView(state);
+    const me = table.find(r => r.club.id === state.clubId);
+    const champion = table[0];
+    const prize = me.pos === 1 ? 6000000 : Math.max(250000, (13 - me.pos) * 380000);
+    state.budget += prize;
+    addTx(state, 'Prime de classement (P' + me.pos + ')', prize, 'trophy');
+    state.history.push({ season: state.season, pos: me.pos, pts: me.pts, gf: me.gf, ga: me.ga, champion: champion.club.id, prize });
+
+    if (me.pos === 1) {
+      addNews(state, 'CHAMPIONS ! 🏆', 'Votre club remporte l\'Euro Ligue ' + seasonLabel(state) + '. Le président vous remercie et la ville est en fête.', 'good');
+    } else {
+      addNews(state, 'Saison terminée — ' + ordPlace(me.pos) + ' place',
+        'Vous terminez avec ' + me.pts + ' points. Objectif fixé : ' + state.objective.label + '. Prime de classement : ' + D.money(prize) + '.', me.pos <= state.objective.target ? 'good' : 'bad');
+    }
+    if (me.pos >= 11) {
+      addNews(state, 'Assemblée générale tendue', 'Le conseil d\'administration attend une réaction immédiate la saison prochaine.', 'bad');
+    }
+  }
+
+  function newSeason(state) {
+    state.season += 1;
+    state.round = 0;
+    state.seasonOver = false;
+    state.lastResult = null;
+    state.stats = { played: 0, wins: 0, draws: 0, losses: 0, gf: 0, ga: 0, points: 0 };
+    state.morale = 68;
+    state.fixtures = buildFixtures(D.CLUBS.map(c => c.id), 2026 + state.season);
+    state.training.usedRound = -1;
+    state.training.sessions = 0;
+
+    state.players.forEach(p => {
+      p.age += 1;
+      p.contract = Math.max(1, p.contract - 1);
+      p.apps = 0; p.goals = 0; p.assists = 0; p.ratingSum = 0;
+      p.fitness = 92;
+      p.injury = 0;
+      p.form = 60;
+      if (p.age <= 24 && p.overall < p.potential) p.overall = Math.min(p.potential, p.overall + 1 + Math.floor(Math.random() * 2));
+      else if (p.age >= 32) p.overall = Math.max(46, p.overall - 1);
+      if (p.age <= 23 && state.facilities.formation > 1) {
+        p.potential = Math.min(95, p.potential + Math.floor((state.facilities.formation - 1) / 2) + (Math.random() < 0.4 ? 1 : 0));
+      }
+      if (p.age >= 36 && Math.random() < 0.35) p.clubId = '__free__';
+    });
+
+    addNews(state, 'Coup d\'envoi de la saison ' + seasonLabel(state), 'Les joueurs sont de retour à l\'entraînement. Le mercato est ouvert et votre effectif a évolué.', 'info');
+    state.lineup = autoLineup(state);
+    state.market = generateMarket(state);
+    state.objective = objectiveFor(clubOf(state));
+    state.updatedAt = Date.now();
+  }
+
+  /* ── Marché des transferts ──────────────────────────────── */
+  function generateMarket(state) {
+    const pool = state.players.filter(p => p.clubId !== state.clubId && p.clubId !== '__free__' && p.overall >= 58 && p.overall <= 86);
+    const picked = [];
+    const used = new Set();
+    let guard = 0;
+    while (picked.length < 22 && guard++ < 800) {
+      const p = pool[Math.floor(Math.random() * pool.length)];
+      if (!p || used.has(p.id)) continue;
+      used.add(p.id);
+      const factor = 0.95 + Math.random() * 0.5;
+      picked.push({ pid: p.id, price: Math.round(p.value * factor / 10000) * 10000 });
+    }
+    picked.sort((a, b) => playerById(state, a.pid).overall - playerById(state, b.pid).overall);
+    return picked;
+  }
+
+  function marketList(state) {
+    return state.market
+      .map(m => ({ ...m, player: playerById(state, m.pid) }))
+      .filter(m => m.player && m.player.clubId !== state.clubId);
+  }
+
+  function buyPlayer(state, pid) {
+    const entry = state.market.find(m => m.pid === pid);
+    const p = playerById(state, pid);
+    if (!entry || !p) return { error: 'Joueur introuvable.' };
+    if (p.clubId === state.clubId) return { error: 'Ce joueur est déjà dans votre effectif.' };
+    if (squadOf(state).length >= 26) return { error: 'Effectif complet (26 joueurs maximum).' };
+    if (state.budget < entry.price) return { error: 'Budget insuffisant pour ce transfert.' };
+
+    state.budget -= entry.price;
+    p.clubId = state.clubId;
+    p.morale = 82;
+    p.form = 72;
+    state.market = state.market.filter(m => m.pid !== pid);
+    addTx(state, 'Transfert · ' + p.name, -entry.price, 'user-plus');
+    addNews(state, 'Transfert conclu : ' + p.name,
+      'Le ' + D.ROLE_NAMES[p.pos].toLowerCase() + ' de ' + p.age + ' ans (' + p.overall + ' OVR) rejoint le club pour ' + D.money(entry.price) + '.', 'good');
+    state.lineup = autoLineup(state);
+    state.updatedAt = Date.now();
+    return { ok: true, player: p, price: entry.price };
+  }
+
+  function sellPlayer(state, pid) {
+    const p = playerById(state, pid);
+    if (!p || p.clubId !== state.clubId) return { error: 'Joueur introuvable.' };
+    if (squadOf(state).length <= 17) return { error: 'Effectif trop court : conservez au moins 17 joueurs.' };
+    const price = Math.round(p.value * 0.78 / 10000) * 10000;
+    state.budget += price;
+    p.clubId = '__free__';
+    p.morale = 65;
+    const before = state.lineup.slice();
+    const filled = autoLineup(state);
+    const used = new Set();
+    state.lineup = before.map(id => {
+      if (id && id !== pid) { used.add(id); return id; }
+      const next = filled.find(fid => fid && fid !== pid && !used.has(fid) && !before.includes(fid));
+      if (next) { used.add(next); return next; }
+      return null;
+    });
+    addTx(state, 'Vente · ' + p.name, price, 'user-minus');
+    addNews(state, 'Départ de ' + p.name, 'Le joueur quitte le club pour ' + D.money(price) + '. La direction vous laisse réinvestir cette somme sur le marché.', 'info');
+    state.updatedAt = Date.now();
+    return { ok: true, player: p, price };
+  }
+
+  /* ── Entraînement ───────────────────────────────────────── */
+  const TRAINING_FOCUS = {
+    attaque: { label: 'Attaque', desc: 'Finition, dribble et mouvements offensifs.', attrs: ['shoot', 'dribble', 'pace'], icon: 'target' },
+    defense: { label: 'Défense', desc: 'Placement, duels et relance défensive.', attrs: ['defend', 'physical'], icon: 'shield' },
+    physique: { label: 'Physique', desc: 'Endurance, vitesse et puissance.', attrs: ['physical', 'pace'], icon: 'dumbbell' },
+    technique: { label: 'Technique', desc: 'Passe, contrôle et conservation du ballon.', attrs: ['pass', 'dribble'], icon: 'sparkles' },
+    gardiens: { label: 'Gardiens', desc: 'Réflexes, sorties et jeu au pied.', attrs: ['reflexes', 'handling'], icon: 'hand' }
+  };
+
+  function doTraining(state) {
+    if (state.training.usedRound === state.round) return { error: 'Une seule séance par journée. Jouez le match pour débloquer la suivante.' };
+    const focus = TRAINING_FOCUS[state.training.focus] || TRAINING_FOCUS.attaque;
+    const intensity = state.training.intensity || 'normal';
+    const facilityBonus = state.facilities.entrainement - 1;
+    const gain = (intensity === 'intense' ? 2 : 1) + (facilityBonus >= 3 ? 1 : 0);
+    const improveChance = Math.min(0.92, 0.55 + facilityBonus * 0.06 + (state.facilities.formation - 1) * 0.02);
+    const fatigue = intensity === 'intense' ? 10 : intensity === 'leger' ? 4 : 7;
+    const squad = squadOf(state).filter(p => p.injury === 0);
+    if (!squad.length) return { error: 'Aucun joueur disponible à l\'entraînement.' };
+
+    const source = focus === 'gardiens' ? squad.filter(p => p.pos === 'GK') : squad;
+    if (!source.length) return { error: 'Aucun gardien disponible à l\'entraînement.' };
+    const pool = source.slice().sort(() => Math.random() - 0.5).slice(0, focus === 'gardiens' ? 3 : 6);
+    let improved = 0;
+    pool.forEach(p => {
+      if (focus === 'gardiens' && p.pos !== 'GK') return;
+      focus.attrs.forEach(a => {
+        if (p.attrs[a] == null) return;
+        p.attrs[a] = clamp(p.attrs[a] + gain, 20, 95);
+      });
+      if (p.overall < p.potential) {
+        p.overall = clamp(p.overall + (Math.random() < improveChance ? 1 : 0), 40, 92);
+        improved++;
+      }
+      p.fitness = clamp(p.fitness - fatigue + Math.floor(Math.random() * 3), 30, 100);
+    });
+
+    squadOf(state).forEach(p => {
+      if (!pool.includes(p)) p.fitness = clamp(p.fitness - Math.max(1, fatigue - 4), 30, 100);
+    });
+
+    state.morale = clamp(state.morale + (intensity === 'intense' ? -1 : 2), 15, 99);
+    state.training.usedRound = state.round;
+    state.training.sessions++;
+    addNews(state, 'Séance d\'entraînement : ' + focus.label,
+      'Intensité ' + intensity + '. ' + improved + ' joueur(s) ont progressé. Surveillez la fraîcheur physique avant le match.', 'info');
+    state.updatedAt = Date.now();
+    return { ok: true, improved, players: pool };
+  }
+
+  /* ── Infrastructures ────────────────────────────────────── */
+  const FACILITIES = {
+    stade: { label: 'Stade', icon: 'landmark', base: 2500000, desc: 'Agrandit l\'affluence et augmente la billetterie.' },
+    entrainement: { label: 'Centre d\'entraînement', icon: 'dumbbell', base: 1500000, desc: 'Accélère la progression des joueurs.' },
+    formation: { label: 'Centre de formation', icon: 'graduation-cap', base: 1000000, desc: 'Améliore le potentiel de vos jeunes.' }
+  };
+  function facilityCost(state, key) {
+    const f = FACILITIES[key];
+    return f.base * state.facilities[key];
+  }
+  function upgradeFacility(state, key) {
+    if (!FACILITIES[key]) return { error: 'Installation inconnue.' };
+    const lvl = state.facilities[key];
+    if (lvl >= 5) return { error: 'Niveau maximal atteint.' };
+    const cost = facilityCost(state, key);
+    if (state.budget < cost) return { error: 'Budget insuffisant (' + D.money(cost) + ' nécessaires).' };
+    state.budget -= cost;
+    state.facilities[key] = lvl + 1;
+    addTx(state, 'Travaux · ' + FACILITIES[key].label + ' niv. ' + (lvl + 1), -cost, FACILITIES[key].icon);
+    addNews(state, FACILITIES[key].label + ' amélioré', 'Vos installations passent au niveau ' + (lvl + 1) + '. Un investissement sur le long terme.', 'good');
+    state.updatedAt = Date.now();
+    return { ok: true, cost };
+  }
+
+  /* ── Sauvegarde ─────────────────────────────────────────── */
+  function save(state) {
+    try {
+      state.updatedAt = Date.now();
+      localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+      return true;
+    } catch (err) {
+      console.warn('Sauvegarde impossible', err);
+      return false;
+    }
+  }
+  function load() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return null;
+      const s = JSON.parse(raw);
+      if (!s || s.version !== 1 || !s.clubId || !Array.isArray(s.players)) return null;
+      if (!D.CLUB_BY_ID[s.clubId]) return null;
+      return s;
+    } catch (err) {
+      console.warn('Chargement impossible', err);
+      return null;
+    }
+  }
+  function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} }
+
+  /* ── Export ─────────────────────────────────────────────── */
+  window.EFM.engine = {
+    ROUNDS, SAVE_KEY, TRAINING_FOCUS, FACILITIES,
+    newGame, seasonLabel, objectiveFor,
+    playerById, squadOf, clubOf, lineupPlayers, autoLineup, formationOf,
+    strengthFor, tableView, userRow, nextFixture, userFixtureForRound, formOf,
+    playRound, simulateMatch, newSeason,
+    marketList, generateMarket, buyPlayer, sellPlayer,
+    doTraining, facilityCost, upgradeFacility,
+    addNews, unreadCount, markNewsRead,
+    save, load, clearSave
+  };
+})();

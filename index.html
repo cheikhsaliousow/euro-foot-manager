@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<title>Euro Foot Manager — Gestion de club de football</title>
+<script src="assets/vendor/tailwind.js"></script>
+<script src="assets/vendor/lucide.min.js"></script>
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link href="assets/vendor/fonts.css" rel="stylesheet">
+<link rel="stylesheet" href="css/game.css">
+</head>
+
+<body class="text-slate-900 min-h-screen">
+
+<!-- ══════════════ SPLASH STUDIO ══════════════ -->
+<div id="studio-splash" aria-label="Rebellion Dev">
+  <div class="studio-stage">
+    <div class="studio-rule" aria-hidden="true"><i></i><i></i><i></i></div>
+    <p class="studio-name">REBELLION <b>DEV</b></p>
+    <p class="studio-role">Le terrain décide.</p>
+  </div>
+</div>
+
+<!-- ══════════════ ÉCRAN DE CRÉATION DE CARRIÈRE ══════════════ -->
+<div id="start-screen" class="hidden fixed inset-0 z-[60] overflow-y-auto bg-slate-950 text-white">
+  <div class="start-bg" aria-hidden="true"></div>
+  <div class="relative z-10 max-w-4xl mx-auto min-h-screen px-5 py-8 md:p-10 flex flex-col justify-center">
+
+    <div class="mb-6 md:mb-8">
+      <p class="text-[10px] font-semibold uppercase tracking-[.24em] text-amber-400">Gestion · Football · Europe</p>
+      <h1 class="mt-2 text-3xl md:text-[40px] leading-none font-bold tracking-tight">EURO <span class="text-amber-400">FOOT</span> MANAGER</h1>
+      <p class="mt-2 text-[12px] text-slate-400 max-w-lg">Prenez les rênes d'un club, composez votre onze, recrutez et écrivez votre légende à travers l'Europe.</p>
+    </div>
+
+    <div class="start-card rounded-2xl border border-white/10 bg-white/[.06] backdrop-blur-md p-5 md:p-8">
+
+      <div class="flex items-center justify-between gap-4 mb-6">
+        <div class="flex items-center gap-2" id="start-steps">
+          <span class="start-dot is-on" data-step-dot="1"></span>
+          <span class="start-dot" data-step-dot="2"></span>
+          <span class="start-dot" data-step-dot="3"></span>
+        </div>
+        <p class="text-[10px] font-semibold uppercase tracking-widest text-slate-400" id="start-step-label">Étape 1 / 3 — Le manager</p>
+      </div>
+
+      <!-- Étape 1 : manager -->
+      <div data-start-step="1">
+        <h2 class="text-[18px] font-semibold">Qui êtes-vous, coach ?</h2>
+        <p class="mt-1 text-[12px] text-slate-400">Votre nom apparaîtra dans les médias et l'histoire du club.</p>
+        <label class="block mt-5 text-[10px] font-semibold uppercase tracking-wider text-slate-400" for="manager-name">Nom du manager</label>
+        <input id="manager-name" type="text" maxlength="28" autocomplete="off" value=""
+          class="mt-1.5 w-full rounded-xl border border-white/15 bg-white/[.07] px-4 py-3 text-[14px] font-medium text-white outline-none transition focus:border-amber-400/70 focus:bg-white/10 placeholder:text-slate-500"
+          placeholder="Ex. Alex Moreau">
+        <button type="button" id="start-next-1" class="mt-4 w-full rounded-xl bg-amber-400 px-4 py-3 text-[13px] font-bold text-slate-950 transition hover:bg-amber-300">
+          Choisir mon club
+        </button>
+      </div>
+
+      <!-- Étape 2 : club -->
+      <div data-start-step="2" class="hidden">
+        <h2 class="text-[18px] font-semibold">Choisissez votre club</h2>
+        <p class="mt-1 text-[12px] text-slate-400">Douze clubs, douze défis. Le budget et l'objectif dépendent de votre choix.</p>
+        <div id="start-club-grid" class="mt-4 grid grid-cols-2 md:grid-cols-3 gap-2.5 max-h-[46vh] overflow-y-auto pr-1"></div>
+        <div class="mt-4 flex items-center gap-2">
+          <button type="button" id="start-back-2" class="rounded-xl border border-white/15 px-4 py-3 text-[12px] font-semibold text-slate-300 transition hover:bg-white/10">Retour</button>
+          <button type="button" id="start-next-2" class="flex-1 rounded-xl bg-amber-400 px-4 py-3 text-[13px] font-bold text-slate-950 transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-40" disabled>
+            Valider le club
+          </button>
+        </div>
+      </div>
+
+      <!-- Étape 3 : objectif -->
+      <div data-start-step="3" class="hidden">
+        <h2 class="text-[18px] font-semibold">Le contrat du président</h2>
+        <p class="mt-1 text-[12px] text-slate-400">Voici votre mission pour la saison 2026-2027.</p>
+        <div id="start-recap" class="mt-4"></div>
+        <div class="mt-4 flex items-center gap-2">
+          <button type="button" id="start-back-3" class="rounded-xl border border-white/15 px-4 py-3 text-[12px] font-semibold text-slate-300 transition hover:bg-white/10">Retour</button>
+          <button type="button" id="start-kickoff" class="flex-1 rounded-xl bg-amber-400 px-4 py-3 text-[13px] font-bold text-slate-950 transition hover:bg-amber-300">
+            Signer et commencer
+          </button>
+        </div>
+      </div>
+
+    </div>
+
+    <p class="mt-4 text-[10px] text-slate-500">Astuce : votre progression est sauvegardée automatiquement dans ce navigateur.</p>
+  </div>
+</div>
+
+<!-- ══════════════ TOP BAR ══════════════ -->
+<header id="app-header" class="hidden sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-slate-200">
+  <div class="max-w-[1400px] mx-auto px-3 sm:px-4 md:px-8 h-14 flex items-center gap-2 sm:gap-3 md:gap-4">
+    <nav class="top-dock hidden md:flex items-center">
+      <button type="button" data-view="accueil" class="nav-item active flex flex-col items-center justify-center">
+        <i data-lucide="layout-dashboard" class="nav-icon"></i> <span>Accueil</span>
+      </button>
+      <button type="button" data-view="effectif" class="nav-item flex flex-col items-center justify-center">
+        <i data-lucide="users" class="nav-icon"></i> <span>Effectif</span>
+      </button>
+      <button type="button" data-view="tactique" class="nav-item flex flex-col items-center justify-center">
+        <i data-lucide="clipboard-list" class="nav-icon"></i> <span>Tactique</span>
+      </button>
+      <button type="button" data-view="matchs" class="nav-item flex flex-col items-center justify-center">
+        <i data-lucide="calendar-days" class="nav-icon"></i> <span>Matchs</span>
+      </button>
+      <span class="top-dock-sep" aria-hidden="true"></span>
+      <button type="button" id="more-menu-btn" data-view="plus" class="nav-item flex flex-col items-center justify-center">
+        <i data-lucide="layout-grid" class="nav-icon"></i> <span>Plus</span>
+      </button>
+    </nav>
+
+    <span id="mobile-view-title" class="md:hidden text-[12px] font-semibold text-slate-900 truncate">Accueil</span>
+
+    <div class="ml-auto flex items-center gap-1 sm:gap-2">
+      <button type="button" data-action="news-open" class="relative w-7 h-7 sm:w-9 sm:h-9 rounded-full border border-slate-200 hover:bg-slate-50 transition grid place-items-center shrink-0" aria-label="Centre de nouvelles" title="Centre de nouvelles">
+        <i data-lucide="bell" class="w-4 h-4 text-slate-600"></i>
+        <span id="news-badge" class="count-badge hidden">0</span>
+      </button>
+
+      <div id="top-club" class="hidden sm:flex items-center gap-1.5 rounded-full border border-slate-200 pl-1 pr-2 py-1 shrink-0">
+        <span id="top-club-crest" class="club-crest club-crest--xs"></span>
+        <span id="top-club-name" class="text-[10px] font-semibold text-slate-700 whitespace-nowrap">—</span>
+      </div>
+
+      <div id="top-clock" class="flex items-center gap-1.5 rounded-full border border-slate-200 px-2.5 py-1 shrink-0" title="Saison et journée">
+        <i data-lucide="calendar" class="hidden sm:block w-3.5 h-3.5 text-slate-500"></i>
+        <div class="flex flex-col items-start leading-none">
+          <span id="topSeason" class="hidden sm:block text-[8px] font-semibold text-slate-500 whitespace-nowrap">Saison 2026-27</span>
+          <span id="topRound" class="text-[11px] font-semibold text-slate-900 tabular-nums whitespace-nowrap">Journée 1 / 22</span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-0.5 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-1 sm:px-3 sm:py-1.5 whitespace-nowrap shrink-0" title="Budget du club">
+        <i data-lucide="wallet" class="hidden sm:block w-4 h-4 text-emerald-600"></i>
+        <span id="budgetAmount" class="text-[9px] sm:text-[12px] font-semibold text-emerald-800 tabular-nums">0 €</span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- ══════════════ CONTENU ══════════════ -->
+<main id="mainContent" class="max-w-[1400px] mx-auto px-4 md:px-8 py-6 pb-24 md:pb-8">
+
+  <div id="pageHeading" class="mb-5">
+    <h2 id="pageTitle" class="text-xl font-semibold text-slate-900">Tableau de bord</h2>
+    <p id="pageSubtitle" class="text-[12px] font-medium text-slate-700 mt-0.5">Vue d'ensemble de votre club</p>
+    <p id="pageDate" class="text-[10px] font-semibold text-slate-600 mt-1"></p>
+  </div>
+
+  <section class="view" data-view-name="accueil"><div id="view-accueil"></div></section>
+  <section class="view hidden" data-view-name="effectif"><div id="view-effectif"></div></section>
+  <section class="view hidden" data-view-name="tactique"><div id="view-tactique"></div></section>
+  <section class="view hidden" data-view-name="matchs"><div id="view-matchs"></div></section>
+  <section class="view hidden" data-view-name="plus"><div id="view-plus"></div></section>
+  <section class="view hidden" data-view-name="transferts"><div id="view-transferts"></div></section>
+  <section class="view hidden" data-view-name="classement"><div id="view-classement"></div></section>
+  <section class="view hidden" data-view-name="finances"><div id="view-finances"></div></section>
+  <section class="view hidden" data-view-name="entrainement"><div id="view-entrainement"></div></section>
+  <section class="view hidden" data-view-name="club"><div id="view-club"></div></section>
+  <section class="view hidden" data-view-name="parametres"><div id="view-parametres"></div></section>
+
+</main>
+
+<!-- ══════════════ BOTTOM NAV (mobile) ══════════════ -->
+<nav id="bottom-nav" class="hidden md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-slate-200 bg-white px-2 py-1.5 justify-around">
+  <button type="button" data-view="accueil" class="nav-item active flex-1 flex flex-col items-center gap-0.5 py-2 rounded-lg text-slate-500">
+    <i data-lucide="layout-dashboard" class="nav-icon w-4 h-4"></i><span class="text-[9px] font-medium">Accueil</span>
+  </button>
+  <button type="button" data-view="effectif" class="nav-item flex-1 flex flex-col items-center gap-0.5 py-2 rounded-lg text-slate-500">
+    <i data-lucide="users" class="nav-icon w-4 h-4"></i><span class="text-[9px] font-medium">Effectif</span>
+  </button>
+  <button type="button" data-view="tactique" class="nav-item flex-1 flex flex-col items-center gap-0.5 py-2 rounded-lg text-slate-500">
+    <i data-lucide="clipboard-list" class="nav-icon w-4 h-4"></i><span class="text-[9px] font-medium">Tactique</span>
+  </button>
+  <button type="button" data-view="matchs" class="nav-item flex-1 flex flex-col items-center gap-0.5 py-2 rounded-lg text-slate-500">
+    <i data-lucide="calendar-days" class="nav-icon w-4 h-4"></i><span class="text-[9px] font-medium">Matchs</span>
+  </button>
+  <button type="button" id="more-menu-btn-mobile" data-view="plus" class="nav-item flex-1 flex flex-col items-center gap-0.5 py-2 rounded-lg text-slate-500" aria-label="Plus">
+    <i data-lucide="layout-grid" class="nav-icon w-4 h-4"></i><span class="text-[9px] font-medium">Plus</span>
+  </button>
+</nav>
+
+<!-- ══════════════ MODALE JOUEUR ══════════════ -->
+<div id="player-modal" class="hidden">
+  <div class="modal-backdrop" data-action="modal-close"></div>
+  <div id="player-modal-card" class="modal-panel" role="dialog" aria-modal="true"></div>
+</div>
+
+<!-- ══════════════ MODALE MATCH ══════════════ -->
+<div id="match-modal" class="hidden">
+  <div class="modal-backdrop" data-action="match-close"></div>
+  <div id="match-modal-card" class="modal-panel modal-panel--match" role="dialog" aria-modal="true"></div>
+</div>
+
+<!-- ══════════════ MODALE NOUVELLES ══════════════ -->
+<div id="news-modal" class="hidden">
+  <div class="modal-backdrop" data-action="news-close"></div>
+  <div id="news-modal-card" class="modal-panel" role="dialog" aria-modal="true"></div>
+</div>
+
+<!-- ══════════════ TOAST ══════════════ -->
+<div id="toast" class="fixed bottom-24 md:bottom-6 left-1/2 -translate-x-1/2 z-[200] hidden max-w-[92vw]" role="status" aria-live="polite">
+  <div id="toastBox" class="flex items-center gap-2.5 rounded-xl bg-slate-900 px-4 py-2.5 shadow-2xl max-w-full">
+    <span id="toastIcon" class="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><path d="M21.801 10A10 10 0 1 1 17 3.335"/><path d="m9 11 3 3L22 4"/></svg>
+    </span>
+    <p id="toastText" class="text-[12px] font-medium text-white min-w-0 leading-snug">Enregistré</p>
+  </div>
+</div>
+
+<script src="js/data.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

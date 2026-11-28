@@ -1,0 +1,1111 @@
+/* ============================================================
+   EURO FOOT MANAGER — interface
+   ============================================================ */
+(function () {
+  'use strict';
+
+  const D = window.EFM.data;
+  const E = window.EFM.engine;
+
+  let state = null;
+  let currentView = 'accueil';
+  let selectedClubId = null;
+  let showAllCalendar = false;
+  let squadFilter = 'all';
+  let matchTimer = null;
+
+  const VIEWS = {
+    accueil: ['Tableau de bord', 'Votre club en un coup d\'œil'],
+    effectif: ['Effectif', 'Les hommes forts de votre vestiaire'],
+    tactique: ['Tactique', 'Composez votre onze et choisissez vos consignes'],
+    matchs: ['Matchs', 'Calendrier, résultats et prochaine rencontre'],
+    plus: ['Plus', 'Tous les outils du manager'],
+    transferts: ['Transferts', 'Recrutez et vendez sur le marché'],
+    classement: ['Classement', 'La course au titre, journée après journée'],
+    finances: ['Finances', 'Budget, salaires et résultats'],
+    entrainement: ['Entraînement', 'Faites progresser votre groupe'],
+    club: ['Mon club', 'Infrastructures, objectif et histoire'],
+    parametres: ['Paramètres', 'Sauvegarde et préférences']
+  };
+  const MORE_VIEWS = ['plus', 'transferts', 'classement', 'finances', 'entrainement', 'club', 'parametres'];
+
+  /* ── Petits helpers ─────────────────────────────────────── */
+  const $ = (sel) => document.querySelector(sel);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const clubOf = (id) => D.CLUB_BY_ID[id];
+  const money = D.money;
+  const ord = (n) => (n === 1 ? '1er' : n + 'e');
+  const ordPlace = (n) => (n === 1 ? '1re' : n + 'e');
+  const ptsLabel = (n) => n + (n === 1 ? ' pt' : ' pts');
+  const roundTag = (n) => (n > 0 ? 'J' + n : 'Avant-saison');
+
+  function inkFor(club) {
+    const hex = (club.c1 || '#0f172a').replace('#', '');
+    const r = parseInt(hex.slice(0, 2), 16) || 15;
+    const g = parseInt(hex.slice(2, 4), 16) || 23;
+    const b = parseInt(hex.slice(4, 6), 16) || 42;
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    return lum > 0.62 ? '#0f172a' : '#ffffff';
+  }
+
+  function crest(club, size, extra) {
+    if (!club) return '';
+    return '<span class="club-crest club-crest--' + (size || 'sm') + ' ' + (extra || '') + '" style="--c1:' + club.c1 + ';--c2:' + club.c2 + ';--ink:' + inkFor(club) + '">' + club.short + '</span>';
+  }
+  function posBadge(pos) {
+    const cat = D.posCategory(pos);
+    return '<span class="pos-badge pos-' + cat + '">' + pos + '</span>';
+  }
+  function natLabel(nat) {
+    const flag = D.NAT_FLAGS[nat] || '🏳️';
+    return flag + ' ' + (nat === 'AF' ? 'INT' : nat);
+  }
+  function shortName(p) {
+    return (p.first ? p.first.charAt(0) + '. ' : '') + p.last;
+  }
+  function ovrBadge(o) {
+    return '<span class="ovr ' + D.ovrClass(o) + '">' + o + '</span>';
+  }
+  function formPills(form, max) {
+    if (!form || !form.length) return '<span class="text-[10px] text-slate-400">—</span>';
+    return form.slice(-(max || 5)).map(f => '<span class="form-pill form-' + f + '">' + (f === 'W' ? 'V' : f === 'D' ? 'N' : 'D') + '</span>').join(' ');
+  }
+  function stars(rating) {
+    const n = Math.max(1, Math.min(5, Math.round((rating - 55) / 6.5)));
+    let out = '';
+    for (let i = 0; i < 5; i++) {
+      out += '<svg class="quality-star ' + (i < n ? 'text-amber-400' : 'text-slate-600') + '" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L1.5 7.7l5.9-.9z"/></svg>';
+    }
+    return '<span class="inline-flex items-center gap-0.5">' + out + '</span>';
+  }
+  function bar(value, color, max) {
+    const pct = Math.max(0, Math.min(100, value / (max || 100) * 100));
+    return '<div class="bar ' + (color || '') + '"><span style="width:' + pct.toFixed(1) + '%"></span></div>';
+  }
+  function avRating(p) {
+    return p.apps ? (p.ratingSum / p.apps).toFixed(2).replace('.', ',') : '—';
+  }
+  function fmtDateRound(roundNo) {
+    return 'Journée ' + roundNo + ' / ' + E.ROUNDS;
+  }
+
+  function toast(message, tone) {
+    const wrap = $('#toast');
+    const txt = $('#toastText');
+    const icon = $('#toastIcon');
+    txt.textContent = message;
+    icon.className = 'w-4 h-4 shrink-0 ' + (tone === 'error' ? 'text-rose-400' : tone === 'warn' ? 'text-amber-400' : 'text-emerald-400');
+    wrap.classList.remove('hidden');
+    wrap.classList.remove('toast-in');
+    void wrap.offsetWidth;
+    wrap.classList.add('toast-in');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => wrap.classList.add('hidden'), 3200);
+  }
+
+  function showModal(id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+    if (window.lucide) lucide.createIcons();
+  }
+  function hideModal(id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.classList.add('hidden');
+    const anyOpen = ['player-modal', 'match-modal', 'news-modal'].some(mid => {
+      const m = document.getElementById(mid);
+      return m && !m.classList.contains('hidden');
+    });
+    if (!anyOpen) document.body.style.overflow = '';
+  }
+
+  function refreshIcons() { if (window.lucide) lucide.createIcons(); }
+
+  function save() {
+    if (!state) return;
+    E.save(state);
+    renderHeader();
+  }
+
+  /* ── En-tête ────────────────────────────────────────────── */
+  function renderHeader() {
+    if (!state) return;
+    const club = clubOf(state.clubId);
+    const topCrest = $('#top-club-crest');
+    topCrest.style.setProperty('--c1', club.c1);
+    topCrest.style.setProperty('--c2', club.c2);
+    topCrest.style.setProperty('--ink', inkFor(club));
+    topCrest.textContent = club.short;
+    $('#top-club-name').textContent = club.short + ' · ' + club.city;
+    $('#topSeason').textContent = 'Saison ' + E.seasonLabel(state);
+    $('#topRound').textContent = state.seasonOver ? 'Saison terminée' : 'Journée ' + Math.min(state.round + 1, E.ROUNDS) + ' / ' + E.ROUNDS;
+    $('#budgetAmount').textContent = money(state.budget);
+    const unread = E.unreadCount(state);
+    const badge = $('#news-badge');
+    badge.textContent = unread;
+    badge.classList.toggle('hidden', unread === 0);
+  }
+
+  /* ── Navigation ─────────────────────────────────────────── */
+  function showView(name) {
+    if (!VIEWS[name]) name = 'accueil';
+    currentView = name;
+    document.querySelectorAll('.view').forEach(v => v.classList.toggle('hidden', v.dataset.viewName !== name));
+    document.querySelectorAll('.nav-item[data-view]').forEach(btn => btn.classList.toggle('active', btn.dataset.view === name));
+    const inMore = MORE_VIEWS.includes(name);
+    const more = $('#more-menu-btn');
+    const moreM = $('#more-menu-btn-mobile');
+    if (more) more.classList.toggle('active', inMore);
+    if (moreM) moreM.classList.toggle('active', inMore);
+
+    const meta = VIEWS[name];
+    $('#pageTitle').textContent = meta[0];
+    $('#pageSubtitle').textContent = meta[1];
+    $('#mobile-view-title').textContent = meta[0];
+    updatePageDate();
+
+    renderView(name);
+    renderHeader();
+    window.scrollTo(0, 0);
+    refreshIcons();
+  }
+
+  function updatePageDate() {
+    if (!state) return;
+    const date = $('#pageDate');
+    const hide = currentView === 'plus' || currentView === 'parametres';
+    date.textContent = hide ? '' : 'Saison ' + E.seasonLabel(state) + (state.seasonOver ? ' · saison terminée' : ' · journée ' + Math.min(state.round + 1, E.ROUNDS) + ' / ' + E.ROUNDS);
+    date.classList.toggle('hidden', !date.textContent);
+  }
+
+  function renderView(name) {
+    switch (name) {
+      case 'accueil': renderAccueil(); break;
+      case 'effectif': renderEffectif(); break;
+      case 'tactique': renderTactique(); break;
+      case 'matchs': renderMatchs(); break;
+      case 'plus': renderPlus(); break;
+      case 'transferts': renderTransferts(); break;
+      case 'classement': renderClassement(); break;
+      case 'finances': renderFinances(); break;
+      case 'entrainement': renderEntrainement(); break;
+      case 'club': renderClub(); break;
+      case 'parametres': renderParametres(); break;
+    }
+  }
+  function renderCurrent() { renderView(currentView); renderHeader(); updatePageDate(); refreshIcons(); }
+
+  /* ── Cartes réutilisables ───────────────────────────────── */
+  function nextMatchCard(compact) {
+    const fx = E.nextFixture(state);
+    if (!fx) {
+      if (state.seasonOver) {
+        const row = E.userRow(state);
+        const table = E.tableView(state);
+        return '<div class="panel p-6 text-center">' +
+          '<div class="w-12 h-12 mx-auto rounded-2xl bg-amber-50 text-amber-600 grid place-items-center"><i data-lucide="trophy" class="w-6 h-6"></i></div>' +
+          '<h3 class="mt-3 text-[16px] font-semibold">Saison terminée</h3>' +
+          '<p class="mt-1 text-[11px] text-slate-600">Vous terminez ' + ord(row.pos) + ' avec ' + row.pts + ' points. Champion : ' + table[0].club.name + '.</p>' +
+          '<button type="button" data-action="new-season" class="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 px-4 py-2.5 text-[11px] font-semibold text-white"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Lancer la saison suivante</button>' +
+          '</div>';
+      }
+      return '<div class="panel p-6 text-center text-[11px] text-slate-500">Aucun match programmé.</div>';
+    }
+    const home = clubOf(fx.home), away = clubOf(fx.away);
+    const isHome = fx.home === state.clubId;
+    const opp = isHome ? away : home;
+    const myForm = E.formOf(state, state.clubId);
+    const oppForm = E.formOf(state, opp.id);
+    const row = E.userRow(state);
+
+    return '<div class="panel overflow-hidden">' +
+      '<div class="panel-head"><div class="flex items-center gap-2"><i data-lucide="calendar-clock" class="w-4 h-4 text-slate-500"></i><div><p class="panel-title">Prochain match</p><p class="panel-sub">' + fmtDateRound(fx.round) + (isHome ? ' · à domicile' : ' · à l\'extérieur') + '</p></div></div>' +
+      '<span class="ml-auto chip-stat bg-slate-100 text-slate-700">' + (isHome ? 'Vous recevez' : 'Déplacement') + '</span></div>' +
+      '<div class="p-4 md:p-5">' +
+        '<div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2">' +
+          '<div class="flex flex-col items-center gap-1.5 text-center">' + crest(home, 'lg') + '<p class="text-[12px] font-semibold text-slate-900 leading-tight">' + esc(home.name) + '</p><p class="text-[9px] text-slate-500">' + home.city + '</p><div class="flex gap-1">' + formPills(E.formOf(state, home.id), 5) + '</div></div>' +
+          '<div class="text-center px-1"><p class="text-[9px] font-bold uppercase tracking-widest text-slate-400">vs</p><p class="mt-1 text-[11px] font-semibold text-slate-700 tabular-nums">J' + fx.round + '</p></div>' +
+          '<div class="flex flex-col items-center gap-1.5 text-center">' + crest(away, 'lg') + '<p class="text-[12px] font-semibold text-slate-900 leading-tight">' + esc(away.name) + '</p><p class="text-[9px] text-slate-500">' + away.city + '</p><div class="flex gap-1">' + formPills(E.formOf(state, away.id), 5) + '</div></div>' +
+        '</div>' +
+        '<div class="mt-4 grid grid-cols-3 gap-2 text-center">' +
+          '<div class="rounded-lg bg-slate-50 border border-slate-100 px-2 py-2"><p class="text-[8px] font-semibold uppercase tracking-wider text-slate-500">Votre place</p><p class="text-[14px] font-bold text-slate-900 mt-0.5">' + ord(row.pos) + '</p></div>' +
+          '<div class="rounded-lg bg-slate-50 border border-slate-100 px-2 py-2"><p class="text-[8px] font-semibold uppercase tracking-wider text-slate-500">Forme</p><div class="flex justify-center gap-0.5 mt-1.5">' + formPills(myForm, 5) + '</div></div>' +
+          '<div class="rounded-lg bg-slate-50 border border-slate-100 px-2 py-2"><p class="text-[8px] font-semibold uppercase tracking-wider text-slate-500">Adversaire</p><p class="text-[14px] font-bold text-slate-900 mt-0.5">' + opp.rating + ' OVR</p></div>' +
+        '</div>' +
+        (compact ? '' : '<button type="button" data-action="play-match" class="mt-4 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 hover:bg-slate-800 px-4 py-3 text-[12px] font-bold text-white transition"><i data-lucide="play" class="w-4 h-4"></i> Jouer le match</button>') +
+      '</div></div>';
+  }
+
+  function userResults(limit) {
+    const list = state.fixtures
+      .filter(f => f.played && (f.home === state.clubId || f.away === state.clubId))
+      .sort((a, b) => b.round - a.round)
+      .slice(0, limit || 5);
+    if (!list.length) return '<p class="text-[11px] text-slate-500">Aucun match joué pour le moment.</p>';
+    return list.map(f => {
+      const home = clubOf(f.home), away = clubOf(f.away);
+      const isHome = f.home === state.clubId;
+      const gf = isHome ? f.hg : f.ag, ga = isHome ? f.ag : f.hg;
+      const res = gf > ga ? 'W' : gf === ga ? 'D' : 'L';
+      const opp = isHome ? away : home;
+      return '<div class="flex items-center gap-2 py-1.5 border-b border-slate-100 last:border-0">' +
+        '<span class="form-pill form-' + res + '">' + (res === 'W' ? 'V' : res === 'D' ? 'N' : 'D') + '</span>' +
+        crest(opp, 'xs') +
+        '<div class="min-w-0 flex-1"><p class="text-[10.5px] font-semibold text-slate-800 truncate">' + esc(opp.name) + '</p><p class="text-[8px] text-slate-400">J' + f.round + ' · ' + (isHome ? 'domicile' : 'extérieur') + '</p></div>' +
+        '<span class="text-[11px] font-bold text-slate-900 tabular-nums">' + gf + ' - ' + ga + '</span>' +
+      '</div>';
+    }).join('');
+  }
+
+  function miniTable() {
+    const table = E.tableView(state);
+    let rows = table.slice(0, 6);
+    const me = table.find(r => r.club.id === state.clubId);
+    if (me && !rows.includes(me)) rows = rows.concat([me]);
+    return '<table class="mini-table"><tbody>' + rows.map(r =>
+      '<tr class="' + (r.club.id === state.clubId ? 'bg-amber-50/70' : '') + '">' +
+        '<td class="w-5 text-[9px] font-bold text-slate-400 tabular-nums">' + r.pos + '</td>' +
+        '<td><div class="crest-line">' + crest(r.club, 'xs') + '<span class="text-[10.5px] font-semibold text-slate-800 truncate">' + esc(r.club.short) + '</span></div></td>' +
+        '<td class="text-right text-[9px] text-slate-500 tabular-nums">' + r.mp + '</td>' +
+        '<td class="text-right text-[10px] font-bold text-slate-900 tabular-nums">' + r.pts + '</td>' +
+      '</tr>').join('') + '</tbody></table>';
+  }
+
+  /* ── Tableau de bord ────────────────────────────────────── */
+  function renderAccueil() {
+    const club = clubOf(state.clubId);
+    const row = E.userRow(state);
+    const table = E.tableView(state);
+    const objective = state.objective;
+    const news = state.news.slice(0, 3);
+
+    const boardTone = state.board >= 70 ? 'emerald' : state.board >= 45 ? 'amber' : 'rose';
+
+    const hero =
+      '<div class="hero p-5 md:p-6 mb-4 fade-up">' +
+        '<div class="relative z-[1] flex flex-wrap items-start gap-4 md:gap-6">' +
+          crest(club, 'xl') +
+          '<div class="min-w-[180px] flex-1">' +
+            '<p class="text-[9px] font-bold uppercase tracking-[.2em] text-amber-300">Saison ' + E.seasonLabel(state) + ' · ' + (state.seasonOver ? 'Terminée' : 'Journée ' + Math.min(state.round + 1, E.ROUNDS) + ' / ' + E.ROUNDS) + '</p>' +
+            '<h3 class="text-[22px] md:text-[26px] leading-tight font-bold mt-1">' + esc(club.name) + '</h3>' +
+            '<p class="text-[11px] text-slate-300 mt-1">' + club.city + ' · ' + club.country + ' · ' + club.stadium.toLocaleString('fr-FR') + ' places</p>' +
+            '<div class="flex flex-wrap items-center gap-1.5 mt-3">' +
+              '<span class="inline-flex items-center gap-1 rounded-full bg-white/10 border border-white/10 px-2.5 py-1 text-[9.5px] font-semibold text-slate-200"><i data-lucide="user-round" class="w-3 h-3"></i>' + esc(state.manager) + '</span>' +
+              '<span class="inline-flex items-center gap-1 rounded-full bg-amber-400/15 border border-amber-400/30 px-2.5 py-1 text-[9.5px] font-semibold text-amber-200"><i data-lucide="target" class="w-3 h-3"></i> Objectif : ' + objective.label + '</span>' +
+              '<span class="inline-flex items-center gap-1 rounded-full bg-white/10 border border-white/10 px-2.5 py-1 text-[9.5px] font-semibold text-slate-200"><i data-lucide="shield" class="w-3 h-3"></i> Réputation ' + state.reputation + '</span>' +
+            '</div>' +
+          '</div>' +
+          '<div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-2 w-full lg:w-[300px]">' +
+            heroStat('Classement', ord(row.pos), ptsLabel(row.pts)) +
+            heroStat('Budget', money(state.budget), 'disponible') +
+            heroStat('Moral', state.morale + ' %', state.morale >= 70 ? 'Vestiaire soudé' : state.morale >= 45 ? 'Sous tension' : 'Crise') +
+            heroStat('Conseil', state.board + ' %', 'confiance') +
+          '</div>' +
+        '</div>' +
+        '<div class="relative z-[1] mt-4">' +
+          '<div class="flex items-center justify-between text-[9px] font-semibold text-slate-300 mb-1"><span>Confiance du conseil d\'administration</span><span>' + state.board + ' / 100</span></div>' +
+          '<div class="bar bar--' + boardTone + ' bg-white/10"><span style="width:' + state.board + '%"></span></div>' +
+        '</div>' +
+      '</div>';
+
+    const left =
+      '<div class="lg:col-span-2 space-y-4">' +
+        nextMatchCard() +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Derniers résultats</p><p class="panel-sub">Vos cinq dernières rencontres</p></div><span class="ml-auto chip-stat bg-slate-100 text-slate-600">' + state.stats.wins + 'V · ' + state.stats.draws + 'N · ' + state.stats.losses + 'D</span></div>' +
+          '<div class="px-4 py-2">' + userResults(5) + '</div></div>' +
+      '</div>';
+
+    const right =
+      '<div class="space-y-4">' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Classement</p><p class="panel-sub">Top 6 · ' + E.ROUNDS + ' journées</p></div><button type="button" data-action="nav" data-view="classement" class="ml-auto text-[10px] font-semibold text-slate-500 hover:text-slate-900">Tout voir</button></div><div class="px-3 py-2">' + miniTable() + '</div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Actualités du club</p><p class="panel-sub">Le fil des dernières nouvelles</p></div><button type="button" data-action="news-open" class="ml-auto text-[10px] font-semibold text-slate-500 hover:text-slate-900">Tout voir</button></div><div class="px-4 py-2">' +
+          (news.length ? news.map(n => '<div class="news-item"><span class="news-dot" style="background:' + (n.tone === 'good' ? '#10b981' : n.tone === 'bad' ? '#f43f5e' : '#64748b') + '"></span><div class="min-w-0"><p class="text-[10.5px] font-semibold text-slate-900 leading-snug">' + esc(n.title) + '</p><p class="text-[9px] text-slate-500 mt-0.5 line-clamp-2">' + esc(n.body) + '</p></div></div>').join('') : '<p class="text-[11px] text-slate-500 py-2">Pas encore d\'actualité.</p>') +
+        '</div></div>' +
+      '</div>';
+
+    $('#view-accueil').innerHTML = hero + '<div class="grid grid-cols-1 lg:grid-cols-3 gap-4">' + left + right + '</div>';
+  }
+
+  function heroStat(label, value, sub) {
+    return '<div class="hero-stat"><p class="hero-stat__label">' + label + '</p><p class="hero-stat__value">' + value + '</p><p class="hero-stat__sub">' + sub + '</p></div>';
+  }
+
+  /* ── Effectif ───────────────────────────────────────────── */
+  function renderEffectif() {
+    const squad = E.squadOf(state).slice().sort((a, b) => b.overall - a.overall);
+    const filtered = squadFilter === 'all' ? squad : squad.filter(p => p.posCat === squadFilter);
+    const starters = new Set(state.lineup.filter(Boolean));
+    const avg = squad.length ? Math.round(squad.reduce((a, p) => a + p.overall, 0) / squad.length) : 0;
+    const avgAge = squad.length ? (squad.reduce((a, p) => a + p.age, 0) / squad.length).toFixed(1) : '—';
+    const wage = squad.reduce((a, p) => a + p.wage, 0);
+
+    const filters = [
+      ['all', 'Tous', squad.length],
+      ['GK', 'Gardiens', squad.filter(p => p.posCat === 'GK').length],
+      ['DEF', 'Défense', squad.filter(p => p.posCat === 'DEF').length],
+      ['MIL', 'Milieu', squad.filter(p => p.posCat === 'MIL').length],
+      ['ATT', 'Attaque', squad.filter(p => p.posCat === 'ATT').length]
+    ];
+
+    const rows = filtered.map(p => {
+      const isStarter = starters.has(p.id);
+      return '<tr class="row-btn" data-action="open-player" data-pid="' + p.id + '" data-context="squad">' +
+        '<td><div class="flex items-center gap-2"><span class="w-5 text-[9px] font-bold text-slate-400 tabular-nums text-right">' + p.shirt + '</span><div><p class="text-[11px] font-semibold text-slate-900">' + esc(p.name) + (p.injury ? ' <i data-lucide="cross" class="inline w-3 h-3 text-rose-500"></i>' : '') + '</p><p class="text-[8.5px] text-slate-400">' + natLabel(p.nat) + ' · ' + D.ROLE_NAMES[p.pos] + '</p></div></div></td>' +
+        '<td>' + posBadge(p.pos) + '</td>' +
+        '<td class="num">' + p.age + '</td>' +
+        '<td class="ctr">' + ovrBadge(p.overall) + '</td>' +
+        '<td class="ctr"><span class="text-[10px] font-semibold ' + (p.form >= 70 ? 'text-emerald-600' : p.form >= 50 ? 'text-slate-700' : 'text-rose-600') + '">' + Math.round(p.form) + '</span></td>' +
+        '<td class="ctr">' + bar(p.fitness, p.fitness >= 75 ? 'bar--emerald' : p.fitness >= 55 ? 'bar--amber' : 'bar--rose') + '</td>' +
+        '<td class="num whitespace-nowrap">' + money(p.value) + '</td>' +
+        '<td class="num whitespace-nowrap text-[9.5px] text-slate-500">' + money(p.wage) + '/sem</td>' +
+        '<td class="ctr">' + (p.injury ? '<span class="text-[8px] font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-full px-1.5 py-0.5">BLESSÉ</span>' : isStarter ? '<span class="text-[8px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-1.5 py-0.5">TITULAIRE</span>' : '<span class="text-[8px] font-bold text-slate-500 bg-slate-100 border border-slate-200 rounded-full px-1.5 py-0.5">BANC</span>') + '</td>' +
+      '</tr>';
+    }).join('');
+
+    $('#view-effectif').innerHTML =
+      '<div class="page-bar">' +
+        '<div class="seg">' + filters.map(f => '<button type="button" data-action="squad-filter" data-filter="' + f[0] + '" class="' + (squadFilter === f[0] ? 'is-on' : '') + '">' + f[1] + ' <span class="text-[8px] text-slate-400">' + f[2] + '</span></button>').join('') + '</div>' +
+        '<div class="flex items-center gap-2 text-[10px] text-slate-500"><i data-lucide="users" class="w-3.5 h-3.5"></i>' + squad.length + ' joueurs · ' + avg + ' OVR moy. · ' + avgAge + ' ans · ' + money(wage) + '/sem</div>' +
+      '</div>' +
+      '<div class="panel overflow-hidden"><div class="overflow-x-auto"><table class="data-table min-w-[760px]"><thead><tr>' +
+        '<th>Joueur</th><th>Poste</th><th class="num">Âge</th><th class="ctr">Note</th><th class="ctr">Forme</th><th class="ctr">Condition</th><th class="num">Valeur</th><th class="num">Salaire</th><th class="ctr">Statut</th>' +
+      '</tr></thead><tbody>' + (rows || '<tr><td colspan="9" class="text-center text-slate-500 py-8">Aucun joueur dans ce secteur.</td></tr>') + '</tbody></table></div></div>' +
+      '<p class="mt-2 text-[10px] text-slate-500">Cliquez sur un joueur pour voir sa fiche, ses attributs et le vendre.</p>';
+  }
+
+  /* ── Tactique ───────────────────────────────────────────── */
+  function renderTactique() {
+    const formation = E.formationOf(state);
+    const players = E.lineupPlayers(state);
+    const starters = players.filter(Boolean);
+    const bench = E.squadOf(state).filter(p => !state.lineup.includes(p.id) && p.injury === 0).sort((a, b) => b.overall - a.overall).slice(0, 8);
+    const avg = starters.length ? Math.round(starters.reduce((a, p) => a + p.overall, 0) / starters.length) : 0;
+    const fit = starters.length ? Math.round(starters.reduce((a, p) => a + p.fitness, 0) / starters.length) : 0;
+    const strengths = E.strengthFor(state, state.clubId, true);
+
+    const slots = formation.slots.map((slot, i) => {
+      const p = players[i];
+      return '<div class="pitch-slot" style="left:' + slot.x + '%;top:' + slot.y + '%">' +
+        '<button type="button" class="player-token ' + (p ? '' : 'empty') + '" data-action="slot-open" data-slot="' + i + '" title="' + (p ? esc(p.name) : 'Choisir un joueur') + '">' +
+          '<span class="tok-role">' + slot.label + '</span>' +
+          (p ? p.shirt : '+') +
+          (p ? '<span class="tok-ovr">' + p.overall + '</span>' : '') +
+        '</button>' +
+        '<span class="slot-name">' + (p ? esc(shortName(p)) : '—') + '</span>' +
+        '<span class="slot-morale">' + (p ? 'FOR ' + Math.round(p.form) + (p.fitness < 60 ? ' · FATIGUÉ' : '') : 'Poste à pourvoir') + '</span>' +
+      '</div>';
+    }).join('');
+
+    const pitch =
+      '<div class="panel p-3 md:p-4">' +
+        '<div class="pitch">' +
+          '<svg class="lines" viewBox="0 0 100 120" preserveAspectRatio="none" aria-hidden="true">' +
+            '<rect x="2" y="2" width="96" height="116" fill="none" stroke="rgba(255,255,255,.38)" stroke-width=".6"/>' +
+            '<line x1="2" y1="60" x2="98" y2="60" stroke="rgba(255,255,255,.38)" stroke-width=".6"/>' +
+            '<circle cx="50" cy="60" r="11" fill="none" stroke="rgba(255,255,255,.38)" stroke-width=".6"/>' +
+            '<circle cx="50" cy="60" r="1.4" fill="rgba(255,255,255,.55)"/>' +
+            '<rect x="26" y="2" width="48" height="17" fill="none" stroke="rgba(255,255,255,.38)" stroke-width=".6"/>' +
+            '<rect x="38" y="2" width="24" height="7" fill="none" stroke="rgba(255,255,255,.38)" stroke-width=".6"/>' +
+            '<rect x="26" y="101" width="48" height="17" fill="none" stroke="rgba(255,255,255,.38)" stroke-width=".6"/>' +
+            '<rect x="38" y="111" width="24" height="7" fill="none" stroke="rgba(255,255,255,.38)" stroke-width=".6"/>' +
+          '</svg>' + slots +
+        '</div>' +
+        '<p class="mt-2 text-center text-[9px] text-slate-500">Cliquez sur un joueur pour le changer · les consignes modifient la force offensive et défensive.</p>' +
+      '</div>';
+
+    const mentalities = [['defensif', 'Défensif', 'Bloc bas, transitions directes'], ['equilibre', 'Équilibré', 'Jeu maîtrisé, risque calculé'], ['offensif', 'Offensif', 'Pressing haut, prise de risque']];
+
+    const side =
+      '<div class="space-y-4">' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Système de jeu</p><p class="panel-sub">' + formation.desc + '</p></div></div>' +
+          '<div class="p-3 grid grid-cols-2 gap-2">' +
+            Object.keys(D.FORMATIONS).map(key => '<button type="button" data-action="set-formation" data-formation="' + key + '" class="rounded-xl border px-3 py-2.5 text-left transition ' + (key === state.tactics.formation ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700') + '"><span class="block text-[13px] font-bold">' + key + '</span><span class="block text-[8.5px] ' + (key === state.tactics.formation ? 'text-slate-300' : 'text-slate-500') + '">' + D.FORMATIONS[key].desc.split('·')[0].trim() + '</span></button>').join('') +
+          '</div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Consignes</p><p class="panel-sub">État d\'esprit de l\'équipe</p></div></div>' +
+          '<div class="p-3 space-y-2">' +
+            mentalities.map(m => '<button type="button" data-action="set-mentality" data-mentality="' + m[0] + '" class="w-full flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition ' + (state.tactics.mentality === m[0] ? 'border-amber-300 bg-amber-50' : 'border-slate-200 bg-white hover:bg-slate-50') + '"><span class="w-8 h-8 rounded-lg grid place-items-center ' + (state.tactics.mentality === m[0] ? 'bg-amber-400 text-slate-950' : 'bg-slate-100 text-slate-500') + '"><i data-lucide="' + (m[0] === 'offensif' ? 'swords' : m[0] === 'defensif' ? 'shield' : 'scale') + '" class="w-4 h-4"></i></span><span class="min-w-0"><span class="block text-[11px] font-semibold text-slate-900">' + m[1] + '</span><span class="block text-[9px] text-slate-500">' + m[2] + '</span></span>' + (state.tactics.mentality === m[0] ? '<i data-lucide="check" class="ml-auto w-4 h-4 text-amber-600"></i>' : '') + '</button>').join('') +
+          '</div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Rendement du onze</p><p class="panel-sub">Estimation de votre force</p></div></div>' +
+          '<div class="p-4 space-y-3">' +
+            statLine('Note moyenne', avg) + statLine('Attaque', Math.round(strengths.attack)) + statLine('Défense', Math.round(strengths.defense)) + statLine('Condition', fit, 'bar--emerald') +
+            '<button type="button" data-action="auto-lineup" class="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-2.5 text-[11px] font-semibold text-white transition"><i data-lucide="wand-2" class="w-3.5 h-3.5"></i> Composition automatique</button>' +
+          '</div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Sur le banc</p><p class="panel-sub">Les meilleures options</p></div></div><div class="p-2">' +
+          (bench.length ? bench.map(p => '<button type="button" data-action="open-player" data-pid="' + p.id + '" data-context="squad" class="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-50 text-left"><span class="w-5 text-[9px] font-bold text-slate-400 text-right">' + p.shirt + '</span>' + ovrBadge(p.overall) + '<span class="min-w-0 flex-1"><span class="block text-[10.5px] font-semibold text-slate-800 truncate">' + esc(p.name) + '</span><span class="block text-[8.5px] text-slate-400">' + D.ROLE_NAMES[p.pos] + ' · ' + Math.round(p.form) + ' FOR</span></span>' + posBadge(p.pos) + '</button>').join('') : '<p class="text-[10px] text-slate-500 p-2">Aucun remplaçant disponible.</p>') +
+        '</div></div>' +
+      '</div>';
+
+    $('#view-tactique').innerHTML = '<div class="grid grid-cols-1 xl:grid-cols-3 gap-4"><div class="xl:col-span-2">' + pitch + '</div>' + side + '</div>';
+  }
+
+  function statLine(label, value, color) {
+    return '<div><div class="flex items-center justify-between mb-1"><span class="text-[10px] font-semibold text-slate-600">' + label + '</span><span class="text-[11px] font-bold text-slate-900 tabular-nums">' + value + '</span></div>' + bar(value, color || '') + '</div>';
+  }
+
+  /* ── Matchs ─────────────────────────────────────────────── */
+  function renderMatchs() {
+    const table = E.userRow(state);
+    const from = showAllCalendar ? 1 : Math.max(1, state.round - 1);
+    const to = showAllCalendar ? E.ROUNDS : Math.min(E.ROUNDS, state.round + 2);
+
+    let roundsHtml = '';
+    for (let r = from; r <= to; r++) {
+      const fixtures = state.fixtures.filter(f => f.round === r);
+      const isNext = r === state.round + 1 && !state.seasonOver;
+      roundsHtml += '<div class="border-b border-slate-100 last:border-0">' +
+        '<div class="flex items-center gap-2 px-4 py-2 ' + (isNext ? 'bg-amber-50/60' : 'bg-slate-50/60') + '"><span class="text-[9px] font-bold uppercase tracking-wider text-slate-500">Journée ' + r + '</span>' + (isNext ? '<span class="text-[8px] font-bold text-amber-700 bg-amber-100 border border-amber-200 rounded-full px-1.5 py-0.5">À VENIR</span>' : '') + '<span class="ml-auto text-[8.5px] text-slate-400">' + fixtures.filter(f => f.played).length + '/6 joués</span></div>' +
+        fixtures.map(f => {
+          const home = clubOf(f.home), away = clubOf(f.away);
+          const mine = f.home === state.clubId || f.away === state.clubId;
+          return '<div class="flex items-center gap-2 px-4 py-1.5 border-t border-slate-50 ' + (mine ? 'bg-amber-50/40' : '') + '">' +
+            '<div class="flex items-center gap-1.5 flex-1 min-w-0 justify-end text-right">' + (mine && f.home === state.clubId ? '<i data-lucide="chevron-right" class="w-3 h-3 text-amber-500"></i>' : '') + '<span class="text-[10px] font-semibold text-slate-700 truncate">' + esc(home.name) + '</span>' + crest(home, 'xs') + '</div>' +
+            '<div class="w-[52px] text-center shrink-0"><span class="text-[10px] font-bold text-slate-900 tabular-nums">' + (f.played ? f.hg + ' - ' + f.ag : '—') + '</span></div>' +
+            '<div class="flex items-center gap-1.5 flex-1 min-w-0">' + crest(away, 'xs') + '<span class="text-[10px] font-semibold text-slate-700 truncate">' + esc(away.name) + '</span>' + (mine && f.away === state.clubId ? '<i data-lucide="chevron-left" class="w-3 h-3 text-amber-500"></i>' : '') + '</div>' +
+          '</div>';
+        }).join('') +
+      '</div>';
+    }
+
+    $('#view-matchs').innerHTML =
+      '<div class="grid grid-cols-1 xl:grid-cols-3 gap-4">' +
+        '<div class="xl:col-span-2 space-y-4">' + nextMatchCard() +
+          '<div class="panel overflow-hidden"><div class="panel-head"><div><p class="panel-title">Calendrier</p><p class="panel-sub">Euro Ligue · ' + E.ROUNDS + ' journées</p></div><button type="button" data-action="toggle-calendar" class="ml-auto text-[10px] font-semibold text-slate-600 hover:text-slate-900">' + (showAllCalendar ? 'Réduire' : 'Tout afficher') + '</button></div>' + roundsHtml + '</div>' +
+        '</div>' +
+        '<div class="space-y-4">' +
+          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Votre saison</p><p class="panel-sub">Bilan en cours</p></div></div><div class="p-3">' +
+            '<div class="grid grid-cols-2 gap-2">' +
+              miniStat('Position', ord(table.pos)) + miniStat('Points', table.pts) + miniStat('Buts marqués', table.gf) + miniStat('Buts encaissés', table.ga) + miniStat('Différence', (table.gd > 0 ? '+' : '') + table.gd) + miniStat('Matchs joués', table.mp) +
+            '</div>' +
+            '<div class="mt-3 flex items-center justify-between text-[9px] font-semibold text-slate-500"><span>Objectif : ' + state.objective.label + '</span><span>' + (table.pos <= state.objective.target ? 'Dans les temps' : 'En retard') + '</span></div>' +
+            '<div class="mt-1.5">' + bar(Math.max(0, 100 - Math.abs(table.pos - state.objective.target) * 18), table.pos <= state.objective.target ? 'bar--emerald' : 'bar--amber') + '</div>' +
+          '</div></div>' +
+          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Résultats récents</p></div></div><div class="px-4 py-2">' + userResults(5) + '</div></div>' +
+          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Classement</p></div><button type="button" data-action="nav" data-view="classement" class="ml-auto text-[10px] font-semibold text-slate-500 hover:text-slate-900">Détail</button></div><div class="px-3 py-2">' + miniTable() + '</div></div>' +
+        '</div>' +
+      '</div>';
+  }
+
+  function miniStat(label, value) {
+    return '<div class="rounded-lg border border-slate-100 bg-slate-50/70 px-2.5 py-2"><p class="text-[8px] font-semibold uppercase tracking-wider text-slate-500">' + label + '</p><p class="text-[14px] font-bold text-slate-900 mt-0.5 tabular-nums">' + value + '</p></div>';
+  }
+
+  /* ── Hub Plus ───────────────────────────────────────────── */
+  function renderPlus() {
+    const cards = [
+      ['transferts', 'arrow-left-right', 'emerald', 'Transferts', 'Recrutez sur le marché et vendez vos indésirables.', E.marketList(state).length + ' joueurs disponibles'],
+      ['classement', 'trophy', 'amber', 'Classement', 'Suivez la course au titre et vos concurrents.', 'Vous êtes ' + ord(E.userRow(state).pos)],
+      ['finances', 'landmark', 'blue', 'Finances', 'Budget, masse salariale et compte de résultat.', money(state.budget) + ' en caisse'],
+      ['entrainement', 'dumbbell', 'violet', 'Entraînement', 'Une séance par journée pour faire progresser le groupe.', state.training.usedRound === state.round ? 'Séance déjà effectuée' : 'Séance disponible'],
+      ['club', 'shield', 'indigo', 'Mon club', 'Infrastructures, objectif du président et historique.', 'Stade niveau ' + state.facilities.stade],
+      ['parametres', 'settings', 'slate', 'Paramètres', 'Sauvegarde, export et nouvelle carrière.', 'Sauvegarde automatique']
+    ];
+    const colorMap = {
+      emerald: 'bg-emerald-50 text-emerald-700', amber: 'bg-amber-50 text-amber-700',
+      blue: 'bg-blue-50 text-blue-700', violet: 'bg-violet-50 text-violet-700',
+      indigo: 'bg-indigo-50 text-indigo-700', slate: 'bg-slate-100 text-slate-600'
+    };
+    $('#view-plus').innerHTML =
+      '<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">' +
+        cards.map(c => '<button type="button" data-action="nav" data-view="' + c[0] + '" class="hub-card group"><div class="flex items-start justify-between gap-3"><div class="hub-icon ' + colorMap[c[2]] + '"><i data-lucide="' + c[1] + '" class="w-5 h-5"></i></div><i data-lucide="arrow-up-right" class="w-4 h-4 text-slate-300 group-hover:text-slate-600 transition"></i></div><h3 class="text-[14px] font-semibold text-slate-900 mt-4">' + c[3] + '</h3><p class="text-[11px] text-slate-600 mt-1">' + c[4] + '</p><p class="text-[9.5px] font-semibold text-slate-500 mt-2">' + c[5] + '</p></button>').join('') +
+      '</div>';
+  }
+
+  /* ── Classement ─────────────────────────────────────────── */
+  function renderClassement() {
+    const table = E.tableView(state);
+    const rows = table.map(r => {
+      const me = r.club.id === state.clubId;
+      return '<tr class="' + (me ? 'bg-amber-50' : '') + '">' +
+        '<td class="text-center"><span class="inline-grid place-items-center w-6 h-6 rounded-md text-[10px] font-bold ' + (r.pos === 1 ? 'bg-amber-400 text-slate-950' : r.pos <= 3 ? 'bg-emerald-50 text-emerald-700' : r.pos >= 11 ? 'bg-rose-50 text-rose-600' : 'text-slate-500') + '">' + r.pos + '</span></td>' +
+        '<td><div class="crest-line">' + crest(r.club, 'xs') + '<span class="text-[11px] font-semibold text-slate-900 truncate">' + esc(r.club.name) + (me ? ' <span class="text-[8px] font-bold text-amber-600">VOUS</span>' : '') + '</span></div></td>' +
+        '<td class="ctr num">' + r.mp + '</td><td class="ctr num">' + r.w + '</td><td class="ctr num">' + r.d + '</td><td class="ctr num">' + r.l + '</td>' +
+        '<td class="ctr num">' + r.gf + '</td><td class="ctr num">' + r.ga + '</td><td class="ctr num">' + (r.gd > 0 ? '+' : '') + r.gd + '</td>' +
+        '<td class="ctr"><span class="text-[12px] font-bold text-slate-900 tabular-nums">' + r.pts + '</span></td>' +
+        '<td class="ctr"><div class="flex justify-center gap-0.5">' + formPills(r.form, 5) + '</div></td>' +
+      '</tr>';
+    }).join('');
+
+    const scorers = E.squadOf(state).filter(p => p.pos !== 'GK').sort((a, b) => {
+      const catRank = (p) => p.posCat === 'ATT' ? 3 : p.posCat === 'MIL' ? 2 : 1;
+      return b.goals - a.goals || catRank(b) - catRank(a) || b.overall - a.overall;
+    }).slice(0, 5);
+
+    $('#view-classement').innerHTML =
+      '<div class="grid grid-cols-1 xl:grid-cols-3 gap-4">' +
+        '<div class="xl:col-span-2 panel overflow-hidden"><div class="panel-head"><div><p class="panel-title">Euro Ligue · Saison ' + E.seasonLabel(state) + '</p><p class="panel-sub">Victoire 3 pts · nul 1 pt · les deux derniers sont relégués</p></div></div><div class="overflow-x-auto"><table class="data-table min-w-[680px]"><thead><tr><th class="ctr">#</th><th>Club</th><th class="ctr">J</th><th class="ctr">V</th><th class="ctr">N</th><th class="ctr">D</th><th class="ctr">BP</th><th class="ctr">BC</th><th class="ctr">Diff</th><th class="ctr">Pts</th><th class="ctr">Forme</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>' +
+        '<div class="space-y-4">' +
+          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Vos buteurs</p><p class="panel-sub">Cette saison</p></div></div><div class="p-3">' +
+            (scorers.length ? scorers.map(p => '<div class="flex items-center gap-2 py-1.5 border-b border-slate-100 last:border-0">' + ovrBadge(p.overall) + '<div class="min-w-0 flex-1"><p class="text-[10.5px] font-semibold text-slate-800 truncate">' + esc(p.name) + '</p><p class="text-[8.5px] text-slate-400">' + D.ROLE_NAMES[p.pos] + '</p></div><span class="text-[12px] font-bold text-slate-900 tabular-nums">' + p.goals + '</span></div>').join('') : '<p class="text-[10px] text-slate-500">Aucun but marqué.</p>') +
+          '</div></div>' +
+          '<div class="panel p-4"><p class="text-[10px] font-semibold text-slate-700">Légende</p><div class="mt-2 space-y-1.5 text-[9.5px] text-slate-500"><p class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-sm bg-amber-400"></span> Champion</p><p class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500"></span> Podium</p><p class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500"></span> Zone de relégation</p></div></div>' +
+        '</div>' +
+      '</div>';
+  }
+
+  /* ── Transferts ─────────────────────────────────────────── */
+  function renderTransferts() {
+    const market = E.marketList(state).sort((a, b) => b.player.overall - a.player.overall);
+    const squad = E.squadOf(state).slice().sort((a, b) => b.value - a.value);
+    const starters = new Set(state.lineup.filter(Boolean));
+
+    const cards = market.map(m => {
+      const p = m.player;
+      const from = p.clubId === '__free__' ? null : clubOf(p.clubId);
+      const canAfford = state.budget >= m.price;
+      return '<div class="panel p-3">' +
+        '<div class="flex items-start gap-2.5">' + ovrBadge(p.overall) +
+          '<div class="min-w-0 flex-1"><p class="text-[11.5px] font-semibold text-slate-900 truncate">' + esc(p.name) + '</p><p class="text-[8.5px] text-slate-500">' + natLabel(p.nat) + ' · ' + p.age + ' ans · ' + D.ROLE_NAMES[p.pos] + '</p></div>' +
+          posBadge(p.pos) +
+        '</div>' +
+        '<div class="mt-2 flex items-center gap-1.5 text-[8.5px] text-slate-500">' + (from ? crest(from, 'xs') + '<span class="truncate">' + esc(from.name) + '</span>' : '<span class="chip-stat bg-emerald-50 text-emerald-700">Agent libre</span>') + '</div>' +
+        '<div class="mt-2.5 flex items-center justify-between gap-2"><div><p class="text-[8px] uppercase tracking-wider text-slate-400 font-semibold">Prix</p><p class="text-[12px] font-bold text-slate-900 tabular-nums">' + money(m.price) + '</p>' + (canAfford ? '' : '<p class="text-[8px] font-semibold text-rose-500 mt-0.5">Budget insuffisant</p>') + '</div><button type="button" data-action="buy-player" data-pid="' + p.id + '" class="rounded-lg px-3 py-2 text-[10px] font-bold transition ' + (canAfford ? 'bg-slate-900 hover:bg-slate-800 text-white' : 'bg-slate-100 text-slate-400 hover:bg-slate-200') + '" title="' + (canAfford ? 'Recruter ce joueur' : 'Budget insuffisant') + '">Recruter</button></div>' +
+      '</div>';
+    }).join('');
+
+    const sellRows = squad.map(p => '<tr class="row-btn" data-action="open-player" data-pid="' + p.id + '" data-context="squad">' +
+      '<td><div class="flex items-center gap-2"><span class="w-5 text-[9px] font-bold text-slate-400 text-right">' + p.shirt + '</span><span class="text-[10.5px] font-semibold text-slate-900">' + esc(p.name) + '</span></div></td>' +
+      '<td>' + posBadge(p.pos) + '</td><td class="ctr">' + ovrBadge(p.overall) + '</td>' +
+      '<td class="num">' + p.age + '</td><td class="num">' + money(p.value) + '</td>' +
+      '<td class="ctr">' + (starters.has(p.id) ? '<span class="text-[8px] font-bold text-emerald-700">XI</span>' : '<span class="text-[8px] text-slate-400">Banc</span>') + '</td>' +
+      '<td class="ctr"><span class="text-[9px] font-semibold text-slate-600">' + money(Math.round(p.value * 0.78 / 10000) * 10000) + '</span></td></tr>').join('');
+
+    $('#view-transferts').innerHTML =
+      '<div class="page-bar"><div class="flex items-center gap-2"><span class="chip-stat bg-emerald-50 text-emerald-800"><i data-lucide="wallet" class="w-3.5 h-3.5"></i> Budget : ' + money(state.budget) + '</span><span class="chip-stat bg-slate-100 text-slate-600">' + E.squadOf(state).length + ' / 26 joueurs</span></div>' +
+        '<button type="button" data-action="refresh-market" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-3 py-2 text-[10px] font-semibold text-slate-700"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Actualiser le marché</button></div>' +
+      '<h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">Joueurs disponibles</h3>' +
+      '<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">' + (cards || '<p class="text-[11px] text-slate-500">Le marché est vide.</p>') + '</div>' +
+      '<div class="panel mt-5 overflow-hidden"><div class="panel-head"><div><p class="panel-title">Vendre un joueur</p><p class="panel-sub">Prix de vente estimé · 78 % de la valeur</p></div><span class="ml-auto text-[9px] text-slate-400">Minimum 17 joueurs dans l\'effectif</span></div>' +
+        '<div class="overflow-x-auto"><table class="data-table min-w-[620px]"><thead><tr><th>Joueur</th><th>Poste</th><th class="ctr">Note</th><th class="num">Âge</th><th class="num">Valeur</th><th class="ctr">Statut</th><th class="num">Offre</th></tr></thead><tbody>' + sellRows + '</tbody></table></div></div>';
+  }
+
+  /* ── Finances ───────────────────────────────────────────── */
+  function renderFinances() {
+    const club = clubOf(state.clubId);
+    const squad = E.squadOf(state);
+    const wages = squad.reduce((a, p) => a + p.wage, 0);
+    const value = squad.reduce((a, p) => a + p.value, 0);
+    const attend = Math.round(club.stadium * 0.78 * (1 + 0.08 * (state.facilities.stade - 1)));
+    const gate = Math.round(attend * club.ticket * 0.55);
+    const tx = state.transactions.slice(0, 24);
+
+    const txRows = tx.length ? tx.map(t => {
+      const positive = t.amount >= 0;
+      return '<div class="flex items-center gap-2.5 py-2 border-b border-slate-100 last:border-0">' +
+        '<span class="w-7 h-7 rounded-lg grid place-items-center ' + (positive ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600') + '"><i data-lucide="' + (t.icon || 'euro') + '" class="w-3.5 h-3.5"></i></span>' +
+        '<div class="min-w-0 flex-1"><p class="text-[10.5px] font-semibold text-slate-800 truncate">' + esc(t.label) + '</p><p class="text-[8px] text-slate-400">Journée ' + t.round + '</p></div>' +
+        '<span class="text-[11px] font-bold tabular-nums ' + (positive ? 'text-emerald-600' : 'text-rose-600') + '">' + (positive ? '+' : '') + money(t.amount) + '</span>' +
+      '</div>';
+    }).join('') : '<p class="text-[11px] text-slate-500 py-3">Aucune opération pour le moment. Jouez un match pour générer des revenus.</p>';
+
+    $('#view-finances').innerHTML =
+      '<div class="grid grid-cols-2 xl:grid-cols-4 gap-2.5 mb-4">' +
+        financeTile('Budget disponible', money(state.budget), 'Trésorerie du club', 'wallet', 'emerald') +
+        financeTile('Masse salariale', money(wages), 'par semaine', 'users', 'amber') +
+        financeTile('Valeur de l\'effectif', money(value), squad.length + ' joueurs sous contrat', 'trending-up', 'blue') +
+        financeTile('Recette domicile', money(gate), attend.toLocaleString('fr-FR') + ' spectateurs', 'ticket', 'violet') +
+      '</div>' +
+      '<div class="grid grid-cols-1 xl:grid-cols-3 gap-4">' +
+        '<div class="xl:col-span-2 panel overflow-hidden"><div class="panel-head"><div><p class="panel-title">Compte de résultat</p><p class="panel-sub">Les dernières opérations du club</p></div><span class="ml-auto chip-stat bg-slate-100 text-slate-600">' + state.transactions.length + ' écritures</span></div><div class="px-4 py-2 max-h-[520px] overflow-y-auto">' + txRows + '</div></div>' +
+        '<div class="space-y-4">' +
+          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Budget transferts</p></div></div><div class="p-4"><p class="text-[26px] font-bold text-slate-900 leading-none">' + money(state.budget) + '</p><p class="text-[9.5px] text-slate-500 mt-1">Disponible immédiatement</p><div class="mt-3">' + bar(Math.min(100, state.budget / 20000000 * 100), 'bar--emerald') + '</div><div class="mt-3 space-y-1.5 text-[9.5px] text-slate-500"><div class="flex justify-between"><span>Salaires / semaine</span><span class="font-semibold text-slate-800">' + money(wages) + '</span></div><div class="flex justify-between"><span>Sponsors / match</span><span class="font-semibold text-emerald-600">+' + money(105000 + club.rating * 2600) + '</span></div><div class="flex justify-between"><span>Billetterie / match</span><span class="font-semibold text-emerald-600">+' + money(gate) + '</span></div></div></div></div>' +
+          '<div class="panel p-4"><div class="flex items-center gap-2"><i data-lucide="info" class="w-4 h-4 text-slate-400"></i><p class="text-[10px] font-semibold text-slate-700">Comment gagner de l\'argent ?</p></div><p class="text-[9.5px] text-slate-500 mt-1.5 leading-relaxed">Les matchs à domicile rapportent la billetterie. Les sponsors versent une somme à chaque journée. Vendez des joueurs ou montez au classement pour décrocher de grosses primes de fin de saison.</p></div>' +
+        '</div>' +
+      '</div>';
+  }
+
+  function financeTile(label, value, sub, icon, color) {
+    const colors = { emerald: 'text-emerald-700 bg-emerald-50', amber: 'text-amber-700 bg-amber-50', blue: 'text-blue-700 bg-blue-50', violet: 'text-violet-700 bg-violet-50' };
+    return '<div class="panel p-3.5"><div class="flex items-start gap-2.5"><span class="w-8 h-8 rounded-lg grid place-items-center ' + colors[color] + '"><i data-lucide="' + icon + '" class="w-4 h-4"></i></span><div class="min-w-0"><p class="text-[8.5px] font-semibold uppercase tracking-wider text-slate-500">' + label + '</p><p class="text-[15px] font-bold text-slate-900 mt-0.5 tabular-nums truncate">' + value + '</p><p class="text-[8.5px] text-slate-400 mt-0.5">' + sub + '</p></div></div></div>';
+  }
+
+  /* ── Entraînement ───────────────────────────────────────── */
+  function renderEntrainement() {
+    const used = state.training.usedRound === state.round;
+    const squad = E.squadOf(state).slice().sort((a, b) => a.fitness - b.fitness);
+    const focuses = Object.keys(E.TRAINING_FOCUS);
+    const f = E.TRAINING_FOCUS[state.training.focus] || E.TRAINING_FOCUS.attaque;
+
+    const focusCards = focuses.map(key => {
+      const item = E.TRAINING_FOCUS[key];
+      const on = state.training.focus === key;
+      return '<button type="button" data-action="set-training-focus" data-focus="' + key + '" class="rounded-xl border p-3 text-left transition ' + (on ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white hover:bg-slate-50') + '"><div class="flex items-center gap-2"><span class="w-7 h-7 rounded-lg grid place-items-center ' + (on ? 'bg-white/10 text-amber-300' : 'bg-slate-100 text-slate-500') + '"><i data-lucide="' + item.icon + '" class="w-3.5 h-3.5"></i></span><span class="text-[11px] font-bold">' + item.label + '</span></div><p class="text-[8.5px] mt-1.5 ' + (on ? 'text-slate-300' : 'text-slate-500') + '">' + item.desc + '</p></button>';
+    }).join('');
+
+    const intensities = [['leger', 'Léger', 'Récupération'], ['normal', 'Normal', 'Progression'], ['intense', 'Intense', 'Risque de fatigue']];
+
+    const conditionRows = squad.slice(0, 12).map(p => '<div class="flex items-center gap-2 py-1.5 border-b border-slate-100 last:border-0">' + ovrBadge(p.overall) + '<div class="min-w-0 flex-1"><div class="flex items-center justify-between gap-2"><p class="text-[10px] font-semibold text-slate-800 truncate">' + esc(p.name) + '</p><span class="text-[9px] font-bold tabular-nums ' + (p.fitness >= 75 ? 'text-emerald-600' : p.fitness >= 55 ? 'text-amber-600' : 'text-rose-600') + '">' + p.fitness + '%</span></div><div class="mt-1">' + bar(p.fitness, p.fitness >= 75 ? 'bar--emerald' : p.fitness >= 55 ? 'bar--amber' : 'bar--rose') + '</div></div>' + (p.injury ? '<span class="text-[7.5px] font-bold text-rose-600">BLESSÉ</span>' : '') + '</div>').join('');
+
+    $('#view-entrainement').innerHTML =
+      '<div class="grid grid-cols-1 xl:grid-cols-3 gap-4">' +
+        '<div class="xl:col-span-2 space-y-4">' +
+          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Programme de la semaine</p><p class="panel-sub">Choisissez un axe de travail prioritaire</p></div><span class="ml-auto chip-stat ' + (used ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700') + '">' + (used ? 'Séance effectuée' : 'Séance disponible') + '</span></div><div class="p-3 grid grid-cols-2 md:grid-cols-3 gap-2">' + focusCards + '</div></div>' +
+          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Intensité</p><p class="panel-sub">Plus intense = plus de progrès, mais plus de fatigue</p></div></div><div class="p-3"><div class="seg">' + intensities.map(i => '<button type="button" data-action="set-training-intensity" data-intensity="' + i[0] + '" class="' + (state.training.intensity === i[0] ? 'is-on' : '') + '">' + i[1] + '</button>').join('') + '</div><div class="mt-3 flex flex-wrap items-center justify-between gap-2"><p class="text-[10px] text-slate-500">Focus : <b class="text-slate-800">' + f.label + '</b> · ' + (state.training.intensity === 'intense' ? '+2 attributs, fatigue élevée' : state.training.intensity === 'leger' ? '+1 attribut, récupération douce' : '+1 attribut, fatigue modérée') + '</p><button type="button" data-action="train" class="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 px-4 py-2.5 text-[11px] font-bold text-white transition ' + (used ? 'opacity-50 cursor-not-allowed' : '') + '"><i data-lucide="play" class="w-3.5 h-3.5"></i> ' + (used ? 'Séance déjà faite' : 'Lancer la séance') + '</button></div></div></div>' +
+          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Condition physique</p><p class="panel-sub">Les joueurs les plus entamés</p></div></div><div class="px-4 py-2">' + conditionRows + '</div></div>' +
+        '</div>' +
+        '<div class="space-y-4">' +
+          '<div class="panel p-4"><div class="flex items-center gap-2"><i data-lucide="lightbulb" class="w-4 h-4 text-amber-500"></i><p class="text-[10px] font-semibold text-slate-800">Conseil du préparateur</p></div><p class="text-[9.5px] text-slate-500 mt-1.5 leading-relaxed">Faites tourner votre effectif : un joueur à moins de 60 % de condition perd en efficacité le jour du match. Le centre d\'entraînement (niveau ' + state.facilities.entrainement + ') améliore les gains.</p></div>' +
+          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Progression</p></div></div><div class="p-4 space-y-3">' + statLine('Séances effectuées', state.training.sessions, 'bar--emerald') + statLine('Niveau du centre', state.facilities.entrainement + ' / 5', 'bar--amber') + '<p class="text-[9px] text-slate-500">Bilan du groupe : ' + Math.round(squad.reduce((a, p) => a + p.overall, 0) / Math.max(1, squad.length)) + ' OVR moyen · ' + Math.round(squad.reduce((a, p) => a + p.fitness, 0) / Math.max(1, squad.length)) + ' % de condition.</p></div></div>' +
+        '</div>' +
+      '</div>';
+  }
+
+  /* ── Mon club ───────────────────────────────────────────── */
+  function renderClub() {
+    const club = clubOf(state.clubId);
+    const row = E.userRow(state);
+    const facilityKeys = Object.keys(E.FACILITIES);
+    const facilities = facilityKeys.map(key => {
+      const f = E.FACILITIES[key];
+      const lvl = state.facilities[key];
+      const cost = E.facilityCost(state, key);
+      const max = lvl >= 5;
+      return '<div class="panel p-4"><div class="flex items-start gap-3"><span class="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 grid place-items-center"><i data-lucide="' + f.icon + '" class="w-4 h-4"></i></span><div class="min-w-0 flex-1"><div class="flex items-center justify-between gap-2"><p class="text-[11.5px] font-semibold text-slate-900">' + f.label + '</p><span class="text-[9px] font-bold text-slate-500">Niv. ' + lvl + ' / 5</span></div><p class="text-[9px] text-slate-500 mt-1">' + f.desc + '</p><div class="mt-2">' + bar(lvl * 20, 'bar--emerald') + '</div><div class="mt-2.5 flex items-center justify-between"><span class="text-[9.5px] text-slate-500">' + (max ? 'Niveau maximal' : 'Prochain niveau : ' + money(cost)) + '</span><button type="button" data-action="upgrade" data-facility="' + key + '" class="rounded-lg px-2.5 py-1.5 text-[9.5px] font-bold transition ' + (max ? 'bg-slate-100 text-slate-400' : state.budget >= cost ? 'bg-slate-900 hover:bg-slate-800 text-white' : 'bg-slate-100 text-slate-400') + '" ' + (max ? 'disabled' : '') + '>' + (max ? 'Max' : 'Améliorer') + '</button></div></div></div></div>';
+    }).join('');
+
+    const history = state.history.length ? state.history.slice().reverse().map(h => '<div class="flex items-center gap-2 py-2 border-b border-slate-100 last:border-0"><span class="text-[10px] font-bold text-slate-400 tabular-nums w-12">' + h.season + '</span><span class="text-[10px] font-semibold text-slate-800 flex-1">' + ordPlace(h.pos) + ' place</span><span class="text-[9px] text-slate-500">' + ptsLabel(h.pts) + '</span><span class="text-[9px] text-slate-400">' + money(h.prize) + '</span></div>').join('') : '<p class="text-[10px] text-slate-500 py-2">Votre première saison est en cours.</p>';
+
+    $('#view-club').innerHTML =
+      '<div class="hero p-5 mb-4"><div class="relative z-[1] flex flex-wrap items-center gap-4">' + crest(club, 'xl') + '<div class="flex-1 min-w-[200px]"><p class="text-[9px] font-bold uppercase tracking-[.2em] text-amber-300">' + club.country + ' · ' + club.city + '</p><h3 class="text-[22px] font-bold mt-1">' + esc(club.name) + '</h3><p class="text-[11px] text-slate-300 mt-1">Manager : ' + esc(state.manager) + ' · Réputation ' + state.reputation + ' · ' + ptsLabel(row.pts) + ' cette saison</p></div><div class="grid grid-cols-2 gap-2 w-full lg:w-auto"><div class="hero-stat"><p class="hero-stat__label">Objectif</p><p class="hero-stat__value">' + state.objective.label + '</p><p class="hero-stat__sub">' + ord(state.objective.target) + ' minimum</p></div><div class="hero-stat"><p class="hero-stat__label">Conseil</p><p class="hero-stat__value">' + state.board + ' %</p><p class="hero-stat__sub">confiance</p></div></div></div></div>' +
+      '<div class="grid grid-cols-1 xl:grid-cols-3 gap-4">' +
+        '<div class="xl:col-span-2 space-y-4"><div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' + facilities + '</div>' +
+          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Le mot du président</p><p class="panel-sub">Attentes pour la saison</p></div></div><div class="p-4 text-[10.5px] text-slate-600 leading-relaxed"><p>« ' + state.objective.text + ' Nous vous avons donné les moyens de vos ambitions : ' + money(state.budget) + ' de budget et un effectif de ' + E.squadOf(state).length + ' joueurs. Le conseil suivra vos résultats de près. »</p><p class="mt-2 text-[9px] text-slate-400">— La direction du ' + esc(club.name) + '</p></div></div>' +
+        '</div>' +
+        '<div class="space-y-4"><div class="panel"><div class="panel-head"><div><p class="panel-title">Palmarès du club</p><p class="panel-sub">Vos saisons</p></div></div><div class="px-4 py-2">' + history + '</div></div>' +
+          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Infos club</p></div></div><div class="p-4 space-y-2 text-[10px]"><div class="flex justify-between"><span class="text-slate-500">Stade</span><span class="font-semibold text-slate-800">' + club.stadium.toLocaleString('fr-FR') + ' places</span></div><div class="flex justify-between"><span class="text-slate-500">Prix des places</span><span class="font-semibold text-slate-800">' + club.ticket + ' €</span></div><div class="flex justify-between"><span class="text-slate-500">Couleurs</span><span class="font-semibold text-slate-800 inline-flex items-center gap-1"><i class="w-3 h-3 rounded-sm inline-block border border-slate-200" style="background:' + club.c1 + '"></i><i class="w-3 h-3 rounded-sm inline-block border border-slate-200" style="background:' + club.c2 + '"></i></span></div><div class="flex justify-between"><span class="text-slate-500">Saison</span><span class="font-semibold text-slate-800">' + E.seasonLabel(state) + '</span></div></div></div></div>' +
+      '</div>';
+  }
+
+  /* ── Paramètres ─────────────────────────────────────────── */
+  function renderParametres() {
+    $('#view-parametres').innerHTML =
+      '<div class="grid grid-cols-1 xl:grid-cols-2 gap-4">' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Sauvegarde</p><p class="panel-sub">Votre partie est enregistrée dans ce navigateur</p></div></div><div class="p-4">' +
+          '<div class="flex items-center gap-2 text-[10px] text-slate-600"><i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-500"></i> Sauvegarde automatique active</div>' +
+          '<div class="mt-1 text-[9px] text-slate-400">Dernière sauvegarde : ' + new Date(state.updatedAt || Date.now()).toLocaleString('fr-FR') + '</div>' +
+          '<div class="mt-4 flex flex-wrap gap-2"><button type="button" data-action="save-now" class="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-2 text-[10.5px] font-semibold text-white"><i data-lucide="save" class="w-3.5 h-3.5"></i> Sauvegarder</button>' +
+          '<button type="button" data-action="export-save" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-3 py-2 text-[10.5px] font-semibold text-slate-700"><i data-lucide="download" class="w-3.5 h-3.5"></i> Exporter</button></div>' +
+        '</div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Carrière</p><p class="panel-sub">Informations du manager</p></div></div><div class="p-4 space-y-2 text-[10.5px]"><div class="flex justify-between"><span class="text-slate-500">Manager</span><span class="font-semibold text-slate-800">' + esc(state.manager) + '</span></div><div class="flex justify-between"><span class="text-slate-500">Club</span><span class="font-semibold text-slate-800">' + esc(clubOf(state.clubId).name) + '</span></div><div class="flex justify-between"><span class="text-slate-500">Saison</span><span class="font-semibold text-slate-800">' + E.seasonLabel(state) + '</span></div><div class="flex justify-between"><span class="text-slate-500">Journée</span><span class="font-semibold text-slate-800">' + Math.min(state.round + 1, E.ROUNDS) + ' / ' + E.ROUNDS + '</span></div></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Nouvelle carrière</p><p class="panel-sub">Cette action efface la partie en cours</p></div></div><div class="p-4"><p class="text-[10px] text-slate-500">Commencez avec un autre club ou un autre manager. La sauvegarde actuelle sera supprimée définitivement.</p><button type="button" data-action="reset-game" class="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-2 text-[10.5px] font-bold text-white"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Recommencer une carrière</button></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 1.0</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>Les clubs, joueurs et compétitions sont fictifs. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
+      '</div>';
+  }
+
+  /* ── Modale joueur ──────────────────────────────────────── */
+  function openPlayer(pid, context) {
+    const p = E.playerById(state, pid);
+    if (!p) return;
+    const club = p.clubId === '__free__' ? null : clubOf(p.clubId);
+    const isMine = p.clubId === state.clubId;
+    const starter = state.lineup.includes(p.id);
+    const attrs = p.pos === 'GK'
+      ? [['Réflexes', p.attrs.reflexes], ['Prise de balle', p.attrs.handling], ['Pied', p.attrs.pass], ['Physique', p.attrs.physical]]
+      : [['Vitesse', p.attrs.pace], ['Tir', p.attrs.shoot], ['Passe', p.attrs.pass], ['Dribble', p.attrs.dribble], ['Défense', p.attrs.defend], ['Physique', p.attrs.physical]];
+
+    const marketEntry = state.market.find(m => m.pid === pid);
+    let action = '';
+    if (isMine) {
+      action = '<button type="button" data-action="sell-player" data-pid="' + p.id + '" class="w-full rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 px-3 py-2.5 text-[11px] font-bold text-rose-700 transition">Vendre pour ' + money(Math.round(p.value * 0.78 / 10000) * 10000) + '</button>';
+    } else if (marketEntry) {
+      action = '<button type="button" data-action="buy-player" data-pid="' + p.id + '" class="w-full rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-2.5 text-[11px] font-bold text-white transition">Recruter pour ' + money(marketEntry.price) + '</button>';
+    }
+
+    $('#player-modal-card').innerHTML =
+      '<div class="relative overflow-hidden rounded-t-[18px] bg-gradient-to-br from-slate-900 to-slate-800 p-5 text-white">' +
+        '<button type="button" data-action="modal-close" class="absolute top-3 right-3 w-8 h-8 rounded-full grid place-items-center bg-white/10 hover:bg-white/20 transition" aria-label="Fermer"><i data-lucide="x" class="w-4 h-4"></i></button>' +
+        '<div class="flex items-center gap-3.5">' +
+          '<div class="w-14 h-14 rounded-2xl bg-white/10 border border-white/15 grid place-items-center text-[20px] font-extrabold">' + p.shirt + '</div>' +
+          '<div class="min-w-0"><p class="text-[9px] font-bold uppercase tracking-[.18em] text-amber-300">' + D.ROLE_NAMES[p.pos] + ' · ' + natLabel(p.nat) + '</p><h3 class="text-[19px] font-bold leading-tight mt-0.5 truncate">' + esc(p.name) + '</h3><div class="mt-1 flex items-center gap-2 text-[10px] text-slate-300">' + (isMine ? '<span>Titulaire du club</span>' : club ? '<span class="truncate">' + esc(club.name) + '</span>' : '<span>Agent libre</span>') + '<span>·</span><span>' + p.age + ' ans</span></div></div>' +
+        '</div>' +
+        '<div class="mt-4 grid grid-cols-4 gap-2 text-center">' +
+          '<div><p class="text-[7.5px] font-bold uppercase tracking-wider text-slate-400">Note</p><p class="text-[18px] font-extrabold text-amber-300">' + p.overall + '</p></div>' +
+          '<div><p class="text-[7.5px] font-bold uppercase tracking-wider text-slate-400">Potentiel</p><p class="text-[18px] font-extrabold">' + p.potential + '</p></div>' +
+          '<div><p class="text-[7.5px] font-bold uppercase tracking-wider text-slate-400">Valeur</p><p class="text-[13px] font-bold mt-1">' + money(p.value) + '</p></div>' +
+          '<div><p class="text-[7.5px] font-bold uppercase tracking-wider text-slate-400">Salaire</p><p class="text-[13px] font-bold mt-1">' + money(p.wage) + '</p></div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="p-5 space-y-4">' +
+        '<div class="grid grid-cols-3 gap-2 text-center">' +
+          '<div class="rounded-lg border border-slate-100 bg-slate-50 px-2 py-2"><p class="text-[8px] uppercase tracking-wider text-slate-500 font-semibold">Forme</p><p class="text-[14px] font-bold text-slate-900">' + Math.round(p.form) + '</p></div>' +
+          '<div class="rounded-lg border border-slate-100 bg-slate-50 px-2 py-2"><p class="text-[8px] uppercase tracking-wider text-slate-500 font-semibold">Condition</p><p class="text-[14px] font-bold text-slate-900">' + p.fitness + '%</p></div>' +
+          '<div class="rounded-lg border border-slate-100 bg-slate-50 px-2 py-2"><p class="text-[8px] uppercase tracking-wider text-slate-500 font-semibold">Moral</p><p class="text-[14px] font-bold text-slate-900">' + p.morale + '</p></div>' +
+        '</div>' +
+        '<div><p class="text-[9px] font-bold uppercase tracking-wider text-slate-500 mb-2">Attributs</p><div class="grid grid-cols-2 gap-x-4 gap-y-2.5">' +
+          attrs.map(a => '<div><div class="flex items-center justify-between mb-1"><span class="text-[9.5px] text-slate-600">' + a[0] + '</span><span class="text-[10px] font-bold text-slate-900">' + a[1] + '</span></div>' + bar(a[1], a[1] >= 78 ? 'bar--emerald' : a[1] >= 62 ? 'bar--amber' : 'bar--rose') + '</div>').join('') +
+        '</div></div>' +
+        '<div class="grid grid-cols-3 gap-2 text-center border-t border-slate-100 pt-3">' +
+          '<div><p class="text-[8px] uppercase tracking-wider text-slate-400 font-semibold">Matchs</p><p class="text-[13px] font-bold">' + p.apps + '</p></div>' +
+          '<div><p class="text-[8px] uppercase tracking-wider text-slate-400 font-semibold">Buts</p><p class="text-[13px] font-bold">' + p.goals + '</p></div>' +
+          '<div><p class="text-[8px] uppercase tracking-wider text-slate-400 font-semibold">Note moy.</p><p class="text-[13px] font-bold">' + avRating(p) + '</p></div>' +
+        '</div>' +
+        '<div class="flex items-center justify-between text-[9px] text-slate-500"><span>Contrat : ' + p.contract + ' an(s)</span>' + (isMine ? '<span>' + (starter ? 'Dans le onze' : 'Sur le banc') + '</span>' : '') + '</div>' +
+        (action ? '<div>' + action + '</div>' : '') +
+      '</div>';
+    showModal('player-modal');
+  }
+
+  function openSlotPicker(index) {
+    const formation = E.formationOf(state);
+    const slot = formation.slots[index];
+    if (!slot) return;
+    const squad = E.squadOf(state).filter(p => p.injury === 0);
+    const slotCat = D.POS_CAT[slot.pos[0]] || 'MIL';
+    const sorted = squad.slice().sort((a, b) => {
+      const score = (p) => p.overall + (slot.pos.includes(p.pos) ? 20 : p.posCat === slotCat ? 6 : -20) + p.form * 0.05;
+      return score(b) - score(a);
+    });
+    const current = state.lineup[index];
+
+    $('#player-modal-card').innerHTML =
+      '<div class="p-5 border-b border-slate-100 flex items-start gap-3"><div class="w-10 h-10 rounded-xl bg-slate-900 text-white grid place-items-center font-bold text-[12px]">' + slot.label + '</div><div class="flex-1"><p class="text-[13px] font-semibold text-slate-900">Choisir un joueur</p><p class="text-[10px] text-slate-500">Poste : ' + D.ROLE_NAMES[slot.pos[0]] + ' · cliquez pour placer</p></div><button type="button" data-action="modal-close" class="w-8 h-8 rounded-full grid place-items-center hover:bg-slate-100" aria-label="Fermer"><i data-lucide="x" class="w-4 h-4 text-slate-500"></i></button></div>' +
+      '<div class="p-2 max-h-[60vh] overflow-y-auto">' +
+        sorted.map(p => '<button type="button" data-action="assign-player" data-slot="' + index + '" data-pid="' + p.id + '" class="pick-row ' + (p.id === current ? 'is-current' : '') + '">' +
+          ovrBadge(p.overall) + posBadge(p.pos) +
+          '<span class="min-w-0 flex-1"><span class="block text-[11px] font-semibold text-slate-900 truncate">' + esc(p.name) + '</span><span class="block text-[9px] text-slate-500">' + Math.round(p.form) + ' FOR · ' + p.fitness + '% cond. · ' + money(p.wage) + '/sem</span></span>' +
+          (p.id === current ? '<i data-lucide="check" class="w-4 h-4 text-amber-600"></i>' : '') +
+        '</button>').join('') +
+      '</div>';
+    showModal('player-modal');
+  }
+
+  function assignSlot(index, pid) {
+    const p = E.playerById(state, pid);
+    if (!p || p.clubId !== state.clubId) return;
+    if (p.injury > 0) { toast('Ce joueur est blessé.', 'error'); return; }
+    const existing = state.lineup.indexOf(pid);
+    const previous = state.lineup[index];
+    state.lineup[index] = pid;
+    if (existing !== -1 && existing !== index) state.lineup[existing] = previous;
+    E.save(state);
+    hideModal('player-modal');
+    renderCurrent();
+    toast(p.name + ' placé dans le onze.');
+  }
+
+  /* ── Match animé ────────────────────────────────────────── */
+  function playMatch() {
+    if (state.seasonOver) { toast('La saison est terminée.', 'warn'); return; }
+    const res = E.playRound(state);
+    if (res.error) { toast(res.error, 'error'); return; }
+    E.save(state);
+    openMatchModal(res);
+    renderHeader();
+  }
+
+  function openMatchModal(res) {
+    const home = clubOf(res.fixture.home);
+    const away = clubOf(res.fixture.away);
+    const result = res.result;
+    const card = $('#match-modal-card');
+    card.innerHTML =
+      '<div class="scoreboard rounded-b-none rounded-t-[18px]">' +
+        '<div class="flex items-center justify-between text-[8.5px] font-semibold uppercase tracking-widest text-slate-400 mb-3"><span>Euro Ligue · Journée ' + res.fixture.round + '</span><span id="match-minute">0\'</span></div>' +
+        '<div class="score-line">' +
+          '<div class="score-team">' + crest(home, 'lg') + '<p class="score-team__name">' + esc(home.name) + '</p></div>' +
+          '<div class="text-center"><div class="score-digits"><span id="score-home">0</span><span class="text-slate-500"> : </span><span id="score-away">0</span></div><p class="text-[8px] text-slate-400 mt-1">xG <span id="xg-home">0.0</span> · <span id="xg-away">0.0</span></p></div>' +
+          '<div class="score-team">' + crest(away, 'lg') + '<p class="score-team__name">' + esc(away.name) + '</p></div>' +
+        '</div>' +
+        '<div class="mt-4"><div class="bar bg-white/10"><span id="match-progress" style="width:0%;background:#f59e0b"></span></div></div>' +
+      '</div>' +
+      '<div class="p-4">' +
+        '<div id="match-events" class="event-feed space-y-0"></div>' +
+        '<div id="match-summary" class="hidden mt-3 rounded-xl bg-slate-50 border border-slate-100 p-3 text-[10.5px] text-slate-600"></div>' +
+        '<div class="mt-3 flex items-center gap-2">' +
+          '<button type="button" data-action="match-close" class="flex-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-3 py-2.5 text-[11px] font-semibold text-slate-700">Passer</button>' +
+          '<button type="button" id="match-continue" data-action="match-close" class="hidden flex-1 rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-2.5 text-[11px] font-bold text-white">Retour au vestiaire</button>' +
+        '</div>' +
+      '</div>';
+    showModal('match-modal');
+
+    document.getElementById('xg-home').textContent = result.xgH.toFixed(1);
+    document.getElementById('xg-away').textContent = result.xgA.toFixed(1);
+
+    const feed = document.getElementById('match-events');
+    const minuteEl = document.getElementById('match-minute');
+    const prog = document.getElementById('match-progress');
+    const scoreHome = document.getElementById('score-home');
+    const scoreAway = document.getElementById('score-away');
+    const events = result.events.slice().sort((a, b) => a.min - b.min);
+    let idx = 0, minute = 0, sh = 0, sa = 0;
+
+    if (matchTimer) { clearInterval(matchTimer); matchTimer = null; }
+
+    const renderEvent = (e) => {
+      const isHome = e.side === 'home';
+      const icon = e.type === 'goal' ? '⚽' : e.type === 'yellow' ? '🟨' : e.type === 'red' ? '🟥' : '🚑';
+      const label = e.type === 'goal'
+        ? '<span class="event-goal">' + esc(e.playerName) + '</span>' + (e.assistName ? ' <span class="text-slate-500">(' + esc(e.assistName) + ')</span>' : '')
+        : esc(e.playerName) + (e.type === 'yellow' ? ' · carton jaune' : e.type === 'red' ? ' · carton rouge' : ' · sort sur blessure');
+      const row = document.createElement('div');
+      row.className = 'event-row';
+      row.innerHTML = '<span class="event-min">' + e.min + '\'</span><span class="text-[12px]">' + icon + '</span><span class="flex-1 min-w-0 ' + (isHome ? '' : 'text-right') + '">' + label + '</span>';
+      feed.appendChild(row);
+      feed.scrollTop = feed.scrollHeight;
+    };
+
+    const tick = () => {
+      minute = Math.min(90, minute + 2);
+      minuteEl.textContent = minute + '\'';
+      prog.style.width = (minute / 90 * 100) + '%';
+      while (idx < events.length && events[idx].min <= minute) {
+        const e = events[idx++];
+        if (e.type === 'goal') {
+          if (e.side === 'home') sh++; else sa++;
+          scoreHome.textContent = sh;
+          scoreAway.textContent = sa;
+        }
+        renderEvent(e);
+      }
+      if (minute >= 90) {
+        clearInterval(matchTimer); matchTimer = null;
+        feed.scrollTop = feed.scrollHeight;
+        const userHome = res.userHome;
+        const gf = userHome ? result.hg : result.ag;
+        const ga = userHome ? result.ag : result.hg;
+        const outcome = gf > ga ? 'Victoire' : gf === ga ? 'Match nul' : 'Défaite';
+        const summary = document.getElementById('match-summary');
+        summary.innerHTML = '<p class="font-semibold text-slate-900">' + outcome + ' ' + gf + ' - ' + ga + '</p><p class="mt-1">' + (gf > ga ? 'Trois points précieux dans la course à l\'objectif.' : gf === ga ? 'Un point pris, il faudra faire mieux la prochaine fois.' : 'Le vestiaire devra réagir dès la prochaine journée.') + '</p>';
+        summary.classList.remove('hidden');
+        document.getElementById('match-continue').classList.remove('hidden');
+        document.querySelector('#match-modal-card [data-action="match-close"]').classList.add('hidden');
+        renderHeader();
+      }
+    };
+    matchTimer = setInterval(tick, 55);
+    tick();
+  }
+
+  /* ── Nouvelles ──────────────────────────────────────────── */
+  function openNews() {
+    const news = state.news;
+    E.markNewsRead(state);
+    E.save(state);
+    renderHeader();
+    $('#news-modal-card').innerHTML =
+      '<div class="p-5 border-b border-slate-100 flex items-start gap-3"><div class="w-10 h-10 rounded-xl bg-slate-900 text-white grid place-items-center"><i data-lucide="bell" class="w-4 h-4"></i></div><div class="flex-1"><p class="text-[13px] font-semibold text-slate-900">Centre de nouvelles</p><p class="text-[10px] text-slate-500">Les dernières informations du club</p></div><button type="button" data-action="news-close" class="w-8 h-8 rounded-full grid place-items-center hover:bg-slate-100" aria-label="Fermer"><i data-lucide="x" class="w-4 h-4 text-slate-500"></i></button></div>' +
+      '<div class="p-2 max-h-[66vh] overflow-y-auto">' + (news.length ? news.map(n => '<div class="p-3 rounded-xl hover:bg-slate-50 border-b border-slate-100 last:border-0"><div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full" style="background:' + (n.tone === 'good' ? '#10b981' : n.tone === 'bad' ? '#f43f5e' : '#94a3b8') + '"></span><p class="text-[11px] font-semibold text-slate-900">' + esc(n.title) + '</p><span class="ml-auto text-[8px] text-slate-400 whitespace-nowrap">' + roundTag(n.round) + '</span></div><p class="mt-1 text-[9.5px] text-slate-500 leading-relaxed">' + esc(n.body) + '</p></div>').join('') : '<p class="p-4 text-[11px] text-slate-500">Aucune nouvelle.</p>') + '</div>';
+    showModal('news-modal');
+  }
+
+  /* ── Écran de démarrage ─────────────────────────────────── */
+  function renderClubGrid() {
+    const grid = $('#start-club-grid');
+    grid.innerHTML = D.CLUBS.map(club =>
+      '<button type="button" class="club-pick ' + (selectedClubId === club.id ? 'is-selected' : '') + '" data-club-id="' + club.id + '">' +
+        crest(club, 'sm') +
+        '<span class="min-w-0 flex-1"><span class="club-pick__name block truncate">' + esc(club.name) + '</span><span class="club-pick__meta block">' + club.city + ' · ' + money(club.budget) + '</span><span class="block mt-0.5">' + stars(club.rating) + '</span></span>' +
+      '</button>').join('');
+  }
+
+  function showStartStep(n) {
+    document.querySelectorAll('[data-start-step]').forEach(el => el.classList.toggle('hidden', el.dataset.startStep !== String(n)));
+    document.querySelectorAll('[data-step-dot]').forEach(el => el.classList.toggle('is-on', Number(el.dataset.stepDot) <= n));
+    $('#start-step-label').textContent = 'Étape ' + n + ' / 3 — ' + (n === 1 ? 'Le manager' : n === 2 ? 'Le club' : 'L\'objectif');
+  }
+
+  function renderRecap() {
+    const club = clubOf(selectedClubId);
+    const name = $('#manager-name').value.trim() || 'Alex Moreau';
+    const objective = E.objectiveFor(club);
+    $('#start-recap').innerHTML =
+      '<div class="rounded-xl border border-white/10 bg-white/[.05] p-4">' +
+        '<div class="flex items-center gap-3">' + crest(club, 'lg') + '<div><p class="text-[9px] font-semibold uppercase tracking-widest text-amber-400">' + club.country + ' · ' + club.city + '</p><p class="text-[15px] font-bold">' + esc(club.name) + '</p><p class="text-[10px] text-slate-400">' + stars(club.rating) + '</p></div></div>' +
+        '<div class="mt-4 grid grid-cols-3 gap-2 text-center">' +
+          '<div class="rounded-lg bg-white/[.06] border border-white/10 p-2"><p class="text-[8px] uppercase tracking-wider text-slate-400">Budget</p><p class="text-[12px] font-bold mt-0.5">' + money(club.budget) + '</p></div>' +
+          '<div class="rounded-lg bg-white/[.06] border border-white/10 p-2"><p class="text-[8px] uppercase tracking-wider text-slate-400">Stade</p><p class="text-[12px] font-bold mt-0.5">' + (club.stadium / 1000) + ' k</p></div>' +
+          '<div class="rounded-lg bg-white/[.06] border border-white/10 p-2"><p class="text-[8px] uppercase tracking-wider text-slate-400">Effectif</p><p class="text-[12px] font-bold mt-0.5">21 joueurs</p></div>' +
+        '</div>' +
+        '<div class="mt-3 rounded-lg bg-amber-400/10 border border-amber-400/25 p-3"><p class="text-[9px] font-bold uppercase tracking-wider text-amber-300">Objectif du président</p><p class="text-[11px] text-slate-200 mt-1">' + objective.text + '</p></div>' +
+        '<p class="text-[9.5px] text-slate-400 mt-3">Manager : <b class="text-slate-200">' + esc(name) + '</b> · Saison 2026-2027 · 12 clubs</p>' +
+      '</div>';
+  }
+
+  function kickoff() {
+    const name = ($('#manager-name').value || '').trim() || 'Alex Moreau';
+    if (!selectedClubId) return;
+    state = E.newGame(name, selectedClubId);
+    E.save(state);
+    startGame();
+    toast('Bienvenue, ' + state.manager + ' ! La saison commence.');
+  }
+
+  function bindStart() {
+    $('#start-next-1').addEventListener('click', () => {
+      const name = ($('#manager-name').value || '').trim();
+      if (!name) { $('#manager-name').focus(); $('#manager-name').classList.add('border-rose-400'); return; }
+      $('#manager-name').classList.remove('border-rose-400');
+      showStartStep(2);
+    });
+    $('#manager-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#start-next-1').click(); });
+    $('#start-club-grid').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-club-id]');
+      if (!btn) return;
+      selectedClubId = btn.dataset.clubId;
+      renderClubGrid();
+      $('#start-next-2').disabled = false;
+    });
+    $('#start-next-2').addEventListener('click', () => {
+      if (!selectedClubId) return;
+      renderRecap();
+      showStartStep(3);
+    });
+    $('#start-back-2').addEventListener('click', () => showStartStep(1));
+    $('#start-back-3').addEventListener('click', () => showStartStep(2));
+    $('#start-kickoff').addEventListener('click', kickoff);
+  }
+
+  function startGame() {
+    $('#start-screen').classList.add('hidden');
+    $('#app-header').classList.remove('hidden');
+    const nav = $('#bottom-nav');
+    nav.classList.remove('hidden');
+    nav.classList.add('flex');
+    $('#mainContent').classList.remove('hidden');
+    renderClubGrid();
+    const params = new URLSearchParams(window.location.search);
+    const wanted = params.get('view');
+    showView(wanted && VIEWS[wanted] ? wanted : 'accueil');
+    if (params.get('play') === '1') setTimeout(playMatch, 500);
+  }
+
+  /* ── Actions ────────────────────────────────────────────── */
+  function bindActions() {
+    document.addEventListener('click', (e) => {
+      const modalClose = e.target.closest('[data-action="modal-close"]');
+      if (modalClose) { hideModal('player-modal'); return; }
+      const newsClose = e.target.closest('[data-action="news-close"]');
+      if (newsClose) { hideModal('news-modal'); return; }
+
+      const actionEl = e.target.closest('[data-action]');
+      if (actionEl) {
+        const action = actionEl.dataset.action;
+        switch (action) {
+          case 'nav': showView(actionEl.dataset.view); return;
+          case 'news-open': openNews(); return;
+          case 'open-player': openPlayer(actionEl.dataset.pid, actionEl.dataset.context); return;
+          case 'slot-open': openSlotPicker(Number(actionEl.dataset.slot)); return;
+          case 'assign-player': assignSlot(Number(actionEl.dataset.slot), actionEl.dataset.pid); return;
+          case 'auto-lineup':
+            state.lineup = E.autoLineup(state); save(); renderCurrent(); toast('Composition automatique appliquée.'); return;
+          case 'set-formation':
+            state.tactics.formation = actionEl.dataset.formation;
+            state.lineup = E.autoLineup(state); save(); renderCurrent(); toast('Système : ' + state.tactics.formation); return;
+          case 'set-mentality':
+            state.tactics.mentality = actionEl.dataset.mentality; save(); renderCurrent(); return;
+          case 'squad-filter': squadFilter = actionEl.dataset.filter; renderCurrent(); return;
+          case 'toggle-calendar': showAllCalendar = !showAllCalendar; renderCurrent(); return;
+          case 'play-match': playMatch(); return;
+          case 'buy-player': {
+            const res = E.buyPlayer(state, actionEl.dataset.pid);
+            if (res.error) toast(res.error, 'error');
+            else { hideModal('player-modal'); renderCurrent(); toast(res.player.name + ' rejoint le club pour ' + money(res.price) + '.'); }
+            return;
+          }
+          case 'sell-player': {
+            const p = E.playerById(state, actionEl.dataset.pid);
+            if (!p) return;
+            const price = Math.round(p.value * 0.78 / 10000) * 10000;
+            if (!window.confirm('Vendre ' + p.name + ' pour ' + money(price) + ' ?')) return;
+            const res = E.sellPlayer(state, p.id);
+            if (res.error) toast(res.error, 'error');
+            else { hideModal('player-modal'); renderCurrent(); toast('Vente de ' + p.name + ' : ' + money(res.price) + '.'); }
+            return;
+          }
+          case 'refresh-market':
+            state.market = E.generateMarket(state); save(); renderCurrent(); toast('Le marché a été actualisé.'); return;
+          case 'train': {
+            const res = E.doTraining(state);
+            if (res.error) toast(res.error, 'warn');
+            else { save(); renderCurrent(); toast('Séance terminée : ' + res.improved + ' joueur(s) en progrès.'); }
+            return;
+          }
+          case 'set-training-focus': state.training.focus = actionEl.dataset.focus; save(); renderCurrent(); return;
+          case 'set-training-intensity': state.training.intensity = actionEl.dataset.intensity; save(); renderCurrent(); return;
+          case 'upgrade': {
+            const res = E.upgradeFacility(state, actionEl.dataset.facility);
+            if (res.error) toast(res.error, 'error');
+            else { save(); renderCurrent(); toast('Travaux terminés (' + money(res.cost) + ').'); }
+            return;
+          }
+          case 'new-season':
+            E.newSeason(state); E.save(state); renderCurrent(); toast('Nouvelle saison lancée !'); return;
+          case 'save-now': save(); toast('Partie sauvegardée.'); return;
+          case 'export-save': {
+            try {
+              const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+              const a = document.createElement('a');
+              a.href = URL.createObjectURL(blob);
+              a.download = 'euro-foot-manager-saison-' + state.season + '.json';
+              document.body.appendChild(a); a.click(); a.remove();
+              setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+              toast('Sauvegarde exportée.');
+            } catch (err) { toast('Export impossible.', 'error'); }
+            return;
+          }
+          case 'reset-game':
+            if (window.confirm('Effacer cette carrière et repartir de zéro ?')) {
+              E.clearSave(); state = null; selectedClubId = null;
+              $('#app-header').classList.add('hidden');
+              const nav = $('#bottom-nav'); nav.classList.add('hidden'); nav.classList.remove('flex');
+              $('#start-screen').classList.remove('hidden');
+              $('#manager-name').value = 'Alex Moreau';
+              renderClubGrid();
+              showStartStep(1);
+              window.scrollTo(0, 0);
+            }
+            return;
+          case 'match-close':
+            if (matchTimer) { clearInterval(matchTimer); matchTimer = null; }
+            hideModal('match-modal');
+            renderCurrent();
+            return;
+        }
+      }
+
+      const viewBtn = e.target.closest('[data-view]');
+      if (viewBtn && !actionEl) { showView(viewBtn.dataset.view); }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      if (!$('#match-modal').classList.contains('hidden')) {
+        if (matchTimer) { clearInterval(matchTimer); matchTimer = null; }
+        hideModal('match-modal'); renderCurrent();
+      } else if (!$('#player-modal').classList.contains('hidden')) hideModal('player-modal');
+      else if (!$('#news-modal').classList.contains('hidden')) hideModal('news-modal');
+    });
+  }
+
+  /* ── Démarrage ──────────────────────────────────────────── */
+  function boot() {
+    bindStart();
+    bindActions();
+    renderClubGrid();
+
+    const saved = E.load();
+    if (saved) {
+      state = saved;
+      if (!state.lineup || !state.lineup.filter(Boolean).length) state.lineup = E.autoLineup(state);
+      startGame();
+      return;
+    }
+
+    // Mode démonstration : ?demo=1 (facultatif, sans sauvegarde existante).
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('demo') === '1') {
+      const clubId = D.CLUB_BY_ID[params.get('club')] ? params.get('club') : 'valmy';
+      state = E.newGame('Alex Moreau', clubId);
+      E.save(state);
+      startGame();
+      return;
+    }
+
+    $('#start-screen').classList.remove('hidden');
+    showStartStep(1);
+    refreshIcons();
+  }
+
+  window.EFM.ui = { boot, showView, openPlayer, toast, get state() { return state; } };
+})();
