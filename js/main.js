@@ -8,6 +8,7 @@ import { LEAGUES } from './data-leagues.js';
 import { generateSquad, squadStrength, squadValue } from './data-squads.js';
 import { countryFlagSVG } from './country-flags.js';
 import { clearSlot, formatSaveDate, listSlots, migrateLegacySave, readSlot, writeSlot } from './save.js';
+import { computeTable, createCareer, fixtureOfRound, isSeasonOver, moneyLabel, playRound, totalRounds, userFixture } from './career.js';
 
 const state = {
   slot: 1,
@@ -126,15 +127,97 @@ function stepSlots() {
   });
 }
 
+
+
+/* ── Tableau de bord de carrière ── */
+function persistCareer() {
+  if (!state.career) return;
+  writeSlot(state.slot, { ...state.career, squad: state.squad });
+}
+
+function renderDashboard() {
+  const league = LEAGUES.find(l => l.id === state.career.leagueId);
+  const club = league ? league.clubs.find(c => c.id === state.career.clubId) : null;
+  if (!league || !club) { stepSlots(); return; }
+  const table = computeTable(state.career, league);
+  const row = table.find(r => r.clubId === club.id) || { points: 0, played: 0 };
+  const pos = table.findIndex(r => r.clubId === club.id) + 1;
+  const fixture = userFixture(state.career);
+  const rival = fixture ? league.clubs.find(c => c.id === (fixture.home === club.id ? fixture.away : fixture.home)) : null;
+  const color = LEAGUE_COLORS[league.id] || '#0f172a';
+  const over = isSeasonOver(state.career);
+  const mini = table.slice(0, 6).map((line, index) => {
+    const me = line.clubId === club.id;
+    return `<div class="efm-rank ${me ? 'is-me' : ''}"><span>${index + 1}</span><b>${line.name}</b><em>${line.points}</em></div>`;
+  }).join('');
+
+  show(shell(`
+    <button type="button" class="efm-back" id="efm-back-slots">← Mes parties</button>
+    <div class="efm-dash__head" style="--club:${color}">
+      <div class="efm-crest" style="background:linear-gradient(140deg, ${color}, #0f172a)">${initialsOf(club.name)}</div>
+      <div>
+        <p class="efm-eyebrow">${countryFlagSVG(league.code, 12)} ${league.name} · Saison ${state.career.season}</p>
+        <h1 class="efm-title">${club.name}</h1>
+        <p class="efm-sub">${state.career.manager} · ${club.stadium} · ${state.career.round > totalRounds(state.career) ? 'Saison terminée' : 'Journée ' + state.career.round + ' / ' + totalRounds(state.career)}</p>
+      </div>
+    </div>
+
+    <div class="efm-stats">
+      <div class="efm-stat"><span>Classement</span><b>${pos}${pos === 1 ? 'er' : 'e'}</b></div>
+      <div class="efm-stat"><span>Points</span><b>${row.points}</b></div>
+      <div class="efm-stat"><span>Matchs</span><b>${row.played}</b></div>
+      <div class="efm-stat"><span>Budget</span><b>${moneyLabel(state.career.money)}</b></div>
+    </div>
+
+    <div class="efm-card">
+      <p class="efm-profile__title">Prochain match</p>
+      ${over ? '<p class="efm-sub">Saison terminée — prépare la suivante.</p>' : `
+        <div class="efm-next">
+          <div><b>${club.name}</b><span>domicile</span></div>
+          <div class="efm-next__vs">VS</div>
+          <div><b>${rival ? rival.name : '—'}</b><span>extérieur</span></div>
+        </div>`}
+      <div class="efm-dash__actions">
+        <button type="button" class="efm-primary" id="efm-play"${over ? ' disabled' : ''}>${over ? 'Saison terminée' : 'Jouer la journée'}</button>
+        <button type="button" class="efm-primary efm-primary--ghost" id="efm-squad">Voir l'effectif</button>
+      </div>
+    </div>
+
+    <div class="efm-card">
+      <p class="efm-profile__title">Classement</p>
+      <div class="efm-ranklist">${mini}</div>
+    </div>
+  `));
+
+  document.getElementById('efm-back-slots')?.addEventListener('click', () => stepSlots());
+  document.getElementById('efm-squad')?.addEventListener('click', () => { state.squadOnly = true; stepSquad(); state.squadOnly = false; });
+  document.getElementById('efm-play')?.addEventListener('click', () => {
+    const outcome = playRound(state.career, league);
+    if (!outcome.played) return;
+    persistCareer();
+    const m = outcome.userMatch;
+    const home = league.clubs.find(c => c.id === m.home);
+    const away = league.clubs.find(c => c.id === m.away);
+    toast(`${home ? home.name : ''} ${m.homeGoals} - ${m.awayGoals} ${away ? away.name : ''}`);
+    setTimeout(() => renderDashboard(), 60);
+  });
+}
+
 function loadCareer(slot) {
-  const career = readSlot(slot);
-  if (!career) { stepSlots(); return; }
+  const saved = readSlot(slot);
+  if (!saved || !saved.fixtures) { stepSlots(); return; }
   state.slot = slot;
-  state.leagueId = career.leagueId;
-  state.clubId = career.clubId;
-  state.manager = career.manager || '';
-  state.squad = Array.isArray(career.squad) ? career.squad : [];
-  stepSquad();
+  state.leagueId = saved.leagueId;
+  state.clubId = saved.clubId;
+  state.manager = saved.manager || '';
+  state.squad = Array.isArray(saved.squad) ? saved.squad : [];
+  state.career = saved;
+  if (!state.squad.length) {
+    const league = LEAGUES.find(l => l.id === saved.leagueId);
+    const club = league ? league.clubs.find(c => c.id === saved.clubId) : null;
+    if (club) state.squad = generateSquad(club);
+  }
+  renderDashboard();
 }
 
 /* ── 1. Choix du pays ── */
@@ -475,19 +558,8 @@ function stepSquad() {
   const league = LEAGUES.find(l => l.id === state.leagueId);
   const club = league.clubs.find(c => c.id === state.clubId);
   state.squad = generateSquad(club);
-  writeSlot(state.slot, {
-    version: 2,
-    createdAt: Date.now(),
-    leagueId: league.id,
-    leagueName: league.name,
-    clubId: club.id,
-    clubName: club.name,
-    manager: state.manager,
-    squad: state.squad,
-    season: 1,
-    round: 1,
-    money: club.budgetM * 1_000_000
-  });
+  state.career = createCareer(league, club, state.manager);
+  writeSlot(state.slot, { ...state.career, squad: state.squad });
   const strength = squadStrength(state.squad);
   const value = squadValue(state.squad);
 
@@ -530,6 +602,7 @@ function stepSquad() {
     </div>`));
 
   bindPlayerRows();
+  if (!state.squadOnly) { renderDashboard(); return; }
   $('#efm-restart').addEventListener('click', () => stepClub());
   document.getElementById('efm-back-slots')?.addEventListener('click', () => stepSlots());
 }
