@@ -1,6 +1,5 @@
 /* ============================================================
-   Thème « Euro Coach » : écran d'accueil clair, cartes en verre
-   blanc, accents ambre/teal — même rendu que le jeu Coach.
+   Thème « Euro Coach » : écran d'accueil photo + verre blanc
    ============================================================ */
 
 #start-screen {
@@ -10,17 +9,100 @@
 
 #start-screen .start-bg {
   background:
-    radial-gradient(900px 520px at 16% 10%, rgba(20, 184, 166, .20), transparent 62%),
-    radial-gradient(820px 500px at 84% 16%, rgba(251, 191, 36, .18), transparent 60%),
-    linear-gradient(180deg, #f8fafc 0%, #eef2f6 100%) !important;
+    linear-gradient(180deg, rgba(248, 250, 252, .58) 0%, rgba(248, 250, 252, .78) 55%, rgba(248, 250, 252, .92) 100%),
+    url('../assets/bg-start.jpg') center / cover no-repeat !important;
   opacity: 1 !important;
 }
 
+/* Barre supérieure façon Euro Coach */
+.efm-topbar {
+  position: absolute;
+  top: 18px;
+  left: 20px;
+  right: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  z-index: 20;
+}
+
+.efm-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 16px 9px 12px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, .86);
+  border: 1px solid rgba(226, 232, 240, .9);
+  box-shadow: 0 10px 30px rgba(15, 23, 42, .10);
+  -webkit-backdrop-filter: blur(14px) saturate(1.05);
+  backdrop-filter: blur(14px) saturate(1.05);
+}
+
+.efm-brand__bar {
+  width: 3px;
+  height: 26px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #f59e0b, #fbbf24);
+}
+
+.efm-brand__title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.15;
+}
+
+.efm-brand__sub {
+  margin: 1px 0 0;
+  font-size: 9px;
+  font-weight: 500;
+  color: #64748b;
+  letter-spacing: .02em;
+}
+
+.efm-topright {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.efm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #334155;
+  background: rgba(255, 255, 255, .88);
+  border: 1px solid rgba(226, 232, 240, .95);
+  box-shadow: 0 8px 22px rgba(15, 23, 42, .08);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.efm-chip--ghost {
+  color: #0f172a;
+}
+
+@media (max-width: 640px) {
+  .efm-topbar { top: 12px; left: 12px; right: 12px; }
+  .efm-brand { padding: 7px 12px 7px 10px; }
+  .efm-brand__title { font-size: 11.5px; }
+  .efm-brand__sub { font-size: 8px; }
+  .efm-chip { padding: 6px 10px; font-size: 10px; }
+}
+
+/* Carte de verre */
 #start-screen .start-card {
   background: rgba(255, 255, 255, .88) !important;
   border-color: rgba(226, 232, 240, .95) !important;
   color: #0f172a !important;
-  box-shadow: 0 18px 50px rgba(15, 23, 42, .10), inset 0 1px 0 rgba(255, 255, 255, .9) !important;
+  box-shadow: 0 18px 50px rgba(15, 23, 42, .12), inset 0 1px 0 rgba(255, 255, 255, .9) !important;
   -webkit-backdrop-filter: blur(16px) saturate(1.04);
   backdrop-filter: blur(16px) saturate(1.04);
 }
