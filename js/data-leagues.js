@@ -5,6 +5,8 @@
    partir de villes réelles pour compléter l'effectif du championnat.
    ============================================================ */
 
+import { REAL_CLUBS } from './data-clubs-real.js';
+
 const CODES = { fr: 'FR', en: 'GB', es: 'ES', it: 'IT', de: 'DE', tr: 'TR', pt: 'PT', nl: 'NL', be: 'BE', sct: 'GB', ch: 'CH', gr: 'GR', pl: 'PL' };
 
 function club(id, country, name, city, stadium, capacity, budget, strength) {
@@ -161,6 +163,24 @@ const RAW = [
 ];
 
 function makeClubs(raw, leagueId, size, core, baseStrength) {
+  const real = REAL_CLUBS[leagueId];
+  if (Array.isArray(real) && real.length) {
+    return real.map((name, index) => {
+      const city = raw.cities[index % raw.cities.length];
+      const strength = Math.max(45, Math.min(90, baseStrength + 18 - Math.round(index * (22 / Math.max(1, real.length)))));
+      return club(
+        leagueId + (index + 1),
+        raw.country,
+        name,
+        city,
+        `${city} Arena`,
+        15000 + (index % 6) * 6000,
+        Math.max(2, Math.round(baseStrength / 8) + (index % 7)),
+        strength
+      );
+    });
+  }
+
   const clubs = [];
   raw.core && core.forEach((row, index) => {
     const [name, city, stadium, capacity, budget, strength] = row;
