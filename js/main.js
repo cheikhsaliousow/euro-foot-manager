@@ -1,13 +1,21 @@
 /* ============================================================
    Euro Foot Manager — base v2
-   Point d'entrée : splash studio puis choix du championnat.
-   L'ancien gameplay (engine.js / data.js / ui.js) est archivé
-   dans legacy/ et n'est plus chargé.
+   Splash → championnat → manager → club → effectif.
+   L'ancien gameplay est archivé dans legacy/.
    ============================================================ */
 
-import { LEAGUES, TOTAL_CLUBS } from './data-leagues.js';
+import { LEAGUES } from './data-leagues.js';
+import { generateSquad, squadStrength, squadValue } from './data-squads.js';
 
-/* ── Splash studio (identique Euro Coach) ── */
+const state = {
+  leagueId: null,
+  manager: '',
+  clubId: null,
+  squad: []
+};
+
+const $ = selector => document.querySelector(selector);
+
 function runSplash() {
   const splash = document.getElementById('studio-splash');
   if (!splash) return;
@@ -25,22 +33,8 @@ function runSplash() {
   window.addEventListener('keydown', () => { if (performance.now() >= skipAt) close(); }, { once: true });
 }
 
-/* ── Écran de choix du championnat ── */
-function boot() {
-  const screen = document.getElementById('start-screen');
-  if (!screen) return;
-
-  const cards = LEAGUES.map(league => `
-    <button type="button" class="efm-league" data-league="${league.id}">
-      <span class="efm-league__flag">${league.flag}</span>
-      <span class="efm-league__body">
-        <span class="efm-league__name">${league.name}</span>
-        <span class="efm-league__sub">${league.country} · ${league.clubs.length} clubs</span>
-      </span>
-      <span class="efm-league__go">Choisir</span>
-    </button>`).join('');
-
-  screen.innerHTML = `
+function shell(content) {
+  return `
     <div class="start-bg" aria-hidden="true"></div>
     <div class="efm-topbar">
       <div class="efm-brand">
@@ -55,27 +49,144 @@ function boot() {
         <span class="efm-chip efm-chip--ghost">Se connecter</span>
       </div>
     </div>
+    <main class="efm-main">${content}</main>`;
+}
 
-    <main class="efm-main">
-      <p class="efm-eyebrow">Vos championnats</p>
-      <h1 class="efm-title">Choisissez votre championnat</h1>
-      <p class="efm-sub">${LEAGUES.length} championnats européens · ${TOTAL_CLUBS} clubs.</p>
-      <div class="efm-leagues">${cards}</div>
-    </main>`;
-
+function show(html) {
+  const screen = $('#start-screen');
+  if (!screen) return;
+  screen.innerHTML = html;
   screen.classList.remove('hidden');
+  screen.scrollTop = 0;
+}
 
-  screen.querySelectorAll('.efm-league').forEach(button => {
+/* ── 1. Choix du championnat ── */
+function stepLeague() {
+  const cards = LEAGUES.map(league => `
+    <button type="button" class="efm-league" data-league="${league.id}">
+      <span class="efm-league__flag">${league.flag}</span>
+      <span class="efm-league__body">
+        <span class="efm-league__name">${league.name}</span>
+        <span class="efm-league__sub">${league.country} · ${league.clubs.length} clubs</span>
+      </span>
+      <span class="efm-league__go">Choisir</span>
+    </button>`).join('');
+
+  show(shell(`
+    <p class="efm-eyebrow">Vos championnats</p>
+    <h1 class="efm-title">Choisissez votre championnat</h1>
+    <p class="efm-sub">${LEAGUES.length} championnats européens · ${LEAGUES.reduce((s, l) => s + l.clubs.length, 0)} clubs.</p>
+    <div class="efm-leagues">${cards}</div>`));
+
+  document.querySelectorAll('.efm-league').forEach(button => {
     button.addEventListener('click', () => {
-      screen.querySelectorAll('.efm-league').forEach(el => el.classList.remove('is-selected'));
-      button.classList.add('is-selected');
+      state.leagueId = button.dataset.league;
+      stepManager();
     });
   });
 }
 
+/* ── 2. Nom du manager ── */
+function stepManager() {
+  const league = LEAGUES.find(l => l.id === state.leagueId);
+  show(shell(`
+    <p class="efm-eyebrow">${league.flag} ${league.country}</p>
+    <h1 class="efm-title">Qui êtes-vous, coach ?</h1>
+    <p class="efm-sub">Votre nom apparaîtra dans les médias et l'histoire du club.</p>
+    <div class="efm-card">
+      <label class="efm-label" for="efm-manager">Nom du manager</label>
+      <input id="efm-manager" class="efm-input" maxlength="28" autocomplete="off" placeholder="Ex. Alex Moreau" value="${state.manager}">
+      <button type="button" id="efm-next" class="efm-primary">Continuer</button>
+    </div>`));
+
+  const input = $('#efm-manager');
+  const next = () => {
+    const value = (input.value || '').trim();
+    if (value.length < 2) { input.focus(); return; }
+    state.manager = value;
+    stepClub();
+  };
+  $('#efm-next').addEventListener('click', next);
+  input.addEventListener('keydown', event => { if (event.key === 'Enter') next(); });
+  setTimeout(() => input.focus(), 80);
+}
+
+/* ── 3. Choix du club ── */
+function stepClub() {
+  const league = LEAGUES.find(l => l.id === state.leagueId);
+  const cards = league.clubs.map(club => `
+    <button type="button" class="efm-club" data-club="${club.id}">
+      <span class="efm-club__name">${club.name}</span>
+      <span class="efm-club__city">${club.city} · ${club.stadium}</span>
+      <span class="efm-club__meta">${club.capacity.toLocaleString('fr-FR')} places · ${club.budgetM} M€ · force ${club.strength}</span>
+    </button>`).join('');
+
+  show(shell(`
+    <p class="efm-eyebrow">${league.flag} ${league.name}</p>
+    <h1 class="efm-title">Choisissez votre club</h1>
+    <p class="efm-sub">${league.clubs.length} clubs, ${league.clubs.length} défis. Le budget et l'objectif dépendent de votre choix.</p>
+    <div class="efm-clubs">${cards}</div>`));
+
+  document.querySelectorAll('.efm-club').forEach(button => {
+    button.addEventListener('click', () => {
+      state.clubId = button.dataset.club;
+      stepSquad();
+    });
+  });
+}
+
+/* ── 4. Effectif généré ── */
+function stepSquad() {
+  const league = LEAGUES.find(l => l.id === state.leagueId);
+  const club = league.clubs.find(c => c.id === state.clubId);
+  state.squad = generateSquad(club);
+  const strength = squadStrength(state.squad);
+  const value = squadValue(state.squad);
+
+  const group = pos => state.squad.filter(p => p.pos === pos);
+  const row = p => `
+    <tr>
+      <td class="efm-num">${p.number}</td>
+      <td><b>${p.name}</b><span class="efm-pos">${p.pos}</span></td>
+      <td class="efm-num">${p.age}</td>
+      <td class="efm-num efm-ovr">${p.overall}</td>
+      <td class="efm-num">${p.valueM.toFixed(1)}</td>
+      <td class="efm-num">${p.wageK}</td>
+    </tr>`;
+
+  const section = (title, list) => list.length ? `
+    <h3 class="efm-squad__title">${title}</h3>
+    <div class="efm-table-wrap"><table class="efm-table">
+      <thead><tr><th>#</th><th>Joueur</th><th>Âge</th><th>Note</th><th>Valeur</th><th>Salaire</th></tr></thead>
+      <tbody>${list.map(row).join('')}</tbody>
+    </table></div>` : '';
+
+  show(shell(`
+    <p class="efm-eyebrow">${league.flag} ${league.name}</p>
+    <h1 class="efm-title">${club.name}</h1>
+    <p class="efm-sub">${club.city} · ${club.stadium} · ${club.capacity.toLocaleString('fr-FR')} places · ${club.budgetM} M€ de budget</p>
+
+    <div class="efm-stats">
+      <div class="efm-stat"><span>Manager</span><b>${state.manager}</b></div>
+      <div class="efm-stat"><span>Effectif</span><b>${state.squad.length} joueurs</b></div>
+      <div class="efm-stat"><span>Force</span><b>${strength}</b></div>
+      <div class="efm-stat"><span>Valeur</span><b>${value.toFixed(1)} M€</b></div>
+    </div>
+
+    <div class="efm-card">
+      ${section('Gardiens', group('GK'))}
+      ${section('Défenseurs', group('DF'))}
+      ${section('Milieux', group('MF'))}
+      ${section('Attaquants', group('FW'))}
+      <button type="button" class="efm-primary" id="efm-restart">Changer de club</button>
+    </div>`));
+
+  $('#efm-restart').addEventListener('click', () => stepClub());
+}
+
 function start() {
   runSplash();
-  boot();
+  stepLeague();
 }
 
 if (document.readyState === 'loading') {
