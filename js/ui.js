@@ -27,7 +27,7 @@ let matchLiveHalfTimer = null;
     finances: ['Finances', 'Budget, salaires et résultats'],
     entrainement: ['Entraînement', 'Faites progresser votre groupe'],
     club: ['Mon club', 'Infrastructures, objectif et histoire'],
-    coupes: ['Coupes', 'Votre parcours dans la coupe nationale'],
+    coupes: ['Coupes', 'Les 10 coupes nationales de la saison'],
     europe: ['Europe', 'La Ligue des champions, journée après journée'],
     recompenses: ['Récompenses', 'Le palmarès de la saison'],
     selections: ['Sélections', 'L\'Euro et la Coupe du monde des nations'],
@@ -565,7 +565,7 @@ let matchLiveHalfTimer = null;
       ['finances', 'landmark', 'blue', 'Finances', 'Budget, masse salariale et compte de résultat.', money(state.budget) + ' en caisse'],
       ['entrainement', 'dumbbell', 'violet', 'Entraînement', 'Une séance par journée pour faire progresser le groupe.', state.training.usedRound === state.round ? 'Séance déjà effectuée' : 'Séance disponible'],
       ['club', 'shield', 'indigo', 'Mon club', 'Infrastructures, objectif du président et historique.', 'Stade niveau ' + state.facilities.stade],
-      ['coupes', 'trophy', 'amber', 'Coupes', 'Le parcours de votre club dans la coupe nationale.', state.cup ? state.cup.name : 'Coupe nationale'],
+      ['coupes', 'trophy', 'amber', 'Coupes', 'Les 10 coupes nationales, résultats et palmarès.', state.cup ? state.cup.name : 'Coupe nationale'],
       ['europe', 'globe', 'blue', 'Europe', 'La Ligue des champions : phase de ligue et phase finale.', state.europe ? (state.europe.stage === 'league' ? 'Journée ' + (state.europe.matchday + 1) + ' / 8' : state.europe.stage === 'done' ? 'Terminée' : 'Phase finale') : 'Ligue des champions'],
       ['selections', 'flag', 'blue', 'Sélections', 'L\'Euro et la Coupe du monde : groupes et phase finale.', state.worldCup && state.worldCup.stage !== 'done' ? 'Mondial · ' + (state.worldCup.stage === 'groups' ? 'J' + (state.worldCup.matchday + 1) + ' / 3' : 'Phase finale') : state.euro ? (state.euro.stage === 'done' ? 'Terminé' : state.euro.stage === 'groups' ? 'Euro · J' + (state.euro.matchday + 1) + ' / 3' : 'Euro · phase finale') : 'Euro'],
       ['recompenses', 'award', 'amber', 'Récompenses', 'Ballon d\'Or, Golden Boy, Golden Glove et équipe-type.', state.awards && state.awards.length ? 'Saison ' + state.awards[state.awards.length - 1].season : 'Fin de saison'],
@@ -754,80 +754,130 @@ let matchLiveHalfTimer = null;
   }
 
   /* ── Coupe nationale ────────────────────────────────────── */
+  let cupTab = null;
+
+  function cupTabs() {
+    const cups = state.cups || {};
+    const ids = Object.keys(cups);
+    if (!cupTab || ids.indexOf(cupTab) < 0) cupTab = state.cup ? state.cup.id : ids[0];
+    return '<div class="euro-tabs mb-4">' + ids.map(id => {
+      const cup = cups[id];
+      return '<button type="button" data-action="cup-tab" data-tab="' + id + '" class="euro-tab ' + (cupTab === id ? 'is-on' : '') + '">' + esc(cup.country) + (cup.winner ? ' · 🏆' : '') + '</button>';
+    }).join('') + '</div>';
+  }
+
   function renderCoupes() {
-    const cup = state.cup;
-    if (!cup) {
-      $('#view-coupes').innerHTML = '<div class="panel"><div class="panel-head"><div><p class="panel-title">Coupes</p></div></div><div class="p-5 text-[11px] text-slate-600">Aucune coupe nationale pour ce championnat.</div></div>';
+    const cups = state.cups || (state.cup ? { [state.cup.id]: state.cup } : null);
+    if (!cups) {
+      $('#view-coupes').innerHTML = '<div class="panel"><div class="panel-head"><div><p class="panel-title">Coupes</p></div></div><div class="p-5 text-[11px] text-slate-600">Aucune coupe nationale disponible.</div></div>';
       return;
     }
 
-    const meta = E.cupCurrentMeta(state);
-    const tie = E.cupUserTie(state);
+    const ids = Object.keys(cups);
+    if (!cupTab || !cups[cupTab]) cupTab = state.cup ? state.cup.id : ids[0];
+    const cup = cups[cupTab];
+    const isMine = !!(state.cup && cup.id === state.cup.id);
+    const meta = E.cupMetaFor(state, cup);
     const winnerClub = cup.winner ? clubOf(cup.winner) : null;
-    const lastRound = cup.history.length ? cup.history[cup.history.length - 1] : null;
     const status = cup.winner
       ? (cup.winner === state.clubId ? 'Vainqueur' : 'Terminée')
-      : state.cup.userOut ? 'Éliminé' : 'En course';
+      : (isMine && cup.userOut ? 'Éliminé' : isMine ? 'En course' : 'Autre championnat');
 
+    const tie = isMine ? E.cupUserTie(state) : null;
     const tieText = tie && tie.type === 'match'
       ? (tie.home === state.clubId
           ? 'vs ' + ((clubOf(tie.away) || {}).name || '') + ' · domicile'
           : '@ ' + ((clubOf(tie.home) || {}).name || '') + ' · extérieur')
       : tie && tie.type === 'bye' ? 'Exempté à ce tour' : '';
 
-    const canPlay = meta && meta.due && !cup.winner && !state.cup.userOut;
-    const nextLabel = meta ? meta.label : (cup.winner ? 'Terminée' : '—');
-    const cupIso = meta ? E.ensureCalendar(state).cup[meta.roundNo] : null;
+    const canPlay = isMine && meta && meta.due && !cup.winner && !state.cup.userOut;
+    const cupIso = meta ? (cup.dates || E.ensureCalendar(state).cup)[meta.roundNo] : null;
     const scheduleText = meta
       ? (meta.due
         ? (cupIso ? 'Prévu le ' + E.fmtDateLong(cupIso) : '')
         : 'Disponible le ' + E.fmtDateLong(cupIso || E.todayISO(state)))
       : '';
+    const finalText = cup.finalDate
+      ? 'Finale le ' + E.fmtDateLong(cup.finalDate) + (cup.finalVenue ? ' · ' + cup.finalVenue : '')
+      : '';
 
     const fixtures = meta ? meta.fixtures.map(f => {
       const h = clubOf(f.home);
       const a = clubOf(f.away);
-      const mine = f.home === state.clubId || f.away === state.clubId;
+      const mine = isMine && (f.home === state.clubId || f.away === state.clubId);
       return '<div class="cup-fixture' + (mine ? ' is-me' : '') + '">' +
         '<span class="cup-fixture__team cup-fixture__team--home">' + esc(h ? h.name : '?') + '</span>' +
         '<span class="cup-fixture__vs">vs</span>' +
         '<span class="cup-fixture__team">' + esc(a ? a.name : '?') + '</span>' +
       '</div>';
-    }).join('') : '';
+    }).join('') : (cup.history.length
+      ? cup.history[cup.history.length - 1].results.slice(0, 16).map(r => {
+        const h = clubOf(r.home);
+        const a = clubOf(r.away);
+        const mine = isMine && (r.home === state.clubId || r.away === state.clubId);
+        return '<div class="cup-fixture' + (mine ? ' is-me' : '') + '">' +
+          '<span class="cup-fixture__team cup-fixture__team--home">' + esc(h ? h.name : '?') + '</span>' +
+          '<span class="cup-fixture__vs">' + r.hg + ' - ' + r.ag + (r.pens ? ' (tab)' : '') + '</span>' +
+          '<span class="cup-fixture__team">' + esc(a ? a.name : '?') + '</span>' +
+        '</div>';
+      }).join('')
+      : '');
 
     const history = cup.history.length
       ? cup.history.slice().reverse().map(round => {
-        const mine = round.results.find(r => r.home === state.clubId || r.away === state.clubId);
-        let detail = 'Exempté';
-        if (mine) {
-          const homeClub = clubOf(mine.home);
-          const awayClub = clubOf(mine.away);
-          detail = esc((homeClub ? homeClub.name : '') + ' ' + mine.hg + ' - ' + mine.ag + ' ' + (awayClub ? awayClub.name : '')) + (mine.pens ? ' (tab)' : '');
+        let detail = '';
+        if (isMine) {
+          const mine = round.results.find(r => r.home === state.clubId || r.away === state.clubId);
+          if (mine) {
+            const homeClub = clubOf(mine.home);
+            const awayClub = clubOf(mine.away);
+            detail = esc((homeClub ? homeClub.name : '') + ' ' + mine.hg + ' - ' + mine.ag + ' ' + (awayClub ? awayClub.name : '')) + (mine.pens ? ' (tab)' : '');
+          } else {
+            detail = 'Exempté';
+          }
+        } else {
+          const first = round.results[0];
+          if (first) {
+            const h = clubOf(first.home);
+            const a = clubOf(first.away);
+            detail = esc((h ? h.short : '?') + ' ' + first.hg + ' - ' + first.ag + ' ' + (a ? a.short : '?')) + (first.pens ? ' (tab)' : '') + (round.results.length > 1 ? ' · ' + round.results.length + ' matchs' : '');
+          }
         }
         return '<div class="mini-row"><span class="mini-row__tag">' + esc(round.label.slice(0, 9)) + '</span><div class="min-w-0 flex-1"><p class="mini-row__main">' + esc(round.label) + '</p><p class="mini-row__sub">' + detail + '</p></div></div>';
       }).join('')
       : '<p class="py-3 text-[10px] text-slate-500">La coupe n\'a pas encore commencé.</p>';
 
-    $('#view-coupes').innerHTML =
+    const palmares = ids.map(id => {
+      const c = cups[id];
+      const w = c.winner ? clubOf(c.winner) : null;
+      return '<div class="mini-row"><span class="mini-row__tag">' + esc(c.id.toUpperCase()) + '</span><div class="min-w-0 flex-1"><p class="mini-row__main">' + esc(c.name) + '</p><p class="mini-row__sub">' + (w ? esc(w.name) : 'En cours') + '</p></div>' + (c.winner === state.clubId ? '<span class="chip-stat bg-amber-50 text-amber-700">Vous</span>' : '') + '</div>';
+    }).join('');
+
+    $('#view-coupes').innerHTML = cupTabs() +
       '<div class="panel mb-4"><div class="p-5">' +
         '<div class="flex flex-wrap items-start justify-between gap-3">' +
           '<div>' +
             '<p class="text-[9px] font-bold uppercase tracking-[.18em] text-amber-700">' + esc(cup.country) + ' · Coupe nationale</p>' +
             '<h3 class="text-[22px] font-bold mt-1 text-slate-900">' + esc(cup.name) + '</h3>' +
-            '<p class="text-[11px] text-slate-600 mt-1">' + (meta ? 'Tour actuel : ' + esc(meta.label) : (cup.winner ? 'Vainqueur : ' + esc(winnerClub ? winnerClub.name : '') : '')) + '</p>' +
+            '<p class="text-[11px] text-slate-600 mt-1">' + (meta ? 'Tour actuel : ' + esc(meta.label) + ' · ' + meta.fixtures.length + ' matchs' : (cup.winner ? 'Vainqueur : ' + esc(winnerClub ? winnerClub.name : '') : 'Terminée')) + '</p>' +
             (tieText ? '<p class="text-[11px] font-semibold text-slate-800 mt-2">' + esc(tieText) + '</p>' : '') +
             (scheduleText ? '<p class="text-[10px] text-slate-500 mt-1">' + esc(scheduleText) + '</p>' : '') +
+            (finalText ? '<p class="text-[10px] text-slate-500 mt-1">' + esc(finalText) + '</p>' : '') +
+            (!isMine ? '<p class="text-[10px] text-slate-500 mt-2">Coupe simulée automatiquement avec les autres championnats.</p>' : '') +
           '</div>' +
           '<div class="text-right">' +
             '<span class="chip-stat bg-slate-100 text-slate-700">' + status + '</span>' +
-            '<div class="mt-3"><button type="button" data-action="play-cup" class="rounded-lg px-4 py-2.5 text-[11px] font-bold transition ' + (canPlay ? 'bg-slate-900 text-white hover:bg-slate-800' : 'bg-slate-100 text-slate-400 cursor-not-allowed') + '" ' + (canPlay ? '' : 'disabled') + '>Jouer le tour</button></div>' +
+            (isMine && !cup.winner && !state.cup.userOut
+              ? '<div class="mt-3"><button type="button" data-action="play-cup" class="rounded-lg px-4 py-2.5 text-[11px] font-bold transition ' + (canPlay ? 'bg-slate-900 text-white hover:bg-slate-800' : 'bg-slate-100 text-slate-400 cursor-not-allowed') + '" ' + (canPlay ? '' : 'disabled') + '>Jouer le tour</button></div>'
+              : '') +
           '</div>' +
         '</div>' +
       '</div></div>' +
       '<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">' + (meta ? esc(meta.label) : 'Tableau') + '</p><p class="panel-sub">' + (meta ? meta.fixtures.length + ' matchs' : '') + '</p></div></div><div class="px-4 py-2">' + (fixtures || '<p class="py-2 text-[10px] text-slate-500">Aucun match.</p>') + '</div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Parcours</p><p class="panel-sub">Vos tours joués</p></div></div><div class="px-4 py-1">' + history + '</div></div>' +
-      '</div>';
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">' + (meta ? esc(meta.label) : 'Dernier tour') + '</p><p class="panel-sub">' + (meta ? meta.fixtures.length + ' matchs à venir' : (cup.history.length ? 'Résultats' : '')) + '</p></div></div><div class="px-4 py-2">' + (fixtures || '<p class="py-2 text-[10px] text-slate-500">Aucun match.</p>') + '</div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">' + (isMine ? 'Votre parcours' : 'Derniers tours') + '</p><p class="panel-sub">' + (isMine ? 'Les tours joués' : 'Résultats de la coupe') + '</p></div></div><div class="px-4 py-1">' + history + '</div></div>' +
+      '</div>' +
+      '<div class="panel mt-4"><div class="panel-head"><div><p class="panel-title">Palmarès des coupes</p><p class="panel-sub">Les 10 coupes nationales de la saison</p></div></div><div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 px-4 py-1">' + palmares + '</div></div>';
   }
 
   function openTieResult(competition, label, userResult, knockout) {
@@ -1855,6 +1905,7 @@ let matchLiveHalfTimer = null;
           case 'cal-today': calMonth = E.todayISO(state).slice(0, 7); calSelected = null; renderCurrent(); return;
           case 'cal-day': calSelected = actionEl.dataset.date; renderCurrent(); return;
           case 'cal-clear': calSelected = null; renderCurrent(); return;
+          case 'cup-tab': cupTab = actionEl.dataset.tab; renderCurrent(); return;
           case 'news-open': openNews(); return;
           case 'open-player': openPlayer(actionEl.dataset.pid, actionEl.dataset.context); return;
           case 'slot-open': openSlotPicker(Number(actionEl.dataset.slot)); return;

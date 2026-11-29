@@ -1,20 +1,21 @@
 /* ============================================================
    Euro Foot Manager — coupes nationales (noms et formats réels)
+   Dates de finale : saisons 2026-27 (recherches UEFA / fédérations)
    ============================================================ */
 (function () {
   'use strict';
 
   const CUPS = {
-    en: { id: 'en', name: 'FA Cup', country: 'Angleterre', twoLegged: [] },
-    es: { id: 'es', name: 'Copa del Rey', country: 'Espagne', twoLegged: ['sf'] },
-    it: { id: 'it', name: 'Coppa Italia', country: 'Italie', twoLegged: ['sf'] },
-    de: { id: 'de', name: 'DFB-Pokal', country: 'Allemagne', twoLegged: [] },
-    fr: { id: 'fr', name: 'Coupe de France', country: 'France', twoLegged: [] },
-    pt: { id: 'pt', name: 'Taça de Portugal', country: 'Portugal', twoLegged: ['sf'] },
-    nl: { id: 'nl', name: 'KNVB Beker', country: 'Pays-Bas', twoLegged: [] },
-    be: { id: 'be', name: 'Croky Cup', country: 'Belgique', twoLegged: ['sf'] },
-    tr: { id: 'tr', name: 'Ziraat Türkiye Kupası', country: 'Turquie', twoLegged: [] },
-    pl: { id: 'pl', name: 'Puchar Polski', country: 'Pologne', twoLegged: [] }
+    en: { id: 'en', name: 'FA Cup', country: 'Angleterre', twoLegged: [], finalMD: '05-22', finalVenue: 'Wembley, Londres' },
+    es: { id: 'es', name: 'Copa del Rey', country: 'Espagne', twoLegged: ['sf'], finalMD: '04-24', finalVenue: 'La Cartuja, Séville' },
+    it: { id: 'it', name: 'Coppa Italia', country: 'Italie', twoLegged: ['sf'], finalMD: '05-19', finalVenue: 'Stadio Olimpico, Rome' },
+    de: { id: 'de', name: 'DFB-Pokal', country: 'Allemagne', twoLegged: [], finalMD: '05-29', finalVenue: 'Olympiastadion, Berlin' },
+    fr: { id: 'fr', name: 'Coupe de France', country: 'France', twoLegged: [], finalMD: '05-15', finalVenue: 'Stade de France, Saint-Denis' },
+    pt: { id: 'pt', name: 'Taça de Portugal', country: 'Portugal', twoLegged: ['sf'], finalMD: '05-30', finalVenue: 'Estádio Nacional, Jamor' },
+    nl: { id: 'nl', name: 'KNVB Beker', country: 'Pays-Bas', twoLegged: [], finalMD: '04-18', finalVenue: 'De Kuip, Rotterdam' },
+    be: { id: 'be', name: 'Croky Cup', country: 'Belgique', twoLegged: ['sf'], finalMD: '05-09', finalVenue: 'Stade Roi Baudouin, Bruxelles' },
+    tr: { id: 'tr', name: 'Ziraat Türkiye Kupası', country: 'Turquie', twoLegged: [], finalMD: '05-29', finalVenue: 'Stade olympique Atatürk, Istanbul' },
+    pl: { id: 'pl', name: 'Puchar Polski', country: 'Pologne', twoLegged: [], finalMD: '05-02', finalVenue: 'Stadion Narodowy, Varsovie' }
   };
 
   function forCountry(country) {
