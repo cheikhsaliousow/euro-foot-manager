@@ -395,3 +395,23 @@ body.live-open { overflow: hidden; }
 .live-ball.is-shot {
   box-shadow: 0 0 0 3px rgba(251, 191, 36, .7), 0 2px 8px rgba(0, 0, 0, .5);
 }
+
+
+/* Barre de possession */
+.live-possession {
+  display: flex;
+  height: 4px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, .12);
+  margin: -4px 2px 0;
+}
+
+.live-possession span {
+  display: block;
+  height: 100%;
+  transition: width .4s ease;
+}
+
+#live-pos-home { background: #fbbf24; }
+#live-pos-away { background: #38bdf8; }

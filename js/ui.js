@@ -861,6 +861,8 @@ let matchHalfTimer = null;
     $('#live-flash').classList.add('hidden');
     $('#live-goal-left').classList.remove('is-hit');
     $('#live-goal-right').classList.remove('is-hit');
+    if ($('#live-pos-home')) $('#live-pos-home').style.width = '50%';
+    if ($('#live-pos-away')) $('#live-pos-away').style.width = '50%';
 
     /* ── Points des joueurs ───────────────────────────────── */
     const field = $('#live-players');
@@ -908,6 +910,7 @@ let matchHalfTimer = null;
     /* ── Ballon et joueurs : moteur de jeu ────────────────── */
     const ballEl = $('#live-ball');
     const ball = { mode: 'carried', x: 50, y: 50, vx: 0, vy: 0, shot: false, side: null, receiver: null, tx: 50, ty: 50 };
+    const stats = { shots: { home: 0, away: 0 }, possession: { home: 0, away: 0 } };
     const bySide = { home: entries.filter(e => e.side === 'home'), away: entries.filter(e => e.side === 'away') };
     const dirOf = (side) => (side === 'home' ? 1 : -1);
     const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -919,6 +922,7 @@ let matchHalfTimer = null;
     let pausedHalf = false;
     let lastDecision = 0;
     let lastFrame = 0;
+    let lastPosUpdate = 0;
 
     const gkOf = (side) => bySide[side].find(e => e.cat === 'GK') || bySide[side][0];
     const nearestOf = (entry, side) => {
@@ -941,16 +945,24 @@ let matchHalfTimer = null;
       ballEl.classList.remove('is-shot');
     };
 
-    const choosePass = (from) => {
+    const choosePass = (from, preferDef) => {
       if (!from) return null;
       const d = dirOf(from.side);
+      const fromProgress = d > 0 ? from.x : 100 - from.x;
       let best = null, bestScore = -1e9;
       bySide[from.side].forEach(mate => {
         if (mate === from || mate.cat === 'GK') return;
-        const forward = d * (mate.x - from.x);
+        if (preferDef && mate.cat !== 'DEF') return;
+
+        const mateProgress = d > 0 ? mate.x : 100 - mate.x;
+        const forward = mateProgress - fromProgress;
+        if (forward < -6) return;
+        /* près du but : on ne passe que si le partenaire est nettement mieux placé */
+        if (fromProgress >= 74 && mateProgress < fromProgress + 5) return;
+
         const range = Math.abs(dist(from, mate) - 20);
         const pressure = nearestOf(mate, mate.side === 'home' ? 'away' : 'home').d;
-        const score = forward * 1.2 - range * 0.6 + Math.min(pressure, 8) * 0.8 + Math.random() * 7;
+        const score = forward * 1.35 - range * 0.6 + Math.min(pressure, 8) * 0.8 + Math.random() * 7;
         if (score > bestScore) { bestScore = score; best = mate; }
       });
       return best;
@@ -970,21 +982,37 @@ let matchHalfTimer = null;
 
     const shoot = (side, onTarget) => {
       const d = dirOf(side);
+      stats.shots[side] += 1;
       ball.mode = 'shot';
       ball.shot = true;
       ball.side = side;
       ball.receiver = null;
       if (carrier) { ball.x = carrier.x + d * 1.8; ball.y = carrier.y; }
       ball.tx = d > 0 ? 104 : -4;
+
+      const keeper = gkOf(side === 'home' ? 'away' : 'home');
       if (onTarget) {
-        const keeper = gkOf(side === 'home' ? 'away' : 'home');
         const away = keeper.y >= 50 ? -1 : 1;
         ball.ty = 50 + away * (3 + Math.random() * 3);
+      } else if (Math.random() < 0.62) {
+        /* cadré sur le gardien : il captera */
+        ball.ty = keeper.y + (Math.random() * 2 - 1);
       } else {
         ball.ty = 50 + (Math.random() < 0.5 ? -1 : 1) * (8 + Math.random() * 9);
       }
       ball.vx = 0; ball.vy = 0;
       ballEl.classList.add('is-shot');
+    };
+
+    const mostAdvanced = (side, exclude) => {
+      const d = dirOf(side);
+      let best = null, bestProgress = -1;
+      bySide[side].forEach(mate => {
+        if (mate === exclude || mate.cat === 'GK') return;
+        const progress = d > 0 ? mate.x : 100 - mate.x;
+        if (progress > bestProgress) { bestProgress = progress; best = mate; }
+      });
+      return best;
     };
 
     const looseBall = (x, y, vx, vy) => {
@@ -1135,7 +1163,9 @@ let matchHalfTimer = null;
         const slide = clamp((ball.x - 50) * 0.32, -11, 11) * d;
         const lineExtra = entry.cat === 'ATT' ? 6 : entry.cat === 'MIL' ? 2 : 0;
 
+        const ballProgress = possession === 'home' ? ball.x : 100 - ball.x;
         entry.tx = clamp(entry.baseX + d * (push + lineExtra) + slide, 5, 95);
+        if (entry.cat === 'ATT' && ballProgress > 65) entry.tx = clamp(entry.tx + d * 5, 5, 95);
         entry.ty = clamp(50 + (entry.baseY - 50) * 0.9 + (ball.y - 50) * 0.3, 6, 94);
 
         if (chasers.includes(entry)) {
@@ -1281,23 +1311,56 @@ let matchHalfTimer = null;
       }
 
       if (carrier.cat === 'GK') {
-        const target = choosePass(carrier);
+        const target = choosePass(carrier, true);
         if (target) passTo(target);
         return;
       }
 
       const progress = d > 0 ? carrier.x : 100 - carrier.x;
-      if (progress > 70 && Math.random() < dt * 0.4) {
+      const wide = Math.abs(carrier.y - 50) > 24;
+
+      /* Dégagement : un défenseur dans son camp ne dribble pas */
+      if (progress < 28 && carrier.cat === 'DEF') {
+        const target = mostAdvanced(carrier.side, carrier);
+        if (target) {
+          ticker(carrier.dot.dataset.name + ' dégage loin devant.');
+          passTo(target);
+          return;
+        }
+      }
+
+      /* Centre : un joueur excentré près de la surface cherche l'attaquant */
+      if (wide && progress > 68 && progress < 92) {
+        const target = mostAdvanced(carrier.side, carrier);
+        if (target && Math.random() < dt * 2.6) {
+          ticker(carrier.dot.dataset.name + ' centre vers ' + target.dot.dataset.name + ' !');
+          passTo(target);
+          return;
+        }
+      }
+
+      /* Priorité au tir selon la zone */
+      let shootChance = 0;
+      if (progress >= 93) shootChance = 9;
+      else if (progress >= 85) shootChance = 4;
+      else if (progress >= 74) shootChance = 1.3;
+      else if (progress >= 62) shootChance = 0.4;
+
+      if (shootChance > 0 && Math.random() < dt * shootChance) {
         shoot(carrier.side, false);
-        ticker(carrier.dot.dataset.name + ' arme sa frappe !');
+        ticker(carrier.dot.dataset.name + (progress >= 85 ? ' tire dans la surface !' : ' arme sa frappe !'));
         return;
       }
 
-      if (lastDecision > 2 || (pressure.d < 6.5 && Math.random() < dt * 1.1)) {
+      const mustPass = lastDecision > 1.7 || (pressure.d < 6.5 && Math.random() < dt * 1.3);
+      if (mustPass) {
         const target = choosePass(carrier);
         if (target) {
           ticker(carrier.dot.dataset.name + ' sert ' + target.dot.dataset.name + '.');
           passTo(target);
+        } else if (progress >= 62) {
+          shoot(carrier.side, false);
+          ticker(carrier.dot.dataset.name + ' tente sa chance !');
         } else {
           lastDecision = 0;
         }
@@ -1351,6 +1414,16 @@ let matchHalfTimer = null;
       lastFrame = now;
 
       if (!pausedHalf) {
+        stats.possession[possession] += dt;
+        if (now - lastPosUpdate > 350) {
+          lastPosUpdate = now;
+          const total = stats.possession.home + stats.possession.away || 1;
+          const homePct = Math.round(stats.possession.home / total * 100);
+          const posHome = $('#live-pos-home');
+          const posAway = $('#live-pos-away');
+          if (posHome) posHome.style.width = homePct + '%';
+          if (posAway) posAway.style.width = (100 - homePct) + '%';
+        }
         updateTargets(dt);
         if (!(goalScript && goalScript.phase === 'celebrate')) moveEntries(dt);
         if (goalScript) stepGoal(dt);
@@ -1401,7 +1474,13 @@ let matchHalfTimer = null;
       const ga = userHome ? result.ag : result.hg;
       const outcome = gf > ga ? 'Victoire' : gf === ga ? 'Match nul' : 'Défaite';
       const summary = $('#live-summary');
-      summary.innerHTML = '<b>' + outcome + ' ' + gf + ' - ' + ga + '</b><span>Mi-temps ' + htHome + ' : ' + htAway + '</span>';
+      stats.shots.home = Math.max(stats.shots.home, result.hg);
+      stats.shots.away = Math.max(stats.shots.away, result.ag);
+      const totalPos = stats.possession.home + stats.possession.away || 1;
+      const userPos = Math.round(stats.possession[userHome ? 'home' : 'away'] / totalPos * 100);
+      summary.innerHTML = '<b>' + outcome + ' ' + gf + ' - ' + ga + '</b>' +
+        '<span>Mi-temps ' + htHome + ' : ' + htAway + '</span>' +
+        '<span>Tirs ' + stats.shots.home + ' - ' + stats.shots.away + ' · Possession ' + userPos + ' %</span>';
       summary.classList.remove('hidden');
       $('#live-skip').classList.add('hidden');
       $('#live-continue').classList.remove('hidden');
