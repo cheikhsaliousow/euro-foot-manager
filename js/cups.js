@@ -18,8 +18,29 @@
     pl: { id: 'pl', name: 'Puchar Polski', country: 'Pologne', twoLegged: [], finalMD: '05-02', finalVenue: 'Stadion Narodowy, Varsovie' }
   };
 
+  /* Coupes de la Ligue : les seules compétitions réservées
+     (en partie) aux clubs de deuxième division en Europe. */
+  const LEAGUE_CUPS = {
+    en: {
+      id: 'efl', name: 'EFL Cup', country: 'Angleterre', kind: 'league',
+      twoLegged: ['sf'], finalMD: '03-21', finalVenue: 'Wembley, Londres',
+      slots: ['08-12', '08-26', '09-23', '10-28', '12-16', '03-21'],
+      pool: 'all'
+    },
+    pt: {
+      id: 'tal', name: 'Taça da Liga', country: 'Portugal', kind: 'league',
+      twoLegged: [], finalMD: '01-09', finalVenue: 'Estádio Municipal de Braga',
+      slots: ['10-27', '12-16', '01-09'],
+      pool: 'top8'
+    }
+  };
+
   function forCountry(country) {
     return Object.values(CUPS).find(cup => cup.country === country) || null;
+  }
+
+  function leagueCupForCountry(country) {
+    return Object.values(LEAGUE_CUPS).find(cup => cup.country === country) || null;
   }
 
   function forLeague(leagueId) {
@@ -37,5 +58,5 @@
   }
 
   window.EFM = window.EFM || {};
-  window.EFM.cups = { CUPS, forCountry, forLeague, labelFor };
+  window.EFM.cups = { CUPS, LEAGUE_CUPS, forCountry, leagueCupForCountry, forLeague, labelFor };
 })();

@@ -594,14 +594,14 @@
     if (state.cups) {
       const lastCupDate = Object.values(state.cups).reduce((max, cup) => maxISO(max, cup.finalDate || ''), null);
       if (lastCupDate) touchDate(state, lastCupDate);
-      if (state.cup && !state.cup.winner) {
+      Object.values(state.cups).filter(cup => cup.manual && !cup.winner).forEach(cup => {
         let guard = 0;
-        while (!state.cup.winner && guard++ < 12) {
-          const meta = cupMetaFor(state, state.cup);
+        while (!cup.winner && guard++ < 12) {
+          const meta = cupMetaFor(state, cup);
           if (!meta || !meta.due) break;
-          playCupRoundFor(state, state.cup, true);
+          playCupRoundFor(state, cup, true);
         }
-      }
+      });
     }
     const table = tableView(state);
     const me = table.find(r => r.club.id === state.clubId);
@@ -852,7 +852,19 @@
         const allCups = createAllCups(s);
         if (s.cup && s.cup.id && allCups[s.cup.id]) allCups[s.cup.id] = s.cup;
         s.cups = allCups;
+      } else {
+        const allCups = createAllCups(s);
+        Object.keys(allCups).forEach(id => { if (!s.cups[id]) s.cups[id] = allCups[id]; });
       }
+      Object.values(s.cups).forEach(cup => {
+        if (!cup.initialSize) cup.initialSize = cup.kind === 'league' ? cup.pool.length : cupCountryClubs(cup.country).length;
+        if (cup.manual === undefined) {
+          const club = clubOf(s);
+          cup.manual = cup.kind === 'league'
+            ? !!(club && club.country === cup.country && cup.pool.indexOf(s.clubId) >= 0)
+            : cup.id === (s.cup && s.cup.id);
+        }
+      });
       if (s.cup) {
         if (!s.cup.totalRounds) s.cup.totalRounds = (s.cup.schedule || []).length || 6;
         if (!s.cup.dates) s.cup.dates = cupRoundDates(s.season || 2026, s.cup.totalRounds, s.cup.finalMD);
@@ -872,14 +884,14 @@
         const lastCupDate = Object.values(s.cups).reduce((max, cup) => maxISO(max, cup.finalDate || ''), null);
         if (lastCupDate) s.date = maxISO(s.date, lastCupDate);
         simulateCups(s);
-        if (s.cup && !s.cup.winner) {
+        Object.values(s.cups).filter(cup => cup.manual && !cup.winner).forEach(cup => {
           let guard = 0;
-          while (!s.cup.winner && guard++ < 12) {
-            const meta = cupMetaFor(s, s.cup);
+          while (!cup.winner && guard++ < 12) {
+            const meta = cupMetaFor(s, cup);
             if (!meta || !meta.due) break;
-            playCupRoundFor(s, s.cup, true);
+            playCupRoundFor(s, cup, true);
           }
-        }
+        });
       }
       return s;
     } catch (err) {
@@ -918,8 +930,11 @@
 
     return {
       id: cupDef.id,
+      kind: 'national',
       name: cupDef.name,
       country: cupDef.country || country,
+      initialSize: ids.length,
+      manual: cupDef.id === userCupId(state),
       finalMD: cupDef.finalMD || null,
       finalVenue: cupDef.finalVenue || '',
       finalDate: cupDef.finalMD ? seasonMD(state.season || 2026, cupDef.finalMD) : null,
@@ -946,6 +961,60 @@
     return def ? def.id : null;
   }
 
+  function createLeagueCup(state, def) {
+    const season = state.season || 2026;
+    const ids = [];
+    if (def.pool === 'all') {
+      D.LEAGUES.forEach(league => {
+        if (league.country === def.country) ids.push(...league.clubs.map(c => c.id));
+      });
+    } else {
+      const first = D.LEAGUES.find(l => l.country === def.country && l.division === 1);
+      const second = D.LEAGUES.find(l => l.country === def.country && l.division === 2);
+      if (first) ids.push(...first.clubs.slice().sort((a, b) => b.rating - a.rating).slice(0, 6).map(c => c.id));
+      if (second) ids.push(...second.clubs.slice().sort((a, b) => b.rating - a.rating).slice(0, 2).map(c => c.id));
+    }
+    if (ids.length < 2) return null;
+
+    const rng = D.makeRng((season * 4211 + def.id.charCodeAt(0) * 89) >>> 0);
+    for (let i = ids.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(rng() * (i + 1));
+      const tmp = ids[i]; ids[i] = ids[j]; ids[j] = tmp;
+    }
+
+    const totalRounds = Math.ceil(Math.log2(ids.length));
+    const slots = (def.slots || []).slice(0, totalRounds);
+    while (slots.length < totalRounds) slots.push(def.finalMD);
+    const dates = slots.map(md => seasonMD(season, md));
+    const leagueRounds = roundsOf(state) || 34;
+    const schedule = [];
+    for (let i = 0; i < totalRounds; i += 1) {
+      schedule.push(Math.max(1, Math.round((i + 1) * leagueRounds / (totalRounds + 1))));
+    }
+    const club = clubOf(state);
+
+    return {
+      id: def.id,
+      kind: 'league',
+      name: def.name,
+      country: def.country,
+      finalMD: def.finalMD || null,
+      finalVenue: def.finalVenue || '',
+      finalDate: def.finalMD ? seasonMD(season, def.finalMD) : null,
+      twoLegged: def.twoLegged || [],
+      pool: ids,
+      initialSize: ids.length,
+      totalRounds,
+      roundIndex: 0,
+      schedule,
+      dates,
+      history: [],
+      winner: null,
+      userOut: false,
+      manual: !!(club && club.country === def.country && ids.indexOf(state.clubId) >= 0)
+    };
+  }
+
   function createAllCups(state) {
     const cups = {};
     const seen = {};
@@ -955,6 +1024,12 @@
       const cup = createCupFor(state, league.country);
       if (cup) cups[cup.id] = cup;
     });
+    if (window.EFM.cups && window.EFM.cups.LEAGUE_CUPS) {
+      Object.values(window.EFM.cups.LEAGUE_CUPS).forEach(def => {
+        const cup = createLeagueCup(state, def);
+        if (cup) cups[cup.id] = cup;
+      });
+    }
     return cups;
   }
 
@@ -996,13 +1071,17 @@
     return cupMetaFor(state, state.cup);
   }
 
-  function cupUserTie(state) {
-    const meta = cupCurrentMeta(state);
+  function cupUserTieFor(state, cup) {
+    const meta = cupMetaFor(state, cup);
     if (!meta) return null;
     const tie = meta.fixtures.find(f => f.home === state.clubId || f.away === state.clubId);
     if (tie) return { type: 'match', home: tie.home, away: tie.away };
     if (meta.byes.indexOf(state.clubId) >= 0) return { type: 'bye' };
     return null;
+  }
+
+  function cupUserTie(state) {
+    return cupUserTieFor(state, state.cup);
   }
 
   function penaltyWinner(homeId, awayId) {
@@ -1054,7 +1133,7 @@
       winners.push(sim.winner);
     });
 
-    const userResult = !auto && cup === state.cup
+    const userResult = !auto && cup.manual
       ? (results.find(r => r.homeId === state.clubId || r.awayId === state.clubId) || null)
       : null;
     if (userResult && userResult.winner !== state.clubId) cup.userOut = true;
@@ -1074,7 +1153,7 @@
 
     if (cup.pool.length === 1) {
       cup.winner = cup.pool[0];
-      if (!auto) {
+      if (!auto || cup.manual) {
         const winnerClub = D.findClub ? D.findClub(cup.winner) : null;
         addNews(state, cup.name + ' : vainqueur', (winnerClub ? winnerClub.name : 'Le vainqueur') + ' remporte la ' + cup.name + '.', cup.winner === state.clubId ? 'good' : 'info');
         if (cup.winner === state.clubId) {
@@ -1092,8 +1171,11 @@
     return { meta, results, userResult, cup };
   }
 
-  function playCupRound(state) {
-    return playCupRoundFor(state, state.cup, false);
+  function playCupRound(state, cupId) {
+    const cup = cupId && state.cups ? state.cups[cupId] : state.cup;
+    if (!cup) return { error: 'Aucune coupe cette saison.' };
+    if (!cup.manual && cup !== state.cup) return { error: 'Cette coupe n\'est pas jouable.' };
+    return playCupRoundFor(state, cup, false);
   }
 
   function simulateCups(state) {
@@ -1103,7 +1185,7 @@
       Object.keys(state.cups).forEach(id => {
         const cup = state.cups[id];
         if (!cup || cup.winner) return;
-        if (cup === state.cup && !cup.userOut) return;
+        if (cup.manual && !cup.userOut) return;
         let guard = 0;
         while (guard++ < 12) {
           const meta = cupMetaFor(state, cup);
@@ -2005,6 +2087,20 @@
       });
     });
 
+    Object.values(state.cups || {}).filter(cup => cup.kind === 'league').forEach(cup => {
+      const labels = cupRoundLabels(cup.initialSize || cup.pool.length);
+      cup.dates.forEach((date, i) => {
+        events.push({
+          date,
+          type: 'cup',
+          label: cup.name,
+          detail: labels[i] || ('Tour ' + (i + 1)),
+          played: i < cup.roundIndex,
+          mine: !!cup.manual && !cup.userOut
+        });
+      });
+    });
+
     events.push({
       date: cal.supercup,
       type: 'supercup',
@@ -2034,7 +2130,7 @@
   /* ── Export ─────────────────────────────────────────────── */
   window.EFM.engine = {
     ROUNDS, roundsFor, roundsOf, SAVE_KEY, TRAINING_FOCUS, FACILITIES,
-    newGame, seasonLabel, objectiveFor, computeAwards, applyCallups, createAllCups, cupMetaFor, simulateCups,
+    newGame, seasonLabel, objectiveFor, computeAwards, applyCallups, createAllCups, cupMetaFor, cupUserTieFor, simulateCups,
     ensureCalendar, todayISO, fmtDateLong, fmtDateShort, parseISO, isoOf, addDays, daysBetween,
     calendarEvents, nextEvent, mercatoInfo, isMercatoOpen, touchDate, createNations, ensureNations, createEuro, createWorldCup, euroGroupTable, wcGroupTable, euroMeta, worldCupMeta, playEuroRound, playWorldCupRound, createCup, cupCurrentMeta, cupUserTie, playCupRound, createEurope, createEuropa, europeTable, europeMeta, europeUserMatch, playEuropeRound, europaTable, europaMeta, europaUserMatch, playEuropaRound, superCupInfo, playSuperCup,
     playerById, squadOf, clubOf, lineupPlayers, autoLineup, formationOf,
