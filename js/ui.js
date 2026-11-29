@@ -560,7 +560,7 @@ let matchLiveHalfTimer = null;
   function renderPlus() {
     const cards = [
       ['calendrier', 'calendar-days', 'blue', 'Calendrier', 'Journées, coupes, Europe et fenêtres de transferts.', E.fmtDateShort(E.todayISO(state)) + ' · ' + (state.seasonOver ? 'Saison terminée' : 'Journée ' + (state.round + 1))],
-      ['transferts', 'arrow-left-right', 'emerald', 'Transferts', 'Recrutez sur le marché et vendez vos indésirables.', E.marketList(state).length + ' joueurs disponibles'],
+      ['transferts', 'arrow-left-right', 'emerald', 'Transferts', 'Recrutez sur le marché et vendez vos indésirables.', (E.mercatoInfo(state).open ? 'Mercato ouvert' : 'Mercato fermé') + ' · ' + E.marketList(state).length + ' joueurs'],
       ['classement', 'trophy', 'amber', 'Classement', 'Suivez la course au titre et vos concurrents.', 'Vous êtes ' + ord(E.userRow(state).pos)],
       ['finances', 'landmark', 'blue', 'Finances', 'Budget, masse salariale et compte de résultat.', money(state.budget) + ' en caisse'],
       ['entrainement', 'dumbbell', 'violet', 'Entraînement', 'Une séance par journée pour faire progresser le groupe.', state.training.usedRound === state.round ? 'Séance déjà effectuée' : 'Séance disponible'],

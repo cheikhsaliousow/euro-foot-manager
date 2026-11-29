@@ -1749,8 +1749,9 @@
     };
 
     /* Mercato : fenêtres européennes */
-    const summerOpen = state.leagueId === 'en' ? year + '-06-15' : year + '-07-01';
-    const winterClose = state.leagueId === 'en' ? next + '-02-01' : next + '-02-02';
+    const england = String(state.leagueId || '').indexOf('en') === 0;
+    const summerOpen = england ? year + '-06-15' : year + '-07-01';
+    const winterClose = england ? next + '-02-01' : next + '-02-02';
     const windows = [
       { open: summerOpen, close: year + '-09-01', label: 'Mercato d\'été' },
       { open: next + '-01-01', close: winterClose, label: 'Mercato d\'hiver' }
@@ -1797,7 +1798,8 @@
     }
     /* Après la dernière fenêtre : on annonce le mercato d'été suivant */
     const nextYear = cal.season + 1;
-    const nextOpen = state.leagueId === 'en' ? nextYear + '-06-15' : nextYear + '-07-01';
+    const england = String(state.leagueId || '').indexOf('en') === 0;
+    const nextOpen = england ? nextYear + '-06-15' : nextYear + '-07-01';
     return {
       open: false,
       label: 'Mercato d\'été',
