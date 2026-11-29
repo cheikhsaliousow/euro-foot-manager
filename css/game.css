@@ -126,6 +126,7 @@ body { background: #fafafa; }
 }
 .club-crest--xs { width: 22px; height: 22px; border-radius: 7px; font-size: 7px; border-width: 1px; border-bottom-width: 2px; }
 .club-crest--sm { width: 34px; height: 34px; border-radius: 10px; font-size: 9px; border-bottom-width: 2px; }
+.club-crest--md { width: 48px; height: 48px; border-radius: 13px; font-size: 12px; border-bottom-width: 3px; }
 .club-crest--lg { width: 68px; height: 68px; border-radius: 18px; font-size: 19px; }
 .club-crest--xl { width: 84px; height: 84px; border-radius: 22px; font-size: 23px; }
 

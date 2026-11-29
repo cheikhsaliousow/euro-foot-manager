@@ -106,6 +106,7 @@ let matchLiveHalfTimer = null;
     const pct = Math.max(0, Math.min(100, value / (max || 100) * 100));
     return '<div class="bar ' + (color || '') + '"><span style="width:' + pct.toFixed(1) + '%"></span></div>';
   }
+  const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
   function avRating(p) {
     return p.apps ? (p.ratingSum / p.apps).toFixed(2).replace('.', ',') : '—';
   }
@@ -2161,34 +2162,156 @@ let matchLiveHalfTimer = null;
     const home = clubOf(res.fixture.home);
     const away = clubOf(res.fixture.away);
     const result = res.result;
-    const userHome = res.userHome;
-    const SPEED = 150;
-    const HALF_PAUSE = 2200;
-    const events = result.events.slice().sort((a, b) => a.min - b.min);
+    if (!home || !away || !result) return;
 
-    let idx = 0, minute = 0, sh = 0, sa = 0, htDone = false, finished = false;
-
+    const userHome = home.id === state.clubId;
+    const userAway = away.id === state.clubId;
     const card = $('#match-modal-card');
+
+    /* Aléa stable : la même rencontre affiche toujours le même film. */
+    const seedText = [home.id, away.id, state.season, res.fixture.round, result.hg, result.ag].join('|');
+    let seed = 2166136261;
+    for (let i = 0; i < seedText.length; i += 1) {
+      seed ^= seedText.charCodeAt(i);
+      seed = Math.imul(seed, 16777619);
+    }
+    const rng = D.makeRng(seed >>> 0);
+    const rand = (min, max) => min + Math.floor(rng() * (max - min + 1));
+    const pickOne = (arr) => (arr.length ? arr[Math.floor(rng() * arr.length)] : null);
+    const weighted = (arr, weightFn) => {
+      if (!arr.length) return null;
+      let total = 0;
+      const weights = arr.map(item => { const w = Math.max(0, weightFn(item)); total += w; return w; });
+      if (total <= 0) return pickOne(arr);
+      let r = rng() * total;
+      for (let i = 0; i < arr.length; i += 1) {
+        r -= weights[i];
+        if (r <= 0) return arr[i];
+      }
+      return arr[arr.length - 1];
+    };
+
+    const hg = result.hg;
+    const ag = result.ag;
+    const xgH = Number(result.xgH) || 0;
+    const xgA = Number(result.xgA) || 0;
+    const homeLineup = (result.homeLineup && result.homeLineup.length ? result.homeLineup : (userHome ? E.lineupPlayers(state) : [])).filter(Boolean);
+    const awayLineup = (result.awayLineup && result.awayLineup.length ? result.awayLineup : (userAway ? E.lineupPlayers(state) : [])).filter(Boolean);
+    const sH = E.strengthFor(state, home.id, userHome);
+    const sA = E.strengthFor(state, away.id, userAway);
+
+    const possH = Math.round(clamp(50 + (sH.attack - sA.attack) * 0.38 + (sH.defense - sA.defense) * 0.16 + rand(-4, 4), 34, 66));
+    const shotsH = Math.round(clamp(hg + 3 + xgH * 2.6 + (possH - 50) * 0.12 + rand(-1, 3), hg, 24));
+    const shotsA = Math.round(clamp(ag + 3 + xgA * 2.6 + (50 - possH) * 0.12 + rand(-1, 3), ag, 24));
+    const onTargetH = Math.round(clamp(hg + 1 + xgH * 1.2 + rand(0, 2), hg, shotsH));
+    const onTargetA = Math.round(clamp(ag + 1 + xgA * 1.2 + rand(0, 2), ag, shotsA));
+    const savesH = Math.max(0, onTargetA - ag);
+    const savesA = Math.max(0, onTargetH - hg);
+    const cornersH = Math.round(clamp(shotsH * 0.35 + rand(-1, 2), 0, 12));
+    const cornersA = Math.round(clamp(shotsA * 0.35 + rand(-1, 2), 0, 12));
+    const foulsH = rand(6, 18);
+    const foulsA = rand(6, 18);
+    const offsidesH = rand(0, 5);
+    const offsidesA = rand(0, 5);
+    const passesH = Math.round(250 + possH * 7 + rand(-35, 35));
+    const passesA = Math.round(250 + (100 - possH) * 7 + rand(-35, 35));
+    const passAccH = Math.round(clamp(74 + (sH.attack + sH.defense - 140) * 0.35 + rand(-5, 5), 62, 92));
+    const passAccA = Math.round(clamp(74 + (sA.attack + sA.defense - 140) * 0.35 + rand(-5, 5), 62, 92));
+
+    const gkOf = (lineup) => lineup.find(p => p.pos === 'GK') || lineup[0] || null;
+    const shooterOf = (lineup) => weighted(
+      lineup.filter(p => p.pos !== 'GK'),
+      p => p.posCat === 'ATT' ? 8 : p.posCat === 'MIL' ? 3.5 : p.posCat === 'DEF' ? 1 : 0.15
+    );
+
+    const timeline = [];
+    const addEvent = (e) => timeline.push(e);
+
+    addEvent({ min: 0, type: 'kickoff', visible: true });
+    addEvent({ min: 46, type: 'resume', visible: true });
+
+    (result.events || []).forEach(e => {
+      if (!e || !e.type) return;
+      if (e.type === 'goal') {
+        addEvent({ min: e.min, side: e.side, type: 'goal', visible: true, playerName: e.playerName, assistName: e.assistName });
+      } else if (e.type === 'yellow' || e.type === 'red' || e.type === 'injury') {
+        addEvent({ min: e.min, side: e.side, type: e.type, visible: true, playerName: e.playerName });
+      }
+    });
+
+    const addShots = (side, lineup, oppLineup, savedCount, missCount) => {
+      for (let i = 0; i < savedCount; i += 1) {
+        const shooter = shooterOf(lineup);
+        const gk = gkOf(oppLineup);
+        if (!shooter) break;
+        addEvent({ min: rand(2, 89), side, type: 'save', visible: true, playerName: shooter.name, gkName: gk ? gk.name : '' });
+      }
+      for (let i = 0; i < missCount; i += 1) {
+        const shooter = shooterOf(lineup);
+        if (!shooter) break;
+        addEvent({ min: rand(2, 89), side, type: 'miss', visible: true, playerName: shooter.name, variant: rng() < 0.16 ? 'post' : 'wide' });
+      }
+    };
+    addShots('home', homeLineup, awayLineup, savesA, shotsH - onTargetH);
+    addShots('away', awayLineup, homeLineup, savesH, shotsA - onTargetA);
+
+    for (let i = 0; i < cornersH; i += 1) addEvent({ min: rand(2, 89), side: 'home', type: 'corner', visible: true });
+    for (let i = 0; i < cornersA; i += 1) addEvent({ min: rand(2, 89), side: 'away', type: 'corner', visible: true });
+    for (let i = 0; i < foulsH; i += 1) addEvent({ min: rand(2, 89), side: 'home', type: 'foul', visible: false });
+    for (let i = 0; i < foulsA; i += 1) addEvent({ min: rand(2, 89), side: 'away', type: 'foul', visible: false });
+    for (let i = 0; i < offsidesH; i += 1) addEvent({ min: rand(2, 89), side: 'home', type: 'offside', visible: false });
+    for (let i = 0; i < offsidesA; i += 1) addEvent({ min: rand(2, 89), side: 'away', type: 'offside', visible: false });
+
+    addEvent({ min: 45, type: 'half', visible: true });
+    addEvent({ min: 90, type: 'full', visible: true });
+
+    const priority = (e) => {
+      if (e.type === 'kickoff') return 0;
+      if (e.type === 'goal') return 1;
+      if (e.type === 'half' || e.type === 'full') return 9;
+      return 5;
+    };
+    timeline.sort((a, b) => (a.min - b.min) || (priority(a) - priority(b)));
+
+    const formationHome = userHome ? state.tactics.formation : '4-3-3';
+    const formationAway = userAway ? state.tactics.formation : '4-3-3';
+
     card.innerHTML =
       '<div class="ml-head">' +
-        '<div class="ml-top"><span class="ml-comp">' + esc(leagueNameOf(state)) + ' · Journée ' + res.fixture.round + '</span><span class="ml-clock" id="ml-clock">0\'</span></div>' +
+        '<div class="ml-top">' +
+          '<span class="ml-comp">' + esc(leagueNameOf(state)) + ' · Journée ' + res.fixture.round + '</span>' +
+          '<span class="ml-top__right"><span class="ml-live" id="ml-live"><i></i> Direct</span><span class="ml-clock" id="ml-clock">0\'</span></span>' +
+        '</div>' +
         '<div class="ml-score">' +
-          '<div class="ml-team">' + crest(home, 'sm') + '<b>' + esc(home.name) + '</b></div>' +
-          '<div class="ml-center"><div class="ml-digits"><span id="ml-h">0</span><i>:</i><span id="ml-a">0</span></div>' +
-            '<span class="ml-phase" id="ml-phase">1<sup>re</sup> mi-temps</span></div>' +
-          '<div class="ml-team">' + crest(away, 'sm') + '<b>' + esc(away.name) + '</b></div>' +
+          '<div class="ml-team">' + crest(home, 'md') + '<b>' + esc(home.name) + '</b></div>' +
+          '<div class="ml-center"><div class="ml-digits"><span id="ml-h">0</span><i>:</i><span id="ml-a">0</span></div><span class="ml-phase" id="ml-phase">1<sup>re</sup> mi-temps</span></div>' +
+          '<div class="ml-team">' + crest(away, 'md') + '<b>' + esc(away.name) + '</b></div>' +
         '</div>' +
         '<div class="ml-bar"><span id="ml-bar"></span></div>' +
+        '<div class="ml-tabs">' +
+          '<button type="button" class="ml-tab is-on" data-ml-tab="feed">Fil du match<span class="ml-tab__dot hidden" id="ml-feed-dot"></span></button>' +
+          '<button type="button" class="ml-tab" data-ml-tab="stats">Statistiques</button>' +
+          '<button type="button" class="ml-tab" data-ml-tab="lineups">Compositions</button>' +
+          '<button type="button" class="ml-tab hidden" data-ml-tab="notes" id="ml-tab-notes">Notes</button>' +
+        '</div>' +
       '</div>' +
       '<div class="ml-body">' +
-        '<div id="ml-summary" class="ml-summary hidden"></div>' +
-        '<p class="ml-title">Fil du match</p>' +
-        '<div class="ml-feed" id="ml-feed"><p class="ml-empty">Coup d\'envoi…</p></div>' +
-        '<div id="ml-notes-wrap" class="hidden"><p class="ml-notes-title" id="ml-notes-title">Notes</p><div id="ml-notes" class="ml-notes"></div></div>' +
-        '<div class="ml-actions">' +
-          '<button type="button" id="ml-skip" class="ml-btn">Passer au résultat</button>' +
-          '<button type="button" id="ml-close" class="ml-btn ml-btn--solid hidden" data-action="match-close">Retour au vestiaire</button>' +
+        '<div class="ml-pane" data-pane="feed"><div class="ml-feed" id="ml-feed"></div></div>' +
+        '<div class="ml-pane hidden" data-pane="stats"><div class="ml-stats" id="ml-stats"></div></div>' +
+        '<div class="ml-pane hidden" data-pane="lineups"><div class="ml-lineups" id="ml-lineups"></div></div>' +
+        '<div class="ml-pane hidden" data-pane="notes"><div class="ml-notes-pane" id="ml-notes-pane"></div></div>' +
+      '</div>' +
+      '<div class="ml-footer">' +
+        '<div class="ml-controls" id="ml-controls">' +
+          '<button type="button" class="ml-ctrl" id="ml-pause">Pause</button>' +
+          '<div class="ml-speed" id="ml-speed">' +
+            '<button type="button" data-speed="1">1×</button>' +
+            '<button type="button" data-speed="2" class="is-on">2×</button>' +
+            '<button type="button" data-speed="4">4×</button>' +
+          '</div>' +
         '</div>' +
+        '<button type="button" id="ml-skip" class="ml-btn">Passer au résultat</button>' +
+        '<button type="button" id="ml-close" class="ml-btn ml-btn--solid hidden" data-action="match-close">Retour au vestiaire</button>' +
       '</div>';
 
     showModal('match-modal');
@@ -2199,15 +2322,80 @@ let matchLiveHalfTimer = null;
     const scoreA = $('#ml-a');
     const phaseEl = $('#ml-phase');
     const bar = $('#ml-bar');
+    const liveEl = $('#ml-live');
+    const dot = $('#ml-feed-dot');
+    const statsPane = $('#ml-stats');
+    const lineupsPane = $('#ml-lineups');
+    const notesPane = $('#ml-notes-pane');
+    const pauseBtn = $('#ml-pause');
 
-    const pushRow = (html, kind) => {
-      const empty = feed.querySelector('.ml-empty');
-      if (empty) empty.remove();
-      const row = document.createElement('div');
-      row.className = 'ml-row' + (kind ? ' ml-row--' + kind : '');
-      row.innerHTML = html;
-      feed.appendChild(row);
-      feed.scrollTop = feed.scrollHeight;
+    let minute = 0;
+    let sh = 0;
+    let sa = 0;
+    let htDone = false;
+    let finished = false;
+    let eventIndex = 0;
+    let mlTab = 'feed';
+    let unreadFeed = 0;
+    let speed = 2;
+    let paused = false;
+    let atHalf = false;
+
+    const scoreAt = (m) => {
+      let h = 0;
+      let a = 0;
+      timeline.forEach(e => {
+        if (e.min > m || e.type !== 'goal') return;
+        if (e.side === 'home') h += 1;
+        else if (e.side === 'away') a += 1;
+      });
+      return h + ' : ' + a;
+    };
+
+    const badgeFor = (e) => {
+      switch (e.type) {
+        case 'goal': return ['BUT', 'goal'];
+        case 'yellow': return ['JAUNE', 'yellow'];
+        case 'red': return ['ROUGE', 'red'];
+        case 'injury': return ['BLESSURE', 'injury'];
+        case 'save': return ['ARRÊT', 'save'];
+        case 'miss': return ['TIR', 'miss'];
+        case 'corner': return ['CORNER', 'corner'];
+        case 'kickoff': return ['DÉBUT', 'neutral'];
+        case 'resume': return ['REPRISE', 'neutral'];
+        case 'half': return ['MI-TEMPS', 'half'];
+        case 'full': return ['FIN', 'full'];
+        default: return ['', 'neutral'];
+      }
+    };
+
+    const eventText = (e) => {
+      const team = e.side === 'home' ? home : e.side === 'away' ? away : null;
+      switch (e.type) {
+        case 'goal': return '<b>But de ' + esc(e.playerName || '') + '</b>' + (e.assistName ? ' <em>passe de ' + esc(e.assistName) + '</em>' : '');
+        case 'yellow': return 'Carton jaune · ' + esc(e.playerName || '');
+        case 'red': return 'Carton rouge · ' + esc(e.playerName || '');
+        case 'injury': return 'Blessure · ' + esc(e.playerName || '');
+        case 'save': return 'Frappe de ' + esc(e.playerName || '') + ' repoussée par ' + esc(e.gkName || 'le gardien');
+        case 'miss': return e.variant === 'post' ? esc(e.playerName || '') + ' trouve le poteau' : esc(e.playerName || '') + ' manque le cadre';
+        case 'corner': return 'Corner pour ' + esc(team ? team.name : '');
+        case 'kickoff': return "Coup d'envoi";
+        case 'resume': return 'Reprise du match';
+        case 'half': return 'Mi-temps · ' + scoreAt(45);
+        case 'full': return 'Fin du match · ' + scoreAt(90);
+        default: return '';
+      }
+    };
+
+    const renderEvent = (e) => {
+      const team = e.side === 'home' ? home : e.side === 'away' ? away : null;
+      const badge = badgeFor(e);
+      return '<div class="ml-event ml-event--' + badge[1] + '">' +
+        '<span class="ml-event__min">' + e.min + "'</span>" +
+        '<span class="ml-event__badge">' + badge[0] + '</span>' +
+        '<span class="ml-event__txt">' + eventText(e) + '</span>' +
+        (team ? '<span class="ml-event__team"><i style="background:' + (team.c1 || '#0f172a') + '"></i>' + esc(team.short) + '</span>' : '<span></span>') +
+      '</div>';
     };
 
     const pop = (el) => {
@@ -2216,129 +2404,310 @@ let matchLiveHalfTimer = null;
       el.classList.add('is-pop');
     };
 
-    const syncScore = () => {
-      scoreH.textContent = String(sh);
-      scoreA.textContent = String(sa);
-    };
-
-    const row = (min, label, name, team, detail) =>
-      '<span class="ml-min">' + min + "'</span>" +
-      '<span class="ml-txt"><b>' + label + '</b>' + (name ? ' · ' + esc(name) : '') + (detail ? ' <em>' + esc(detail) + '</em>' : '') + '</span>' +
-      '<span class="ml-team">' + team + '</span>';
-
-    const handle = (event) => {
-      const isHome = event.side === 'home';
-      const club = isHome ? home : away;
-
-      if (event.type === 'goal') {
-        if (isHome) { sh += 1; pop(scoreH); } else { sa += 1; pop(scoreA); }
-        syncScore();
-        pushRow(row(event.min, 'But', event.playerName, club.short, event.assistName ? 'passe de ' + event.assistName : ''), 'goal');
-        return;
-      }
-      if (event.type === 'yellow') { pushRow(row(event.min, 'Carton jaune', event.playerName, club.short), 'card'); return; }
-      if (event.type === 'red') { pushRow(row(event.min, 'Carton rouge', event.playerName, club.short), 'red'); return; }
-      pushRow(row(event.min, 'Blessure', event.playerName, club.short), 'injury');
+    const appendVisible = (e) => {
+      if (e.visible === false) return;
+      const nearBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 48;
+      feed.insertAdjacentHTML('beforeend', renderEvent(e));
+      if (nearBottom || e.type === 'goal') feed.scrollTop = feed.scrollHeight;
     };
 
     const applyUntil = (target) => {
-      while (idx < events.length && events[idx].min <= target) handle(events[idx++]);
+      while (eventIndex < timeline.length && timeline[eventIndex].min <= target) {
+        const e = timeline[eventIndex];
+        eventIndex += 1;
+        if (e.type === 'goal') {
+          if (e.side === 'home') { sh += 1; pop(scoreH); }
+          else if (e.side === 'away') { sa += 1; pop(scoreA); }
+          scoreH.textContent = String(sh);
+          scoreA.textContent = String(sa);
+          if (mlTab !== 'feed') {
+            unreadFeed += 1;
+            if (dot) dot.classList.remove('hidden');
+          }
+        }
+        if (e.visible !== false) appendVisible(e);
+      }
     };
 
-    const stopTimers = () => {
-      if (matchLiveTimer) { clearInterval(matchLiveTimer); matchLiveTimer = null; }
-      if (matchLiveHalfTimer) { clearTimeout(matchLiveHalfTimer); matchLiveHalfTimer = null; }
+    const stopTimer = () => {
+      if (matchLiveTimer) {
+        clearInterval(matchLiveTimer);
+        matchLiveTimer = null;
+      }
+    };
+
+    const speedMs = () => (speed === 1 ? 200 : speed === 4 ? 55 : 110);
+
+    const startTimer = () => {
+      stopTimer();
+      if (finished || paused || atHalf) return;
+      if ($('#match-modal').classList.contains('hidden')) return;
+      matchLiveTimer = setInterval(tick, speedMs());
+    };
+
+    const statsAt = (m) => {
+      const prog = clamp(m / 90, 0, 1);
+      const ev = timeline.filter(e => e.min <= m);
+      const count = (side, types) => ev.filter(e => e.side === side && types.indexOf(e.type) >= 0).length;
+      const goalsHNow = count('home', ['goal']);
+      const goalsANow = count('away', ['goal']);
+      const shotsHNow = count('home', ['goal', 'save', 'miss']);
+      const shotsANow = count('away', ['goal', 'save', 'miss']);
+      const onTargetHNow = count('home', ['goal', 'save']);
+      const onTargetANow = count('away', ['goal', 'save']);
+      const possHNow = Math.round(clamp(50 + (possH - 50) * prog + (m < 90 ? Math.sin(m / 8) * 1.8 : 0), 30, 70));
+      return {
+        goalsHNow,
+        goalsANow,
+        shotsHNow,
+        shotsANow,
+        onTargetHNow,
+        onTargetANow,
+        savesHNow: count('away', ['save']),
+        savesANow: count('home', ['save']),
+        cornersHNow: count('home', ['corner']),
+        cornersANow: count('away', ['corner']),
+        foulsHNow: count('home', ['foul']),
+        foulsANow: count('away', ['foul']),
+        offsidesHNow: count('home', ['offside']),
+        offsidesANow: count('away', ['offside']),
+        yellowHNow: count('home', ['yellow']),
+        yellowANow: count('away', ['yellow']),
+        redHNow: count('home', ['red']),
+        redANow: count('away', ['red']),
+        possHNow,
+        possANow: 100 - possHNow,
+        xgHNow: Math.round(xgH * prog * 100) / 100,
+        xgANow: Math.round(xgA * prog * 100) / 100,
+        passesHNow: Math.round(passesH * prog),
+        passesANow: Math.round(passesA * prog),
+        passAccH,
+        passAccA
+      };
+    };
+
+    const updateStats = () => {
+      const s = statsAt(minute);
+      const ratio = (h, a) => {
+        const total = Math.abs(h) + Math.abs(a);
+        return total > 0 ? (Math.abs(h) / total) * 100 : 50;
+      };
+      const row = (label, h, a, suffix, hp, ap) => {
+        const homePct = hp == null ? ratio(h, a) : hp;
+        const awayPct = ap == null ? 100 - homePct : ap;
+        return '<div class="ml-stat">' +
+          '<div class="ml-stat__nums"><b>' + h + (suffix || '') + '</b><span>' + label + '</span><b>' + a + (suffix || '') + '</b></div>' +
+          '<div class="ml-stat__bar">' +
+            '<span class="ml-stat__side ml-stat__side--h"><i style="width:' + homePct.toFixed(1) + '%;background:' + (home.c1 || '#0f172a') + '"></i></span>' +
+            '<span class="ml-stat__side ml-stat__side--a"><i style="width:' + awayPct.toFixed(1) + '%;background:' + (away.c1 || '#94a3b8') + '"></i></span>' +
+          '</div>' +
+        '</div>';
+      };
+      const accPct = clamp(50 + (s.passAccH - s.passAccA) * 2, 12, 88);
+      statsPane.innerHTML =
+        '<div class="ml-stats__top">' +
+          '<div class="ml-poss__head"><span>' + s.possHNow + '%</span><em>Possession</em><span>' + s.possANow + '%</span></div>' +
+          '<div class="ml-poss__bar"><i style="width:' + s.possHNow + '%;background:' + (home.c1 || '#0f172a') + '"></i><i style="width:' + s.possANow + '%;background:' + (away.c1 || '#94a3b8') + '"></i></div>' +
+        '</div>' +
+        row('Tirs', s.shotsHNow, s.shotsANow) +
+        row('Tirs cadrés', s.onTargetHNow, s.onTargetANow) +
+        row('xG', s.xgHNow.toFixed(2), s.xgANow.toFixed(2)) +
+        row('Arrêts', s.savesHNow, s.savesANow) +
+        row('Corners', s.cornersHNow, s.cornersANow) +
+        row('Fautes', s.foulsHNow, s.foulsANow) +
+        row('Hors-jeu', s.offsidesHNow, s.offsidesANow) +
+        row('Passes', s.passesHNow, s.passesANow) +
+        row('Précision', s.passAccH, s.passAccA, '%', accPct, 100 - accPct);
+    };
+
+    const lineupHTML = (team, lineup, formation, isUser) => {
+      const avg = lineup.length ? Math.round(lineup.reduce((sum, p) => sum + (p.overall || 0), 0) / lineup.length) : 0;
+      return '<div class="ml-lineup">' +
+        '<div class="ml-lineup__head">' + crest(team, 'xs') +
+          '<div><b>' + esc(team.name) + '</b><span>' + formation + (isUser ? ' · Votre équipe' : '') + '</span></div>' +
+          '<em>' + avg + '</em>' +
+        '</div>' +
+        (lineup.length ? lineup.map(p => '<div class="ml-lineup__row">' +
+          '<span class="ml-lineup__pos">' + esc(p.pos || '') + '</span>' +
+          '<span class="ml-lineup__num">' + (p.shirt || '') + '</span>' +
+          '<span class="ml-lineup__name">' + esc(p.name || '') + '</span>' +
+          '<b class="ml-lineup__ovr">' + (p.overall || '') + '</b>' +
+        '</div>').join('') : '<p class="text-[10px] text-slate-400 py-3">Composition indisponible.</p>') +
+      '</div>';
+    };
+    lineupsPane.innerHTML = lineupHTML(home, homeLineup, formationHome, userHome) + lineupHTML(away, awayLineup, formationAway, userAway);
+
+    const noteClass = (note) => (note >= 8 ? 'is-great' : note >= 7 ? 'is-good' : note < 6 ? 'is-bad' : '');
+
+    const ratingsFor = (lineup, side) => {
+      const gf = side === 'home' ? hg : ag;
+      const ga = side === 'home' ? ag : hg;
+      const goalsBy = {};
+      const assistsBy = {};
+      const cardsBy = {};
+      (result.events || []).forEach(e => {
+        if (e.side !== side) return;
+        if (e.type === 'goal' && e.playerId) goalsBy[e.playerId] = (goalsBy[e.playerId] || 0) + 1;
+        if (e.type === 'goal' && e.assistName) assistsBy[e.assistName] = (assistsBy[e.assistName] || 0) + 1;
+        if ((e.type === 'yellow' || e.type === 'red') && e.playerId) cardsBy[e.playerId] = (cardsBy[e.playerId] || 0) + 1;
+      });
+      return lineup.map(p => {
+        let note = 5.9 + ((p.overall || 70) - 70) * 0.02;
+        note += 1.3 * (goalsBy[p.id] || 0);
+        note += 0.7 * (assistsBy[p.name] || 0);
+        note -= 0.5 * (cardsBy[p.id] || 0);
+        note += gf > ga ? 0.5 : gf === ga ? 0.1 : -0.4;
+        note += (rng() * 0.8 - 0.4);
+        return { name: p.name, note: Math.round(clamp(note, 4.5, 9.5) * 10) / 10, pos: p.pos, team: side };
+      }).sort((a, b) => b.note - a.note);
+    };
+
+    const buildNotes = () => {
+      const gf = userHome ? hg : ag;
+      const ga = userHome ? ag : hg;
+      const outcome = gf > ga ? 'Victoire' : gf === ga ? 'Match nul' : 'Défaite';
+      const tone = gf > ga ? 'is-win' : gf === ga ? '' : 'is-loss';
+      const homeRatings = ratingsFor(homeLineup, 'home');
+      const awayRatings = ratingsFor(awayLineup, 'away');
+      const all = homeRatings.concat(awayRatings).sort((a, b) => b.note - a.note);
+      const motm = all[0];
+      const ratingRow = (r) => '<div class="ml-rating">' +
+        '<span>' + esc(r.pos || '') + '</span>' +
+        '<span>' + esc(r.name || '') + '</span>' +
+        '<b class="' + noteClass(r.note) + '">' + r.note.toFixed(1) + '</b>' +
+      '</div>';
+      notesPane.innerHTML =
+        '<div class="ml-result ' + tone + '">' +
+          '<div><span>Résultat final</span><b>' + outcome + ' ' + gf + ' - ' + ga + '</b></div>' +
+          '<div><span>xG</span><b>' + Number(result.xgH).toFixed(1) + ' - ' + Number(result.xgA).toFixed(1) + '</b></div>' +
+        '</div>' +
+        (motm ? '<div class="ml-motm"><span class="ml-motm__badge">MOTM</span><div><b>' + esc(motm.name) + '</b><span>Homme du match · ' + (motm.team === 'home' ? esc(home.name) : esc(away.name)) + '</span></div><em>' + motm.note.toFixed(1) + '</em></div>' : '') +
+        '<div class="ml-ratings">' +
+          '<div class="ml-ratings__col"><div class="ml-ratings__head">' + esc(home.name) + '</div>' + homeRatings.map(ratingRow).join('') + '</div>' +
+          '<div class="ml-ratings__col"><div class="ml-ratings__head">' + esc(away.name) + '</div>' + awayRatings.map(ratingRow).join('') + '</div>' +
+        '</div>';
+    };
+
+    const showTab = (name) => {
+      mlTab = name;
+      card.querySelectorAll('[data-ml-tab]').forEach(b => b.classList.toggle('is-on', b.dataset.mlTab === name));
+      card.querySelectorAll('.ml-pane').forEach(p => p.classList.toggle('hidden', p.dataset.pane !== name));
+      if (name === 'stats') updateStats();
+      if (name === 'feed' && dot) {
+        unreadFeed = 0;
+        dot.classList.add('hidden');
+      }
     };
 
     const finish = () => {
       if (finished) return;
       finished = true;
-      stopTimers();
+      stopTimer();
+      if (matchLiveHalfTimer) {
+        clearTimeout(matchLiveHalfTimer);
+        matchLiveHalfTimer = null;
+      }
+      atHalf = false;
       minute = 90;
       applyUntil(90);
+      sh = hg;
+      sa = ag;
+      scoreH.textContent = String(sh);
+      scoreA.textContent = String(sa);
       clockEl.textContent = "90'";
       bar.style.width = '100%';
       phaseEl.textContent = 'Terminé';
       phaseEl.className = 'ml-phase is-over';
-
-      const gf = userHome ? result.hg : result.ag;
-      const ga = userHome ? result.ag : result.hg;
-      const outcome = gf > ga ? 'Victoire' : gf === ga ? 'Match nul' : 'Défaite';
-
-      const summary = $('#ml-summary');
-      summary.innerHTML = '<b>' + outcome + ' ' + gf + ' - ' + ga + '</b><span>xG ' + result.xgH.toFixed(1) + ' - ' + result.xgA.toFixed(1) + '</span>';
-      summary.classList.remove('hidden');
-
-      const lineup = (userHome ? result.homeLineup : result.awayLineup) || [];
-      const goalsBy = {};
-      const assistsBy = {};
-      const cardsBy = {};
-      result.events.forEach(event => {
-        if (event.type === 'goal' && event.playerId) goalsBy[event.playerId] = (goalsBy[event.playerId] || 0) + 1;
-        if (event.type === 'goal' && event.assistName) assistsBy[event.assistName] = (assistsBy[event.assistName] || 0) + 1;
-        if (event.playerId && (event.type === 'yellow' || event.type === 'red')) cardsBy[event.playerId] = (cardsBy[event.playerId] || 0) + 1;
-      });
-      const notes = lineup.filter(Boolean).map(player => {
-        let note = 5.9;
-        note += 1.3 * (goalsBy[player.id] || 0);
-        note += 0.7 * (assistsBy[player.name] || 0);
-        note -= 0.5 * (cardsBy[player.id] || 0);
-        note += gf > ga ? 0.5 : gf === ga ? 0.1 : -0.4;
-        note += player.overall ? (player.overall - 70) * 0.02 : 0;
-        note += Math.random() * 0.8 - 0.4;
-        return { name: player.name, note: Math.max(4.5, Math.min(9.5, note)) };
-      }).sort((a, b) => b.note - a.note);
-
-      const notesWrap = $('#ml-notes-wrap');
-      if (notes.length) {
-        $('#ml-notes-title').innerHTML = 'Notes · <span>Homme du match : ' + esc(notes[0].name) + ' (' + notes[0].note.toFixed(1) + ')</span>';
-        $('#ml-notes').innerHTML = notes.map((item, index) =>
-          '<div class="ml-note' + (index === 0 ? ' is-motm' : '') + '"><span>' + esc(item.name) + '</span><b>' + item.note.toFixed(1) + '</b></div>'
-        ).join('');
-        notesWrap.classList.remove('hidden');
-      }
-
+      liveEl.className = 'ml-live is-over';
+      liveEl.innerHTML = 'Terminé';
+      updateStats();
+      buildNotes();
+      $('#ml-tab-notes').classList.remove('hidden');
+      $('#ml-controls').classList.add('hidden');
       $('#ml-skip').classList.add('hidden');
       $('#ml-close').classList.remove('hidden');
+      showTab('notes');
       renderHeader();
     };
 
     const tick = () => {
-      if (finished || minute >= 90) return;
+      if (finished || paused || atHalf) return;
+      if (minute >= 90) { finish(); return; }
       minute += 1;
       clockEl.textContent = minute + "'";
       bar.style.width = (minute / 90 * 100) + '%';
       applyUntil(minute);
-
+      if (mlTab === 'stats') updateStats();
       if (minute >= 45 && !htDone) {
         htDone = true;
-        if (matchLiveTimer) { clearInterval(matchLiveTimer); matchLiveTimer = null; }
+        stopTimer();
+        atHalf = true;
         phaseEl.textContent = 'Mi-temps';
         phaseEl.className = 'ml-phase is-half';
-        pushRow(row(45, 'Mi-temps', '', '', sh + ' : ' + sa), 'break');
+        pauseBtn.textContent = 'Reprendre';
         matchLiveHalfTimer = setTimeout(() => {
           matchLiveHalfTimer = null;
-          if ($('#match-modal').classList.contains('hidden')) return;
+          atHalf = false;
+          if (finished || $('#match-modal').classList.contains('hidden')) return;
           phaseEl.textContent = '2e mi-temps';
           phaseEl.className = 'ml-phase';
-          matchLiveTimer = setInterval(tick, SPEED);
-        }, HALF_PAUSE);
+          pauseBtn.textContent = 'Pause';
+          startTimer();
+        }, 3000);
         return;
       }
-
       if (minute >= 90) finish();
     };
 
-    $('#ml-skip').onclick = finish;
-    $('#ml-close').onclick = () => {
-      stopTimers();
-      hideModal('match-modal');
-      renderCurrent();
+    card.querySelectorAll('[data-ml-tab]').forEach(btn => {
+      btn.onclick = () => showTab(btn.dataset.mlTab);
+    });
+
+    pauseBtn.onclick = () => {
+      if (finished) return;
+      if (atHalf) {
+        if (matchLiveHalfTimer) {
+          clearTimeout(matchLiveHalfTimer);
+          matchLiveHalfTimer = null;
+        }
+        atHalf = false;
+        paused = false;
+        phaseEl.textContent = '2e mi-temps';
+        phaseEl.className = 'ml-phase';
+        pauseBtn.textContent = 'Pause';
+        startTimer();
+        return;
+      }
+      if (paused) {
+        paused = false;
+        pauseBtn.textContent = 'Pause';
+        startTimer();
+      } else {
+        paused = true;
+        pauseBtn.textContent = 'Reprendre';
+        stopTimer();
+      }
     };
 
-    matchLiveTimer = setInterval(tick, SPEED);
-    tick();
+    $('#ml-speed').querySelectorAll('button').forEach(btn => {
+      btn.onclick = () => {
+        speed = Number(btn.dataset.speed) || 2;
+        $('#ml-speed').querySelectorAll('button').forEach(b => b.classList.toggle('is-on', b === btn));
+        if (!finished && !paused && !atHalf) startTimer();
+      };
+    });
+
+    $('#ml-skip').onclick = finish;
+
+    applyUntil(0);
+    updateStats();
+    showTab('feed');
+    setTimeout(() => {
+      if (finished || paused || $('#match-modal').classList.contains('hidden')) return;
+      startTimer();
+    }, 350);
   }
+
 
   /* ── Nouvelles ──────────────────────────────────────────── */
   function openNews() {
