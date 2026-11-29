@@ -615,52 +615,234 @@ let matchLiveHalfTimer = null;
   }
 
   /* ── Transferts ─────────────────────────────────────────── */
+  /* ── Transferts : marché, négociations, ventes ─────────── */
+  let marketFilter = 'all';
+  let offerPid = null;
+  let salePid = null;
+
+  function offerInput(id, value, min, step) {
+    return '<input id="' + id + '" type="number" min="' + (min || 0) + '" step="' + (step || 1000) + '" value="' + value + '" class="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11px] font-semibold text-slate-900 outline-none focus:border-slate-400">';
+  }
+
+  function offerField(label, inner) {
+    return '<label class="block"><span class="text-[8px] font-bold uppercase tracking-wider text-slate-500">' + label + '</span>' + inner + '</label>';
+  }
+
+  function openOffer(pid) {
+    const entry = E.marketEntryFor(state, pid);
+    const p = E.playerById(state, pid);
+    if (!entry || !p) return;
+    offerPid = pid;
+    const kind = entry.kind || 'transfer';
+    const club = p.clubId === '__free__' ? null : clubOf(p.clubId);
+    const demand = E.wageDemandFor(state, p);
+    const years = p.age >= 30 ? 2 : 4;
+    const kindLabel = kind === 'loan' ? 'Prêt' : kind === 'free' ? 'Agent libre' : 'Transfert';
+    const share = entry.wageShare || 100;
+
+    const feeField = kind === 'transfer'
+      ? offerField('Indemnité de transfert (€)', offerInput('offer-fee', entry.price))
+      : kind === 'loan'
+        ? offerField('Indemnité de prêt (€)', offerInput('offer-fee', entry.price))
+        : '';
+    const wageFields = kind === 'loan'
+      ? offerField('Part du salaire pris en charge', '<select id="offer-share" class="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11px] font-semibold text-slate-900 outline-none focus:border-slate-400">' + [50, 75, 100].map(v => '<option value="' + v + '"' + (v === share ? ' selected' : '') + '>' + v + ' %</option>').join('') + '</select>')
+      : offerField('Salaire hebdomadaire (€)', offerInput('offer-wage', demand, 500, 500)) +
+        offerField('Durée du contrat', '<select id="offer-years" class="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11px] font-semibold text-slate-900 outline-none focus:border-slate-400">' + [1, 2, 3, 4, 5].map(v => '<option value="' + v + '"' + (v === years ? ' selected' : '') + '>' + v + ' an' + (v > 1 ? 's' : '') + '</option>').join('') + '</select>') +
+        offerField('Prime à la signature (€)', offerInput('offer-bonus', 0, 0, 10000));
+
+    const askingText = kind === 'free'
+      ? 'Joueur libre : aucune indemnité de transfert.'
+      : 'Le club demande ' + money(entry.price) + '. Le joueur réclame ' + money(demand) + ' / semaine.';
+    const agentText = kind === 'loan'
+      ? 'Indemnité de prêt + salaire partagé.'
+      : kind === 'free'
+        ? 'Commission d\'agent : 5 % du salaire annuel.'
+        : 'Commission d\'agent : 6 % de l\'indemnité.';
+
+    $('#offer-modal-card').innerHTML =
+      '<div class="p-5 border-b border-slate-100"><div class="flex items-start justify-between gap-3">' +
+        '<div><p class="text-[9px] font-bold uppercase tracking-[.16em] text-emerald-700">' + (kind === 'loan' ? 'Négociation de prêt' : kind === 'free' ? 'Signature d\'un agent libre' : 'Négociation de transfert') + '</p>' +
+          '<h3 class="text-[18px] font-bold text-slate-900 mt-1">' + esc(p.name) + '</h3>' +
+          '<p class="text-[10px] text-slate-500 mt-0.5">' + (club ? esc(club.name) + ' · ' : '') + p.age + ' ans · ' + esc(D.ROLE_NAMES[p.pos]) + ' · ' + p.overall + ' OVR · contrat ' + p.contract + ' an' + (p.contract > 1 ? 's' : '') + '</p></div>' +
+        '<button type="button" data-action="offer-close" class="w-8 h-8 rounded-full grid place-items-center hover:bg-slate-100" aria-label="Fermer"><i data-lucide="x" class="w-4 h-4 text-slate-500"></i></button>' +
+      '</div></div>' +
+      '<div class="p-5">' +
+        '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' + feeField + wageFields + '</div>' +
+        '<p class="text-[10px] text-slate-600 mt-3">' + esc(askingText) + '</p>' +
+        '<p class="text-[9px] text-slate-500 mt-1">' + esc(agentText) + '</p>' +
+        '<div class="mt-3 rounded-lg bg-slate-50 border border-slate-100 px-3 py-2 text-[9.5px] text-slate-600">' +
+          'Budget : <b class="text-slate-900">' + money(state.budget) + '</b> · Masse salariale : <b class="text-slate-900">' + money(E.wageBill(state)) + '</b> / ' + money(E.ensureWageBudget(state)) + ' par semaine' +
+        '</div>' +
+        '<p id="offer-message" class="mt-3 hidden text-[10px] font-semibold"></p>' +
+        '<div class="mt-4 flex items-center gap-2">' +
+          '<button type="button" data-action="submit-offer" class="rounded-lg bg-slate-900 hover:bg-slate-800 px-4 py-2.5 text-[11px] font-bold text-white">Envoyer l\'offre</button>' +
+          '<button type="button" data-action="offer-close" class="rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-4 py-2.5 text-[11px] font-semibold text-slate-700">Annuler</button>' +
+        '</div>' +
+      '</div>';
+    showModal('offer-modal');
+    refreshIcons();
+  }
+
+  function offerMessage(text, tone) {
+    const el = document.getElementById('offer-message');
+    if (!el) return;
+    el.textContent = text;
+    el.className = 'mt-3 text-[10px] font-semibold ' + (tone === 'good' ? 'text-emerald-700' : tone === 'warn' ? 'text-amber-700' : 'text-rose-600');
+  }
+
+  function submitOffer() {
+    const entry = E.marketEntryFor(state, offerPid);
+    if (!entry) { offerMessage('Joueur introuvable.', 'bad'); return; }
+    const kind = entry.kind || 'transfer';
+    const val = id => {
+      const el = document.getElementById(id);
+      return el ? Number(el.value) || 0 : 0;
+    };
+    let out;
+    if (kind === 'loan') {
+      out = E.makeLoanOffer(state, offerPid, { fee: val('offer-fee'), share: val('offer-share') });
+    } else if (kind === 'free') {
+      out = E.signFreeAgent(state, offerPid, { wage: val('offer-wage'), years: val('offer-years'), bonus: val('offer-bonus') });
+    } else {
+      out = E.makeTransferOffer(state, offerPid, { fee: val('offer-fee'), wage: val('offer-wage'), years: val('offer-years'), bonus: val('offer-bonus') });
+    }
+
+    if (out.error) { offerMessage(out.error, 'bad'); return; }
+    if (out.status === 'accepted') {
+      E.save(state);
+      hideModal('offer-modal');
+      toast(kind === 'loan' ? 'Prêt conclu' : kind === 'free' ? 'Joueur signé' : 'Transfert conclu', 'success');
+      renderCurrent();
+      return;
+    }
+    if (out.status === 'counter') {
+      if (out.counterFee != null) { const el = document.getElementById('offer-fee'); if (el) el.value = out.counterFee; }
+      if (out.counterWage != null) { const el = document.getElementById('offer-wage'); if (el) el.value = out.counterWage; }
+      offerMessage(out.message, 'warn');
+      return;
+    }
+    offerMessage(out.message || 'Offre refusée.', 'bad');
+  }
+
+  function openSale(pid) {
+    const res = E.generateSaleOffers(state, pid);
+    if (res.error) { toast(res.error, 'warn'); return; }
+    const p = E.playerById(state, pid);
+    if (!p) return;
+    salePid = pid;
+    const rows = res.offers.map((o, index) => {
+      const c = clubOf(o.clubId);
+      return '<div class="flex items-center gap-2.5 py-2.5 border-b border-slate-100 last:border-0">' +
+        crest(c, 'xs') +
+        '<div class="min-w-0 flex-1"><p class="text-[11px] font-semibold text-slate-900 truncate">' + esc(c ? c.name : 'Club') + '</p><p class="text-[8.5px] text-slate-500">' + esc(c ? c.country : '') + ' · offre ferme</p></div>' +
+        '<span class="text-[11px] font-bold text-slate-900 tabular-nums">' + money(o.fee) + '</span>' +
+        '<button type="button" data-action="accept-sale" data-index="' + index + '" class="rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-1.5 text-[9px] font-bold text-white">Accepter</button>' +
+      '</div>';
+    }).join('');
+
+    $('#sale-modal-card').innerHTML =
+      '<div class="p-5 border-b border-slate-100"><div class="flex items-start justify-between gap-3">' +
+        '<div><p class="text-[9px] font-bold uppercase tracking-[.16em] text-rose-600">Vente</p>' +
+          '<h3 class="text-[18px] font-bold text-slate-900 mt-1">' + esc(p.name) + '</h3>' +
+          '<p class="text-[10px] text-slate-500 mt-0.5">' + p.age + ' ans · ' + p.overall + ' OVR · valeur ' + money(p.value) + ' · salaire ' + money(p.wage) + '</p></div>' +
+        '<button type="button" data-action="sale-close" class="w-8 h-8 rounded-full grid place-items-center hover:bg-slate-100" aria-label="Fermer"><i data-lucide="x" class="w-4 h-4 text-slate-500"></i></button>' +
+      '</div></div>' +
+      '<div class="p-5"><p class="text-[10px] text-slate-600 mb-2">' + res.offers.length + ' club(s) ont fait une offre. Les négociations sont fermes.</p>' +
+        rows +
+        '<div class="mt-4"><button type="button" data-action="sale-close" class="rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-4 py-2.5 text-[11px] font-semibold text-slate-700">Refuser les offres</button></div>' +
+      '</div>';
+    showModal('sale-modal');
+    refreshIcons();
+  }
+
+  function acceptSale(index) {
+    const out = E.acceptSaleOffer(state, salePid, index);
+    if (out.error) { toast(out.error, 'warn'); return; }
+    E.save(state);
+    hideModal('sale-modal');
+    toast('Vente conclue : ' + money(out.fee), 'success');
+    renderCurrent();
+  }
+
   function renderTransferts() {
-    const market = E.marketList(state).sort((a, b) => b.player.overall - a.player.overall);
+    const mercato = E.mercatoInfo(state);
+    const all = E.marketList(state).sort((a, b) => b.player.overall - a.player.overall);
+    const counts = {
+      transfer: all.filter(m => (m.kind || 'transfer') === 'transfer').length,
+      loan: all.filter(m => m.kind === 'loan').length,
+      free: all.filter(m => m.kind === 'free').length
+    };
+    const market = marketFilter === 'all' ? all : all.filter(m => (m.kind || 'transfer') === marketFilter);
     const squad = E.squadOf(state).slice().sort((a, b) => b.value - a.value);
     const starters = new Set(state.lineup.filter(Boolean));
-    const mercato = E.mercatoInfo(state);
+    const wageBill = E.wageBill(state);
+    const wageBudget = E.ensureWageBudget(state);
+
     const mercatoBanner = '<div class="panel mb-4 p-4"><div class="flex flex-wrap items-center gap-3">' +
       '<div class="w-9 h-9 rounded-xl grid place-items-center ' + (mercato.open ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-600') + '"><i data-lucide="' + (mercato.open ? 'unlock' : 'lock') + '" class="w-4 h-4"></i></div>' +
-      '<div class="min-w-0 flex-1"><p class="text-[12px] font-semibold text-slate-900">' + (mercato.open ? 'Mercato ouvert' : 'Mercato fermé') + '</p><p class="text-[10px] text-slate-600">' + (mercato.open ? 'Fermeture le ' + E.fmtDateLong(mercato.closeDate) + ' · encore ' + mercato.days + ' jour' + (mercato.days > 1 ? 's' : '') : 'Ouverture le ' + E.fmtDateLong(mercato.openDate) + ' · dans ' + mercato.days + ' jour' + (mercato.days > 1 ? 's' : '')) + '</p></div>' +
+      '<div class="min-w-0 flex-1"><p class="text-[12px] font-semibold text-slate-900">' + (mercato.open ? 'Mercato ouvert' : 'Mercato fermé') + '</p><p class="text-[10px] text-slate-600">' + (mercato.open ? 'Fermeture le ' + E.fmtDateLong(mercato.closeDate) + ' · encore ' + mercato.days + ' jour' + (mercato.days > 1 ? 's' : '') : 'Ouverture le ' + E.fmtDateLong(mercato.openDate) + ' · dans ' + mercato.days + ' jour' + (mercato.days > 1 ? 's' : '') + ' · les agents libres restent signables.') + '</p></div>' +
       '<button type="button" data-action="nav" data-view="calendrier" class="text-[10px] font-semibold text-slate-500 hover:text-slate-900">Voir le calendrier</button>' +
       '</div></div>';
 
+    const tabs = [['all', 'Tous', all.length], ['transfer', 'Transferts', counts.transfer], ['loan', 'Prêts', counts.loan], ['free', 'Agents libres', counts.free]];
+    const filterBar = '<div class="euro-tabs mb-3">' + tabs.map(t =>
+      '<button type="button" data-action="market-filter" data-tab="' + t[0] + '" class="euro-tab ' + (marketFilter === t[0] ? 'is-on' : '') + '">' + t[1] + ' · ' + t[2] + '</button>'
+    ).join('') + '</div>';
+
     const cards = market.map(m => {
       const p = m.player;
+      const kind = m.kind || 'transfer';
       const from = p.clubId === '__free__' ? null : clubOf(p.clubId);
-      const canAfford = state.budget >= m.price;
-      const canBuy = canAfford && mercato.open;
+      const demand = E.wageDemandFor(state, p);
+      const kindBadge = '<span class="chip-stat ' + (kind === 'loan' ? 'bg-blue-50 text-blue-700' : kind === 'free' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600') + '">' + (kind === 'loan' ? 'Prêt' : kind === 'free' ? 'Libre' : 'Transfert') + '</span>';
+      const open = kind === 'free' || mercato.open;
+      const priceLabel = kind === 'free' ? 'Sans indemnité' : kind === 'loan' ? 'Prêt · ' + money(m.price) : money(m.price);
       return '<div class="panel p-3">' +
         '<div class="flex items-start gap-2.5">' + ovrBadge(p.overall) +
-          '<div class="min-w-0 flex-1"><p class="text-[11.5px] font-semibold text-slate-900 truncate">' + esc(p.name) + '</p><p class="text-[8.5px] text-slate-500">' + natLabel(p.nat) + ' · ' + p.age + ' ans · ' + D.ROLE_NAMES[p.pos] + '</p></div>' +
+          '<div class="min-w-0 flex-1"><p class="text-[11.5px] font-semibold text-slate-900 truncate">' + esc(p.name) + '</p><p class="text-[8.5px] text-slate-500">' + natLabel(p.nat) + ' · ' + p.age + ' ans · ' + D.ROLE_NAMES[p.pos] + ' · ' + p.contract + ' an' + (p.contract > 1 ? 's' : '') + ' de contrat</p></div>' +
           posBadge(p.pos) +
         '</div>' +
-        '<div class="mt-2 flex items-center gap-1.5 text-[8.5px] text-slate-500">' + (from ? crest(from, 'xs') + '<span class="truncate">' + esc(from.name) + '</span>' : '<span class="chip-stat bg-emerald-50 text-emerald-700">Agent libre</span>') + '</div>' +
-        '<div class="mt-2.5 flex items-center justify-between gap-2"><div><p class="text-[8px] uppercase tracking-wider text-slate-400 font-semibold">Prix</p><p class="text-[12px] font-bold text-slate-900 tabular-nums">' + money(m.price) + '</p>' + (!mercato.open ? '<p class="text-[8px] font-semibold text-rose-500 mt-0.5">Mercato fermé</p>' : canAfford ? '' : '<p class="text-[8px] font-semibold text-rose-500 mt-0.5">Budget insuffisant</p>') + '</div><button type="button" data-action="buy-player" data-pid="' + p.id + '" class="rounded-lg px-3 py-2 text-[10px] font-bold transition ' + (canBuy ? 'bg-slate-900 hover:bg-slate-800 text-white' : 'bg-slate-100 text-slate-400 hover:bg-slate-200') + '" title="' + (!mercato.open ? 'Mercato fermé' : canAfford ? 'Recruter ce joueur' : 'Budget insuffisant') + '">' + (mercato.open ? 'Recruter' : 'Fermé') + '</button></div>' +
+        '<div class="mt-2 flex items-center gap-1.5 text-[8.5px] text-slate-500">' + (from ? crest(from, 'xs') + '<span class="truncate">' + esc(from.name) + '</span>' : '<span class="chip-stat bg-emerald-50 text-emerald-700">Agent libre</span>') + '<span class="ml-auto">' + kindBadge + '</span></div>' +
+        '<div class="mt-2.5 flex items-end justify-between gap-2"><div>' +
+          '<p class="text-[8px] uppercase tracking-wider text-slate-400 font-semibold">' + (kind === 'loan' ? 'Indemnité' : kind === 'free' ? 'Contrat' : 'Prix') + '</p>' +
+          '<p class="text-[12px] font-bold text-slate-900 tabular-nums">' + priceLabel + '</p>' +
+          '<p class="text-[8.5px] text-slate-500 mt-0.5">Salaire : ' + money(demand) + ' / sem</p>' +
+          (!open ? '<p class="text-[8px] font-semibold text-rose-500 mt-0.5">Mercato fermé</p>' : '') +
+        '</div>' +
+        '<button type="button" data-action="open-offer" data-pid="' + p.id + '" class="rounded-lg px-3 py-2 text-[10px] font-bold transition ' + (open ? 'bg-slate-900 hover:bg-slate-800 text-white' : 'bg-slate-100 text-slate-400 hover:bg-slate-200') + '" ' + (open ? '' : 'disabled') + '>' +
+          (kind === 'loan' ? 'Négocier' : kind === 'free' ? 'Signer' : 'Négocier') +
+        '</button></div>' +
       '</div>';
     }).join('');
 
     const sellRows = squad.map(p => '<tr class="row-btn" data-action="open-player" data-pid="' + p.id + '" data-context="squad">' +
-      '<td><div class="flex items-center gap-2"><span class="w-5 text-[9px] font-bold text-slate-400 text-right">' + p.shirt + '</span><span class="text-[10.5px] font-semibold text-slate-900">' + esc(p.name) + '</span></div></td>' +
+      '<td><div class="flex items-center gap-2"><span class="w-5 text-[9px] font-bold text-slate-400 text-right">' + p.shirt + '</span><span class="text-[10.5px] font-semibold text-slate-900">' + esc(p.name) + '</span>' + (p.loanFrom ? ' <span class="sel-tag">Prêt</span>' : '') + '</div></td>' +
       '<td>' + posBadge(p.pos) + '</td><td class="ctr">' + ovrBadge(p.overall) + '</td>' +
       '<td class="num">' + p.age + '</td><td class="num">' + money(p.value) + '</td>' +
+      '<td class="num">' + money(p.wage) + '</td><td class="num">' + p.contract + ' an' + (p.contract > 1 ? 's' : '') + '</td>' +
       '<td class="ctr">' + (starters.has(p.id) ? '<span class="text-[8px] font-bold text-emerald-700">XI</span>' : '<span class="text-[8px] text-slate-400">Banc</span>') + '</td>' +
-      '<td class="ctr"><span class="text-[9px] font-semibold text-slate-600">' + money(Math.round(p.value * 0.78 / 10000) * 10000) + '</span></td></tr>').join('');
+      '<td class="ctr"><button type="button" data-action="open-sale" data-pid="' + p.id + '" class="efm-outline px-2 py-1 text-[8px] ' + (mercato.open ? '' : 'opacity-50 cursor-not-allowed') + '" ' + (mercato.open ? '' : 'disabled') + '>Vendre</button></td></tr>').join('');
 
-    $('#view-transferts').innerHTML = mercatoBanner + '<div class="page-bar"><div class="flex items-center gap-2"><span class="chip-stat bg-emerald-50 text-emerald-800"><i data-lucide="wallet" class="w-3.5 h-3.5"></i> Budget : ' + money(state.budget) + '</span><span class="chip-stat bg-slate-100 text-slate-600">' + E.squadOf(state).length + ' / 26 joueurs</span></div>' +
-        '<button type="button" data-action="refresh-market" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-3 py-2 text-[10px] font-semibold text-slate-700"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Actualiser le marché</button></div>' +
-      '<h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">Joueurs disponibles</h3>' +
-      '<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">' + (cards || '<p class="text-[11px] text-slate-500">Le marché est vide.</p>') + '</div>' +
-      '<div class="panel mt-5 overflow-hidden"><div class="panel-head"><div><p class="panel-title">Vendre un joueur</p><p class="panel-sub">Prix de vente estimé · 78 % de la valeur</p></div><span class="ml-auto text-[9px] text-slate-400">Minimum 17 joueurs dans l\'effectif</span></div>' +
-        '<div class="overflow-x-auto"><table class="data-table min-w-[620px]"><thead><tr><th>Joueur</th><th>Poste</th><th class="ctr">Note</th><th class="num">Âge</th><th class="num">Valeur</th><th class="ctr">Statut</th><th class="num">Offre</th></tr></thead><tbody>' + sellRows + '</tbody></table></div></div>';
+    $('#view-transferts').innerHTML = mercatoBanner +
+      '<div class="page-bar"><div class="flex flex-wrap items-center gap-2">' +
+        '<span class="chip-stat bg-emerald-50 text-emerald-800"><i data-lucide="wallet" class="w-3.5 h-3.5"></i> Transferts : ' + money(state.budget) + '</span>' +
+        '<span class="chip-stat bg-slate-100 text-slate-600">Salaires : ' + money(wageBill) + ' / ' + money(wageBudget) + ' / sem</span>' +
+        '<span class="chip-stat bg-slate-100 text-slate-600">' + E.squadOf(state).length + ' / 25 joueurs</span>' +
+        '<span class="chip-stat bg-slate-100 text-slate-600">Prêts : ' + E.loanCount(state) + ' / 3</span>' +
+      '</div><button type="button" data-action="refresh-market" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-3 py-2 text-[10px] font-semibold text-slate-700"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Actualiser le marché</button></div>' +
+      filterBar +
+      '<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">' + (cards || '<p class="text-[11px] text-slate-500">Aucun joueur dans cette catégorie.</p>') + '</div>' +
+      '<div class="panel mt-5 overflow-hidden"><div class="panel-head"><div><p class="panel-title">Vendre un joueur</p><p class="panel-sub">Les clubs font des offres · valeur et contrat pris en compte</p></div><span class="ml-auto text-[9px] text-slate-400">Minimum 17 joueurs</span></div>' +
+        '<div class="overflow-x-auto"><table class="data-table min-w-[760px]"><thead><tr><th>Joueur</th><th>Poste</th><th class="ctr">Note</th><th class="num">Âge</th><th class="num">Valeur</th><th class="num">Salaire</th><th class="num">Contrat</th><th class="ctr">Statut</th><th class="ctr">Action</th></tr></thead><tbody>' + sellRows + '</tbody></table></div></div>';
   }
 
   /* ── Finances ───────────────────────────────────────────── */
   function renderFinances() {
     const club = clubOf(state.clubId);
     const squad = E.squadOf(state);
-    const wages = squad.reduce((a, p) => a + p.wage, 0);
+    const wages = E.wageBill(state);
+    const wageBudget = E.ensureWageBudget(state);
     const value = squad.reduce((a, p) => a + p.value, 0);
     const attend = Math.round(club.stadium * 0.78 * (1 + 0.08 * (state.facilities.stade - 1)));
     const gate = Math.round(attend * club.ticket * 0.55);
@@ -678,14 +860,14 @@ let matchLiveHalfTimer = null;
     $('#view-finances').innerHTML =
       '<div class="grid grid-cols-2 xl:grid-cols-4 gap-2.5 mb-4">' +
         financeTile('Budget disponible', money(state.budget), 'Trésorerie du club', 'wallet', 'emerald') +
-        financeTile('Masse salariale', money(wages), 'par semaine', 'users', 'amber') +
+        financeTile('Masse salariale', money(wages), 'sur ' + money(wageBudget) + ' autorisés', 'users', 'amber') +
         financeTile('Valeur de l\'effectif', money(value), squad.length + ' joueurs sous contrat', 'trending-up', 'blue') +
         financeTile('Recette domicile', money(gate), attend.toLocaleString('fr-FR') + ' spectateurs', 'ticket', 'violet') +
       '</div>' +
       '<div class="grid grid-cols-1 xl:grid-cols-3 gap-4">' +
         '<div class="xl:col-span-2 panel overflow-hidden"><div class="panel-head"><div><p class="panel-title">Compte de résultat</p><p class="panel-sub">Les dernières opérations du club</p></div><span class="ml-auto chip-stat bg-slate-100 text-slate-600">' + state.transactions.length + ' écritures</span></div><div class="px-4 py-2 max-h-[520px] overflow-y-auto">' + txRows + '</div></div>' +
         '<div class="space-y-4">' +
-          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Budget transferts</p></div></div><div class="p-4"><p class="text-[26px] font-bold text-slate-900 leading-none">' + money(state.budget) + '</p><p class="text-[9.5px] text-slate-500 mt-1">Disponible immédiatement</p><div class="mt-3">' + bar(Math.min(100, state.budget / 20000000 * 100), 'bar--emerald') + '</div><div class="mt-3 space-y-1.5 text-[9.5px] text-slate-500"><div class="flex justify-between"><span>Salaires / semaine</span><span class="font-semibold text-slate-800">' + money(wages) + '</span></div><div class="flex justify-between"><span>Sponsors / match</span><span class="font-semibold text-emerald-600">+' + money(105000 + club.rating * 2600) + '</span></div><div class="flex justify-between"><span>Billetterie / match</span><span class="font-semibold text-emerald-600">+' + money(gate) + '</span></div></div></div></div>' +
+          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Budget transferts</p></div></div><div class="p-4"><p class="text-[26px] font-bold text-slate-900 leading-none">' + money(state.budget) + '</p><p class="text-[9.5px] text-slate-500 mt-1">Disponible immédiatement</p><div class="mt-3">' + bar(Math.min(100, state.budget / 20000000 * 100), 'bar--emerald') + '</div><div class="mt-3 space-y-1.5 text-[9.5px] text-slate-500"><div class="flex justify-between"><span>Salaires / semaine</span><span class="font-semibold text-slate-800">' + money(wages) + ' / ' + money(wageBudget) + '</span></div><div class="flex justify-between"><span>Sponsors / match</span><span class="font-semibold text-emerald-600">+' + money(105000 + club.rating * 2600) + '</span></div><div class="flex justify-between"><span>Billetterie / match</span><span class="font-semibold text-emerald-600">+' + money(gate) + '</span></div></div></div></div>' +
           '<div class="panel p-4"><div class="flex items-center gap-2"><i data-lucide="info" class="w-4 h-4 text-slate-400"></i><p class="text-[10px] font-semibold text-slate-700">Comment gagner de l\'argent ?</p></div><p class="text-[9.5px] text-slate-500 mt-1.5 leading-relaxed">Les matchs à domicile rapportent la billetterie. Les sponsors versent une somme à chaque journée. Vendez des joueurs ou montez au classement pour décrocher de grosses primes de fin de saison.</p></div>' +
         '</div>' +
       '</div>';
@@ -1339,14 +1521,18 @@ let matchLiveHalfTimer = null;
     D.ensureProfile(p);
 
     const mercatoOpen = E.isMercatoOpen(state);
+    const entryKind = marketEntry ? (marketEntry.kind || 'transfer') : null;
     let action = '';
     if (isMine) {
-      action = mercatoOpen
-        ? '<button type="button" data-action="sell-player" data-pid="' + p.id + '" class="efm-outline efm-outline--danger">Vendre pour ' + money(Math.round(p.value * 0.78 / 10000) * 10000) + '</button>'
-        : '<button type="button" class="efm-outline opacity-60 cursor-not-allowed" disabled>Mercato fermé</button>';
+      action = p.loanFrom
+        ? '<span class="chip-stat bg-blue-50 text-blue-700">Joueur prêté</span>'
+        : mercatoOpen
+          ? '<button type="button" data-action="open-sale" data-pid="' + p.id + '" class="efm-outline efm-outline--danger">Vendre · écouter les offres</button>'
+          : '<button type="button" class="efm-outline opacity-60 cursor-not-allowed" disabled>Mercato fermé</button>';
     } else if (marketEntry) {
-      action = mercatoOpen
-        ? '<button type="button" data-action="buy-player" data-pid="' + p.id + '" class="efm-outline">Recruter pour ' + money(marketEntry.price) + '</button>'
+      const canDeal = entryKind === 'free' || mercatoOpen;
+      action = canDeal
+        ? '<button type="button" data-action="open-offer" data-pid="' + p.id + '" class="efm-outline">' + (entryKind === 'loan' ? 'Négocier le prêt' : entryKind === 'free' ? 'Signer le joueur' : 'Faire une offre') + '</button>'
         : '<button type="button" class="efm-outline opacity-60 cursor-not-allowed" disabled>Mercato fermé</button>';
     }
 
@@ -1364,7 +1550,7 @@ let matchLiveHalfTimer = null;
           '<div>' +
             '<p class="efm-profile__num">#' + p.shirt + ' · ' + (p.detail || p.pos) + '</p>' +
             '<h2 class="efm-profile__name">' + esc(p.name) + '</h2>' +
-            '<p class="efm-profile__meta">' + p.age + ' ans · ' + esc(p.nationality || natLabel(p.nat)) + ' · ' + p.height + ' cm · ' + p.weight + ' kg · pied ' + esc(p.foot || 'Droit') + '</p>' +
+            '<p class="efm-profile__meta">' + p.age + ' ans · ' + esc(p.nationality || natLabel(p.nat)) + ' · ' + p.height + ' cm · ' + p.weight + ' kg · pied ' + esc(p.foot || 'Droit') + ' · contrat ' + p.contract + ' an' + (p.contract > 1 ? 's' : '') + ' · ' + money(p.wage) + ' / sem' + (p.loanFrom ? ' · prêt' : '') + '</p>' +
           '</div>' +
           '<div class="efm-profile__ovr"><b>' + p.overall + '</b><span>POT ' + p.potential + '</span></div>' +
         '</div>' +
@@ -1902,6 +2088,13 @@ let matchLiveHalfTimer = null;
         const action = actionEl.dataset.action;
         switch (action) {
           case 'nav': showView(actionEl.dataset.view); return;
+          case 'market-filter': marketFilter = actionEl.dataset.tab; renderCurrent(); return;
+          case 'open-offer': openOffer(actionEl.dataset.pid); return;
+          case 'submit-offer': submitOffer(); return;
+          case 'offer-close': hideModal('offer-modal'); return;
+          case 'open-sale': openSale(actionEl.dataset.pid); return;
+          case 'accept-sale': acceptSale(Number(actionEl.dataset.index)); return;
+          case 'sale-close': hideModal('sale-modal'); return;
           case 'cal-prev': calShiftMonth(-1); renderCurrent(); return;
           case 'cal-next': calShiftMonth(1); renderCurrent(); return;
           case 'cal-today': calMonth = E.todayISO(state).slice(0, 7); calSelected = null; renderCurrent(); return;
