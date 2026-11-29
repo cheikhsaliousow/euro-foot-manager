@@ -1076,7 +1076,7 @@ let matchHalfTimer = null;
       .sort((a, b) => dist(a, point) - dist(b, point))[0] || bySide[side][0];
 
     const startRestart = (type, side, x, y, delay) => {
-      if (goalScript || pausedHalf) return;
+      if (goalScript || pausedHalf || kickoffSeq) return;
       const corner = type === 'corner';
       const px = corner ? (side === 'home' ? 97 : 3) : clamp(x, 3, 97);
       const py = corner ? (y < 50 ? 3 : 97) : clamp(y, 2, 98);
@@ -1246,6 +1246,9 @@ let matchHalfTimer = null;
       receiver.y = 46.5;
 
       setCarrier(taker);
+      ball.cross = false;
+      ball.duel = null;
+      ball.header = null;
       ball.x = taker.x + d * 1.4;
       ball.y = 50;
 
@@ -1746,6 +1749,7 @@ let matchHalfTimer = null;
           ticker('Faute sur ' + fouled.dot.dataset.name + ' ! Coup franc.');
         } else {
           looseBall(carrier.x, carrier.y, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14);
+          ball.lastTouch = pressure.entry.side;
           ticker(pressure.entry.dot.dataset.name + ' tacle et récupère !');
         }
         return;
@@ -1969,7 +1973,8 @@ let matchHalfTimer = null;
 
       const ratings = $('#live-ratings');
       if (ratings && notes.length) {
-        ratings.innerHTML = '<p class="live-ratings__title">Notes des joueurs</p><div class="live-ratings__grid">' +
+        const best = notes[0];
+        ratings.innerHTML = '<p class="live-ratings__title">Notes · Homme du match : ' + esc(best.name) + ' (' + (Math.round(best.note * 10) / 10).toFixed(1) + ')</p><div class="live-ratings__grid">' +
           notes.map(item => '<span class="live-rating"><b>' + (Math.round(item.note * 10) / 10).toFixed(1) + '</b>' + esc(item.name) + '</span>').join('') +
         '</div>';
         ratings.classList.remove('hidden');
