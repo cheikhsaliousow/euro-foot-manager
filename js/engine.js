@@ -125,6 +125,7 @@
       ticketPrice: club.ticket,
       sponsor: null,
       sponsorOffers: [],
+      settings: { autoSubs: false },
       training: { focus: 'attaque', intensity: 'normal', usedRound: -1, sessions: 0, plans: {} },
       facilities: { stade: 1, entrainement: 1, formation: 1 },
       market: [],
@@ -1713,6 +1714,8 @@
       ensureWageBudget(s);
       if (!s.training) s.training = { focus: 'attaque', intensity: 'normal', usedRound: -1, sessions: 0, plans: {} };
       if (!s.training.plans) s.training.plans = {};
+      if (!s.settings) s.settings = { autoSubs: false };
+      if (typeof s.settings.autoSubs !== 'boolean') s.settings.autoSubs = false;
       if (!s.managerNat) s.managerNat = 'FR';
       if (!s.managerAge) s.managerAge = 40;
       if (!s.managerStyle) s.managerStyle = s.tactics && s.tactics.mentality || 'equilibre';

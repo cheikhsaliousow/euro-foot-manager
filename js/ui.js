@@ -2115,6 +2115,7 @@ let matchLiveHalfTimer = null;
           '<div class="flex justify-between"><span class="text-slate-500">Saison</span><span class="font-semibold text-slate-800">' + E.seasonLabel(state) + '</span></div>' +
           '<div class="flex justify-between"><span class="text-slate-500">Journée</span><span class="font-semibold text-slate-800">' + Math.min(state.round + 1, E.roundsOf(state)) + ' / ' + E.roundsOf(state) + '</span></div>' +
         '</div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Match</p><p class="panel-sub">Options de simulation</p></div></div><div class="p-4"><div class="flex items-start justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-900">Remplacements automatiques</p><p class="text-[9px] text-slate-500 mt-0.5">Le staff remplace les joueurs fatigués à la mi-temps et à la 70e minute.</p></div><button type="button" data-action="toggle-auto-subs" class="rounded-full px-3 py-1.5 text-[9.5px] font-bold ' + (state.settings && state.settings.autoSubs ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500') + '">' + (state.settings && state.settings.autoSubs ? 'Activé' : 'Désactivé') + '</button></div></div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Nouvelle carrière</p><p class="panel-sub">Cette action efface la partie en cours</p></div></div><div class="p-4"><p class="text-[10px] text-slate-500">Commencez avec un autre club ou un autre manager. La sauvegarde actuelle sera supprimée définitivement.</p><button type="button" data-action="reset-game" class="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-2 text-[10.5px] font-bold text-white"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Recommencer une carrière</button></div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 1.0</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>20 championnats européens, 379 clubs, stades et capacités réelles. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
       '</div>';
@@ -2317,6 +2318,9 @@ let matchLiveHalfTimer = null;
 
     const userHome = home.id === state.clubId;
     const userAway = away.id === state.clubId;
+    const userSide = userHome ? 'home' : 'away';
+    const userTeam = userHome ? home : away;
+    const oppTeam = userHome ? away : home;
     const card = $('#match-modal-card');
 
     /* Aléa stable : la même rencontre affiche toujours le même film. */
@@ -2448,7 +2452,14 @@ let matchLiveHalfTimer = null;
         '</div>' +
       '</div>' +
       '<div class="ml-body">' +
-        '<div class="ml-pane" data-pane="feed"><div class="ml-feed" id="ml-feed"></div></div>' +
+        '<div class="ml-pane" data-pane="feed">' +
+          '<div class="ml-feed-legend">' +
+            '<span class="ml-feed-legend__team"><i style="background:' + (oppTeam.c1 || '#94a3b8') + '"></i>' + esc(oppTeam.short) + '</span>' +
+            '<b>Fil du match</b>' +
+            '<span class="ml-feed-legend__team ml-feed-legend__team--user"><i style="background:' + (userTeam.c1 || '#0f172a') + '"></i>' + esc(userTeam.short) + '</span>' +
+          '</div>' +
+          '<div class="ml-feed" id="ml-feed"></div>' +
+        '</div>' +
         '<div class="ml-pane hidden" data-pane="stats"><div class="ml-stats" id="ml-stats"></div></div>' +
         '<div class="ml-pane hidden" data-pane="lineups"><div class="ml-lineups" id="ml-lineups"></div></div>' +
         '<div class="ml-pane hidden" data-pane="notes"><div class="ml-notes-pane" id="ml-notes-pane"></div></div>' +
@@ -2457,8 +2468,8 @@ let matchLiveHalfTimer = null;
         '<div class="ml-controls" id="ml-controls">' +
           '<button type="button" class="ml-ctrl" id="ml-pause">Pause</button>' +
           '<div class="ml-speed" id="ml-speed">' +
-            '<button type="button" data-speed="1">1×</button>' +
-            '<button type="button" data-speed="2" class="is-on">2×</button>' +
+            '<button type="button" data-speed="1" class="is-on">1×</button>' +
+            '<button type="button" data-speed="2">2×</button>' +
             '<button type="button" data-speed="4">4×</button>' +
           '</div>' +
         '</div>' +
@@ -2491,11 +2502,10 @@ let matchLiveHalfTimer = null;
     let eventIndex = 0;
     let mlTab = 'feed';
     let unreadFeed = 0;
-    let speed = 2;
+    let speed = 1;
     let paused = false;
     let atHalf = false;
 
-    const userSide = userHome ? 'home' : 'away';
     let userLineup = (userHome ? homeLineup : awayLineup).slice();
     let benchPlayers = (state.bench && state.bench.length ? state.bench : E.autoBench(state, 7))
       .map(id => E.playerById(state, id))
@@ -2504,6 +2514,7 @@ let matchLiveHalfTimer = null;
     let selectedSubId = null;
     let subsUsed = 0;
     let activeCaptain = state.captain;
+    let autoSubsDone70 = false;
 
     const scoreAt = (m) => {
       let h = 0;
@@ -2525,6 +2536,7 @@ let matchLiveHalfTimer = null;
         case 'save': return ['ARRÊT', 'save'];
         case 'miss': return ['TIR', 'miss'];
         case 'corner': return ['CORNER', 'corner'];
+        case 'sub': return ['REMPL.', 'sub'];
         case 'kickoff': return ['DÉBUT', 'neutral'];
         case 'resume': return ['REPRISE', 'neutral'];
         case 'half': return ['MI-TEMPS', 'half'];
@@ -2542,7 +2554,8 @@ let matchLiveHalfTimer = null;
         case 'injury': return 'Blessure · ' + esc(e.playerName || '');
         case 'save': return 'Frappe de ' + esc(e.playerName || '') + ' repoussée par ' + esc(e.gkName || 'le gardien');
         case 'miss': return e.variant === 'post' ? esc(e.playerName || '') + ' trouve le poteau' : esc(e.playerName || '') + ' manque le cadre';
-        case 'corner': return 'Corner pour ' + esc(team ? team.name : '');
+        case 'corner': return 'Corner';
+        case 'sub': return '<b>' + esc(e.playerName || '') + '</b> remplace ' + esc(e.outName || '');
         case 'kickoff': return "Coup d'envoi";
         case 'resume': return 'Reprise du match';
         case 'half': return 'Mi-temps · ' + scoreAt(45);
@@ -2554,11 +2567,20 @@ let matchLiveHalfTimer = null;
     const renderEvent = (e) => {
       const team = e.side === 'home' ? home : e.side === 'away' ? away : null;
       const badge = badgeFor(e);
-      return '<div class="ml-event ml-event--' + badge[1] + '">' +
-        '<span class="ml-event__min">' + e.min + "'</span>" +
-        '<span class="ml-event__badge">' + badge[0] + '</span>' +
-        '<span class="ml-event__txt">' + eventText(e) + '</span>' +
-        (team ? '<span class="ml-event__team"><i style="background:' + (team.c1 || '#0f172a') + '"></i>' + esc(team.short) + '</span>' : '<span></span>') +
+      if (!team) {
+        return '<div class="ml-fe ml-fe--neutral">' +
+          '<span class="ml-fe__neutral"><em>' + e.min + "'</em> <b>" + badge[0] + '</b> ' + eventText(e) + '</span>' +
+        '</div>';
+      }
+      const isUser = e.side === userSide;
+      const card = '<div class="ml-fe__card ml-fe__card--' + badge[1] + '">' +
+        '<span class="ml-fe__badge">' + badge[0] + '</span>' +
+        '<span class="ml-fe__txt">' + eventText(e) + '</span>' +
+      '</div>';
+      return '<div class="ml-fe ' + (isUser ? 'ml-fe--user' : 'ml-fe--opp') + '">' +
+        '<div class="ml-fe__side ml-fe__side--left">' + (isUser ? '' : card) + '</div>' +
+        '<div class="ml-fe__min">' + e.min + "'</div>" +
+        '<div class="ml-fe__side ml-fe__side--right">' + (isUser ? card : '') + '</div>' +
       '</div>';
     };
 
@@ -2573,6 +2595,11 @@ let matchLiveHalfTimer = null;
       const nearBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 48;
       feed.insertAdjacentHTML('beforeend', renderEvent(e));
       if (nearBottom || e.type === 'goal') feed.scrollTop = feed.scrollHeight;
+    };
+
+    const appendLiveEvent = (e) => {
+      feed.insertAdjacentHTML('beforeend', renderEvent(e));
+      feed.scrollTop = feed.scrollHeight;
     };
 
     const applyUntil = (target) => {
@@ -2600,7 +2627,7 @@ let matchLiveHalfTimer = null;
       }
     };
 
-    const speedMs = () => (speed === 1 ? 200 : speed === 4 ? 55 : 110);
+    const speedMs = () => (speed === 1 ? 2000 : speed === 4 ? 500 : 1000);
 
     const startTimer = () => {
       stopTimer();
@@ -2787,6 +2814,39 @@ let matchLiveHalfTimer = null;
       }
     });
 
+    const tryAutoSubs = () => {
+      if (!(state.settings && state.settings.autoSubs)) return;
+      if (finished || subsUsed >= 5 || !benchPlayers.length) return;
+      const threshold = minute >= 70 ? 76 : 74;
+      const tired = userLineup.slice()
+        .map(p => ({ p, eff: (p.fitness || 90) - Math.floor(minute / 10) }))
+        .filter(item => item.eff < threshold)
+        .sort((a, b) => a.eff - b.eff)
+        .slice(0, 2);
+      tired.forEach(item => {
+        if (subsUsed >= 5 || !benchPlayers.length) return;
+        const outP = item.p;
+        if (!userLineup.some(p => p.id === outP.id)) return;
+        let idx = benchPlayers.findIndex(p => p.posCat === outP.posCat && (outP.pos === 'GK' ? p.pos === 'GK' : p.pos !== 'GK'));
+        if (idx < 0) idx = benchPlayers.findIndex(p => outP.pos === 'GK' ? p.pos === 'GK' : p.pos !== 'GK');
+        if (idx < 0) return;
+        const inP = benchPlayers[idx];
+        const outIndex = userLineup.findIndex(p => p.id === outP.id);
+        if (outIndex < 0) return;
+        userLineup[outIndex] = inP;
+        benchPlayers.splice(idx, 1);
+        subsUsed += 1;
+        if (outP.id === activeCaptain) {
+          const next = userLineup.slice().sort((a, b) => ((b.personality && b.personality.leadership) || 0) - ((a.personality && a.personality.leadership) || 0) || b.overall - a.overall)[0];
+          activeCaptain = next ? next.id : null;
+        }
+        E.recordSubstitutes(state, [inP.id]);
+        E.save(state);
+        appendLiveEvent({ min: minute, side: userSide, type: 'sub', playerName: inP.name, outName: outP.name, visible: true });
+      });
+      if (tired.length) renderLineups();
+    };
+
     const noteClass = (note) => (note >= 8 ? 'is-great' : note >= 7 ? 'is-good' : note < 6 ? 'is-bad' : '');
 
     const ratingsFor = (lineup, side) => {
@@ -2849,6 +2909,31 @@ let matchLiveHalfTimer = null;
       }
     };
 
+    const resumeSecondHalf = () => {
+      if (finished || !atHalf) return;
+      atHalf = false;
+      paused = false;
+      phaseEl.textContent = '2e mi-temps';
+      phaseEl.className = 'ml-phase';
+      pauseBtn.textContent = 'Pause';
+      const banner = document.getElementById('ml-halftime');
+      if (banner) banner.remove();
+      startTimer();
+    };
+
+    const showHalftimeBanner = () => {
+      const old = document.getElementById('ml-halftime');
+      if (old) old.remove();
+      const wrap = document.createElement('div');
+      wrap.id = 'ml-halftime';
+      wrap.className = 'ml-halftime';
+      wrap.innerHTML = '<div><span>Mi-temps</span><b>' + sh + ' - ' + sa + '</b></div><button type="button" id="ml-resume">Reprendre la 2e mi-temps</button>';
+      feed.appendChild(wrap);
+      feed.scrollTop = feed.scrollHeight;
+      const btn = wrap.querySelector('#ml-resume');
+      if (btn) btn.onclick = resumeSecondHalf;
+    };
+
     const finish = () => {
       if (finished) return;
       finished = true;
@@ -2857,6 +2942,8 @@ let matchLiveHalfTimer = null;
         clearTimeout(matchLiveHalfTimer);
         matchLiveHalfTimer = null;
       }
+      const halfway = document.getElementById('ml-halftime');
+      if (halfway) halfway.remove();
       atHalf = false;
       minute = 90;
       applyUntil(90);
@@ -2890,6 +2977,10 @@ let matchLiveHalfTimer = null;
       applyUntil(minute);
       updatePossession();
       if (mlTab === 'stats') updateStats();
+      if (minute === 70 && !autoSubsDone70) {
+        autoSubsDone70 = true;
+        tryAutoSubs();
+      }
       if (minute >= 45 && !htDone) {
         htDone = true;
         stopTimer();
@@ -2897,15 +2988,8 @@ let matchLiveHalfTimer = null;
         phaseEl.textContent = 'Mi-temps';
         phaseEl.className = 'ml-phase is-half';
         pauseBtn.textContent = 'Reprendre';
-        matchLiveHalfTimer = setTimeout(() => {
-          matchLiveHalfTimer = null;
-          atHalf = false;
-          if (finished || $('#match-modal').classList.contains('hidden')) return;
-          phaseEl.textContent = '2e mi-temps';
-          phaseEl.className = 'ml-phase';
-          pauseBtn.textContent = 'Pause';
-          startTimer();
-        }, 3000);
+        tryAutoSubs();
+        showHalftimeBanner();
         return;
       }
       if (minute >= 90) finish();
@@ -2918,16 +3002,7 @@ let matchLiveHalfTimer = null;
     pauseBtn.onclick = () => {
       if (finished) return;
       if (atHalf) {
-        if (matchLiveHalfTimer) {
-          clearTimeout(matchLiveHalfTimer);
-          matchLiveHalfTimer = null;
-        }
-        atHalf = false;
-        paused = false;
-        phaseEl.textContent = '2e mi-temps';
-        phaseEl.className = 'ml-phase';
-        pauseBtn.textContent = 'Pause';
-        startTimer();
+        resumeSecondHalf();
         return;
       }
       if (paused) {
@@ -2943,7 +3018,7 @@ let matchLiveHalfTimer = null;
 
     $('#ml-speed').querySelectorAll('button').forEach(btn => {
       btn.onclick = () => {
-        speed = Number(btn.dataset.speed) || 2;
+        speed = Number(btn.dataset.speed) || 1;
         $('#ml-speed').querySelectorAll('button').forEach(b => b.classList.toggle('is-on', b === btn));
         if (!finished && !paused && !atHalf) startTimer();
       };
@@ -3366,6 +3441,13 @@ let matchLiveHalfTimer = null;
           case 'new-season':
             E.newSeason(state); E.save(state); renderCurrent(); toast('Nouvelle saison lancée !'); return;
           case 'save-now': save(); toast('Partie sauvegardée.'); return;
+          case 'toggle-auto-subs':
+            state.settings = state.settings || { autoSubs: false };
+            state.settings.autoSubs = !state.settings.autoSubs;
+            save();
+            renderCurrent();
+            toast(state.settings.autoSubs ? 'Remplacements automatiques activés.' : 'Remplacements automatiques désactivés.');
+            return;
           case 'export-save': {
             try {
               const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
