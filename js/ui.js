@@ -697,12 +697,14 @@ let matchLiveHalfTimer = null;
 
     const mentalities = [['defensif', 'Défensif', 'Bloc bas, transitions directes'], ['equilibre', 'Équilibré', 'Jeu maîtrisé, risque calculé'], ['offensif', 'Offensif', 'Pressing haut, prise de risque']];
 
+    const formationPanel =
+      '<div class="panel mb-4"><div class="panel-head"><div><p class="panel-title">Système de jeu</p><p class="panel-sub">' + formation.desc + ' · ' + Object.keys(D.FORMATIONS).length + ' dispositifs</p></div><span class="chip-stat bg-slate-900 text-white">' + state.tactics.formation + '</span></div>' +
+        '<div class="p-3 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-2">' +
+          Object.keys(D.FORMATIONS).map(key => '<button type="button" data-action="set-formation" data-formation="' + key + '" class="rounded-xl border px-2.5 py-2 text-left transition ' + (key === state.tactics.formation ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700') + '"><span class="block text-[12px] font-bold">' + key + '</span><span class="block text-[7.5px] ' + (key === state.tactics.formation ? 'text-slate-300' : 'text-slate-500') + ' truncate">' + D.FORMATIONS[key].desc.split('·')[0].trim() + '</span></button>').join('') +
+        '</div></div>';
+
     const side =
       '<div class="space-y-4">' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Système de jeu</p><p class="panel-sub">' + formation.desc + '</p></div></div>' +
-          '<div class="p-3 grid grid-cols-2 gap-2">' +
-            Object.keys(D.FORMATIONS).map(key => '<button type="button" data-action="set-formation" data-formation="' + key + '" class="rounded-xl border px-3 py-2.5 text-left transition ' + (key === state.tactics.formation ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700') + '"><span class="block text-[13px] font-bold">' + key + '</span><span class="block text-[8.5px] ' + (key === state.tactics.formation ? 'text-slate-300' : 'text-slate-500') + '">' + D.FORMATIONS[key].desc.split('·')[0].trim() + '</span></button>').join('') +
-          '</div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Consignes</p><p class="panel-sub">État d\'esprit de l\'équipe</p></div></div>' +
           '<div class="p-3 space-y-2">' +
             mentalities.map(m => '<button type="button" data-action="set-mentality" data-mentality="' + m[0] + '" class="w-full flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition ' + (state.tactics.mentality === m[0] ? 'border-amber-300 bg-amber-50' : 'border-slate-200 bg-white hover:bg-slate-50') + '"><span class="w-8 h-8 rounded-lg grid place-items-center ' + (state.tactics.mentality === m[0] ? 'bg-amber-400 text-slate-950' : 'bg-slate-100 text-slate-500') + '"><i data-lucide="' + (m[0] === 'offensif' ? 'swords' : m[0] === 'defensif' ? 'shield' : 'scale') + '" class="w-4 h-4"></i></span><span class="min-w-0"><span class="block text-[11px] font-semibold text-slate-900">' + m[1] + '</span><span class="block text-[9px] text-slate-500">' + m[2] + '</span></span>' + (state.tactics.mentality === m[0] ? '<i data-lucide="check" class="ml-auto w-4 h-4 text-amber-600"></i>' : '') + '</button>').join('') +
@@ -735,6 +737,7 @@ let matchLiveHalfTimer = null;
 
     $('#view-tactique').innerHTML =
       '<div class="grid grid-cols-2 md:grid-cols-5 gap-2.5 mb-4">' + tiles + '</div>' +
+      formationPanel +
       '<div class="grid grid-cols-1 md:grid-cols-3 gap-4">' +
         '<div class="md:col-span-2">' + pitchPanel + '</div>' +
         side +

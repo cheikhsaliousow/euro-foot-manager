@@ -212,6 +212,262 @@ window.EFM = window.EFM || {};
         { key: 'bu1', label: 'BU',  pos: ['BU','AD','AG'], x: 41, y: 20 },
         { key: 'bu2', label: 'BU',  pos: ['BU','AD','AG'], x: 59, y: 20 }
       ]
+    },
+    '4-1-4-1': {
+      label: '4-1-4-1', desc: 'Compact · bloc médian', style: 'defensif',
+      slots: [
+        { key: 'gk',  label: 'GK',  pos: ['GK'], x: 50, y: 90 },
+        { key: 'dd',  label: 'DD',  pos: ['DD','DC','AD'], x: 84, y: 72 },
+        { key: 'dc1', label: 'DC',  pos: ['DC','MDF'], x: 62, y: 75 },
+        { key: 'dc2', label: 'DC',  pos: ['DC','MDF'], x: 38, y: 75 },
+        { key: 'dg',  label: 'DG',  pos: ['DG','DC','AG'], x: 16, y: 72 },
+        { key: 'mdf', label: 'MDF', pos: ['MDF','MC','DC'], x: 50, y: 60 },
+        { key: 'md',  label: 'MD',  pos: ['AD','MC','DD'], x: 84, y: 45 },
+        { key: 'mc1', label: 'MC',  pos: ['MC','MDF','MOC'], x: 62, y: 47 },
+        { key: 'mc2', label: 'MC',  pos: ['MC','MDF','MOC'], x: 38, y: 47 },
+        { key: 'mg',  label: 'MG',  pos: ['AG','MC','DG'], x: 16, y: 45 },
+        { key: 'bu',  label: 'BU',  pos: ['BU','AD','AG'], x: 50, y: 18 }
+      ]
+    },
+    '4-3-1-2': {
+      label: '4-3-1-2', desc: 'Narrow · jeu axial', style: 'equilibre',
+      slots: [
+        { key: 'gk',  label: 'GK',  pos: ['GK'], x: 50, y: 90 },
+        { key: 'dd',  label: 'DD',  pos: ['DD','DC','AD'], x: 84, y: 72 },
+        { key: 'dc1', label: 'DC',  pos: ['DC','MDF'], x: 62, y: 75 },
+        { key: 'dc2', label: 'DC',  pos: ['DC','MDF'], x: 38, y: 75 },
+        { key: 'dg',  label: 'DG',  pos: ['DG','DC','AG'], x: 16, y: 72 },
+        { key: 'mc1', label: 'MC',  pos: ['MC','MDF','MOC'], x: 66, y: 50 },
+        { key: 'mc2', label: 'MC',  pos: ['MC','MDF','MOC'], x: 50, y: 55 },
+        { key: 'mc3', label: 'MC',  pos: ['MC','MDF','MOC'], x: 34, y: 50 },
+        { key: 'moc', label: 'MOC', pos: ['MOC','MC','AD','AG'], x: 50, y: 36 },
+        { key: 'bu1', label: 'BU',  pos: ['BU','AD','AG'], x: 41, y: 17 },
+        { key: 'bu2', label: 'BU',  pos: ['BU','AD','AG'], x: 59, y: 17 }
+      ]
+    },
+    '4-1-2-1-2': {
+      label: '4-1-2-1-2', desc: 'Losange · contrôle', style: 'possession',
+      slots: [
+        { key: 'gk',  label: 'GK',  pos: ['GK'], x: 50, y: 90 },
+        { key: 'dd',  label: 'DD',  pos: ['DD','DC','AD'], x: 84, y: 72 },
+        { key: 'dc1', label: 'DC',  pos: ['DC','MDF'], x: 62, y: 75 },
+        { key: 'dc2', label: 'DC',  pos: ['DC','MDF'], x: 38, y: 75 },
+        { key: 'dg',  label: 'DG',  pos: ['DG','DC','AG'], x: 16, y: 72 },
+        { key: 'mdf', label: 'MDF', pos: ['MDF','MC','DC'], x: 50, y: 60 },
+        { key: 'mc1', label: 'MC',  pos: ['MC','MDF','MOC'], x: 68, y: 48 },
+        { key: 'mc2', label: 'MC',  pos: ['MC','MDF','MOC'], x: 32, y: 48 },
+        { key: 'moc', label: 'MOC', pos: ['MOC','MC','AD','AG'], x: 50, y: 36 },
+        { key: 'bu1', label: 'BU',  pos: ['BU','AD','AG'], x: 41, y: 17 },
+        { key: 'bu2', label: 'BU',  pos: ['BU','AD','AG'], x: 59, y: 17 }
+      ]
+    },
+    '4-2-2-2': {
+      label: '4-2-2-2', desc: 'Rectangle magique', style: 'equilibre',
+      slots: [
+        { key: 'gk',  label: 'GK',  pos: ['GK'], x: 50, y: 90 },
+        { key: 'dd',  label: 'DD',  pos: ['DD','DC','AD'], x: 84, y: 72 },
+        { key: 'dc1', label: 'DC',  pos: ['DC','MDF'], x: 62, y: 75 },
+        { key: 'dc2', label: 'DC',  pos: ['DC','MDF'], x: 38, y: 75 },
+        { key: 'dg',  label: 'DG',  pos: ['DG','DC','AG'], x: 16, y: 72 },
+        { key: 'mdf1',label: 'MDF', pos: ['MDF','MC','DC'], x: 62, y: 58 },
+        { key: 'mdf2',label: 'MDF', pos: ['MDF','MC','DC'], x: 38, y: 58 },
+        { key: 'ad',  label: 'AD',  pos: ['AD','MOC','MC'], x: 80, y: 36 },
+        { key: 'ag',  label: 'AG',  pos: ['AG','MOC','MC'], x: 20, y: 36 },
+        { key: 'bu1', label: 'BU',  pos: ['BU','AD','AG'], x: 41, y: 17 },
+        { key: 'bu2', label: 'BU',  pos: ['BU','AD','AG'], x: 59, y: 17 }
+      ]
+    },
+    '4-3-2-1': {
+      label: '4-3-2-1', desc: 'Sapin · jeu axial', style: 'possession',
+      slots: [
+        { key: 'gk',  label: 'GK',  pos: ['GK'], x: 50, y: 90 },
+        { key: 'dd',  label: 'DD',  pos: ['DD','DC','AD'], x: 84, y: 72 },
+        { key: 'dc1', label: 'DC',  pos: ['DC','MDF'], x: 62, y: 75 },
+        { key: 'dc2', label: 'DC',  pos: ['DC','MDF'], x: 38, y: 75 },
+        { key: 'dg',  label: 'DG',  pos: ['DG','DC','AG'], x: 16, y: 72 },
+        { key: 'mc1', label: 'MC',  pos: ['MC','MDF','MOC'], x: 66, y: 52 },
+        { key: 'mc2', label: 'MC',  pos: ['MC','MDF','MOC'], x: 50, y: 56 },
+        { key: 'mc3', label: 'MC',  pos: ['MC','MDF','MOC'], x: 34, y: 52 },
+        { key: 'moc1',label: 'MOC', pos: ['MOC','MC','AD','AG'], x: 66, y: 34 },
+        { key: 'moc2',label: 'MOC', pos: ['MOC','MC','AD','AG'], x: 34, y: 34 },
+        { key: 'bu',  label: 'BU',  pos: ['BU','AD','AG'], x: 50, y: 16 }
+      ]
+    },
+    '4-5-1': {
+      label: '4-5-1', desc: 'Bloc bas · contre', style: 'defensif',
+      slots: [
+        { key: 'gk',  label: 'GK',  pos: ['GK'], x: 50, y: 90 },
+        { key: 'dd',  label: 'DD',  pos: ['DD','DC','AD'], x: 84, y: 72 },
+        { key: 'dc1', label: 'DC',  pos: ['DC','MDF'], x: 62, y: 75 },
+        { key: 'dc2', label: 'DC',  pos: ['DC','MDF'], x: 38, y: 75 },
+        { key: 'dg',  label: 'DG',  pos: ['DG','DC','AG'], x: 16, y: 72 },
+        { key: 'md',  label: 'MD',  pos: ['AD','MC','DD'], x: 84, y: 48 },
+        { key: 'mc1', label: 'MC',  pos: ['MC','MDF','MOC'], x: 64, y: 50 },
+        { key: 'mdf', label: 'MDF', pos: ['MDF','MC','DC'], x: 50, y: 58 },
+        { key: 'mc2', label: 'MC',  pos: ['MC','MDF','MOC'], x: 36, y: 50 },
+        { key: 'mg',  label: 'MG',  pos: ['AG','MC','DG'], x: 16, y: 48 },
+        { key: 'bu',  label: 'BU',  pos: ['BU','AD','AG'], x: 50, y: 17 }
+      ]
+    },
+    '4-4-1-1': {
+      label: '4-4-1-1', desc: 'Compact · appui', style: 'equilibre',
+      slots: [
+        { key: 'gk',  label: 'GK',  pos: ['GK'], x: 50, y: 90 },
+        { key: 'dd',  label: 'DD',  pos: ['DD','DC','AD'], x: 84, y: 72 },
+        { key: 'dc1', label: 'DC',  pos: ['DC','MDF'], x: 62, y: 75 },
+        { key: 'dc2', label: 'DC',  pos: ['DC','MDF'], x: 38, y: 75 },
+        { key: 'dg',  label: 'DG',  pos: ['DG','DC','AG'], x: 16, y: 72 },
+        { key: 'md',  label: 'MD',  pos: ['AD','MC','DD'], x: 84, y: 50 },
+        { key: 'mc1', label: 'MC',  pos: ['MC','MDF','MOC'], x: 62, y: 52 },
+        { key: 'mc2', label: 'MC',  pos: ['MC','MDF','MOC'], x: 38, y: 52 },
+        { key: 'mg',  label: 'MG',  pos: ['AG','MC','DG'], x: 16, y: 50 },
+        { key: 'moc', label: 'MOC', pos: ['MOC','MC','BU'], x: 50, y: 34 },
+        { key: 'bu',  label: 'BU',  pos: ['BU','AD','AG'], x: 50, y: 17 }
+      ]
+    },
+    '3-4-3': {
+      label: '3-4-3', desc: 'Pressing · largeur', style: 'offensif',
+      slots: [
+        { key: 'gk',  label: 'GK',  pos: ['GK'], x: 50, y: 90 },
+        { key: 'dc1', label: 'DC',  pos: ['DC','MDF'], x: 66, y: 76 },
+        { key: 'dc2', label: 'DC',  pos: ['DC','MDF'], x: 50, y: 78 },
+        { key: 'dc3', label: 'DC',  pos: ['DC','MDF'], x: 34, y: 76 },
+        { key: 'dd',  label: 'PD',  pos: ['DD','AD','MC'], x: 86, y: 52 },
+        { key: 'mc1', label: 'MC',  pos: ['MC','MDF','MOC'], x: 62, y: 50 },
+        { key: 'mc2', label: 'MC',  pos: ['MC','MDF','MOC'], x: 38, y: 50 },
+        { key: 'dg',  label: 'PG',  pos: ['DG','AG','MC'], x: 14, y: 52 },
+        { key: 'ad',  label: 'AD',  pos: ['AD','AG','MOC'], x: 78, y: 28 },
+        { key: 'bu',  label: 'BU',  pos: ['BU','AD','AG'], x: 50, y: 16 },
+        { key: 'ag',  label: 'AG',  pos: ['AG','AD','MOC'], x: 22, y: 28 }
+      ]
+    },
+    '3-4-1-2': {
+      label: '3-4-1-2', desc: 'Axial · pistons', style: 'offensif',
+      slots: [
+        { key: 'gk',  label: 'GK',  pos: ['GK'], x: 50, y: 90 },
+        { key: 'dc1', label: 'DC',  pos: ['DC','MDF'], x: 66, y: 76 },
+        { key: 'dc2', label: 'DC',  pos: ['DC','MDF'], x: 50, y: 78 },
+        { key: 'dc3', label: 'DC',  pos: ['DC','MDF'], x: 34, y: 76 },
+        { key: 'dd',  label: 'PD',  pos: ['DD','AD','MC'], x: 86, y: 54 },
+        { key: 'mc1', label: 'MC',  pos: ['MC','MDF','MOC'], x: 62, y: 50 },
+        { key: 'mc2', label: 'MC',  pos: ['MC','MDF','MOC'], x: 38, y: 50 },
+        { key: 'dg',  label: 'PG',  pos: ['DG','AG','MC'], x: 14, y: 54 },
+        { key: 'moc', label: 'MOC', pos: ['MOC','MC','BU'], x: 50, y: 35 },
+        { key: 'bu1', label: 'BU',  pos: ['BU','AD','AG'], x: 41, y: 17 },
+        { key: 'bu2', label: 'BU',  pos: ['BU','AD','AG'], x: 59, y: 17 }
+      ]
+    },
+    '5-3-2': {
+      label: '5-3-2', desc: 'Bloc bas · contre', style: 'defensif',
+      slots: [
+        { key: 'gk',  label: 'GK',  pos: ['GK'], x: 50, y: 90 },
+        { key: 'dd',  label: 'DD',  pos: ['DD','DC','AD'], x: 84, y: 72 },
+        { key: 'dc1', label: 'DC',  pos: ['DC','MDF'], x: 66, y: 76 },
+        { key: 'dc2', label: 'DC',  pos: ['DC','MDF'], x: 50, y: 78 },
+        { key: 'dc3', label: 'DC',  pos: ['DC','MDF'], x: 34, y: 76 },
+        { key: 'dg',  label: 'DG',  pos: ['DG','DC','AG'], x: 16, y: 72 },
+        { key: 'mc1', label: 'MC',  pos: ['MC','MDF','MOC'], x: 64, y: 52 },
+        { key: 'mdf', label: 'MDF', pos: ['MDF','MC','DC'], x: 50, y: 58 },
+        { key: 'mc2', label: 'MC',  pos: ['MC','MDF','MOC'], x: 36, y: 52 },
+        { key: 'bu1', label: 'BU',  pos: ['BU','AD','AG'], x: 41, y: 18 },
+        { key: 'bu2', label: 'BU',  pos: ['BU','AD','AG'], x: 59, y: 18 }
+      ]
+    },
+    '5-2-2-1': {
+      label: '5-2-2-1', desc: 'Compact · contre', style: 'defensif',
+      slots: [
+        { key: 'gk',  label: 'GK',  pos: ['GK'], x: 50, y: 90 },
+        { key: 'dd',  label: 'DD',  pos: ['DD','DC','AD'], x: 84, y: 72 },
+        { key: 'dc1', label: 'DC',  pos: ['DC','MDF'], x: 66, y: 76 },
+        { key: 'dc2', label: 'DC',  pos: ['DC','MDF'], x: 50, y: 78 },
+        { key: 'dc3', label: 'DC',  pos: ['DC','MDF'], x: 34, y: 76 },
+        { key: 'dg',  label: 'DG',  pos: ['DG','DC','AG'], x: 16, y: 72 },
+        { key: 'mdf1',label: 'MDF', pos: ['MDF','MC','DC'], x: 62, y: 58 },
+        { key: 'mdf2',label: 'MDF', pos: ['MDF','MC','DC'], x: 38, y: 58 },
+        { key: 'moc1',label: 'MOC', pos: ['MOC','AD','MC'], x: 66, y: 36 },
+        { key: 'moc2',label: 'MOC', pos: ['MOC','AG','MC'], x: 34, y: 36 },
+        { key: 'bu',  label: 'BU',  pos: ['BU','AD','AG'], x: 50, y: 16 }
+      ]
+    },
+    '5-4-1': {
+      label: '5-4-1', desc: 'Bloc bas · verrou', style: 'defensif',
+      slots: [
+        { key: 'gk',  label: 'GK',  pos: ['GK'], x: 50, y: 90 },
+        { key: 'dd',  label: 'DD',  pos: ['DD','DC','AD'], x: 84, y: 72 },
+        { key: 'dc1', label: 'DC',  pos: ['DC','MDF'], x: 66, y: 76 },
+        { key: 'dc2', label: 'DC',  pos: ['DC','MDF'], x: 50, y: 78 },
+        { key: 'dc3', label: 'DC',  pos: ['DC','MDF'], x: 34, y: 76 },
+        { key: 'dg',  label: 'DG',  pos: ['DG','DC','AG'], x: 16, y: 72 },
+        { key: 'md',  label: 'MD',  pos: ['AD','MC','DD'], x: 84, y: 48 },
+        { key: 'mc1', label: 'MC',  pos: ['MC','MDF','MOC'], x: 62, y: 50 },
+        { key: 'mc2', label: 'MC',  pos: ['MC','MDF','MOC'], x: 38, y: 50 },
+        { key: 'mg',  label: 'MG',  pos: ['AG','MC','DG'], x: 16, y: 48 },
+        { key: 'bu',  label: 'BU',  pos: ['BU','AD','AG'], x: 50, y: 17 }
+      ]
+    },
+    '4-2-4': {
+      label: '4-2-4', desc: 'Offensif · largeur', style: 'offensif',
+      slots: [
+        { key: 'gk',  label: 'GK',  pos: ['GK'], x: 50, y: 90 },
+        { key: 'dd',  label: 'DD',  pos: ['DD','DC','AD'], x: 84, y: 72 },
+        { key: 'dc1', label: 'DC',  pos: ['DC','MDF'], x: 62, y: 75 },
+        { key: 'dc2', label: 'DC',  pos: ['DC','MDF'], x: 38, y: 75 },
+        { key: 'dg',  label: 'DG',  pos: ['DG','DC','AG'], x: 16, y: 72 },
+        { key: 'mdf1',label: 'MDF', pos: ['MDF','MC','DC'], x: 62, y: 58 },
+        { key: 'mdf2',label: 'MDF', pos: ['MDF','MC','DC'], x: 38, y: 58 },
+        { key: 'ad',  label: 'AD',  pos: ['AD','AG','MOC'], x: 82, y: 30 },
+        { key: 'bu1', label: 'BU',  pos: ['BU','AD','AG'], x: 56, y: 17 },
+        { key: 'bu2', label: 'BU',  pos: ['BU','AD','AG'], x: 44, y: 17 },
+        { key: 'ag',  label: 'AG',  pos: ['AG','AD','MOC'], x: 18, y: 30 }
+      ]
+    },
+    '4-2-1-3': {
+      label: '4-2-1-3', desc: 'Moderne · pression', style: 'offensif',
+      slots: [
+        { key: 'gk',  label: 'GK',  pos: ['GK'], x: 50, y: 90 },
+        { key: 'dd',  label: 'DD',  pos: ['DD','DC','AD'], x: 84, y: 72 },
+        { key: 'dc1', label: 'DC',  pos: ['DC','MDF'], x: 62, y: 75 },
+        { key: 'dc2', label: 'DC',  pos: ['DC','MDF'], x: 38, y: 75 },
+        { key: 'dg',  label: 'DG',  pos: ['DG','DC','AG'], x: 16, y: 72 },
+        { key: 'mdf1',label: 'MDF', pos: ['MDF','MC','DC'], x: 62, y: 58 },
+        { key: 'mdf2',label: 'MDF', pos: ['MDF','MC','DC'], x: 38, y: 58 },
+        { key: 'moc', label: 'MOC', pos: ['MOC','MC','AD','AG'], x: 50, y: 38 },
+        { key: 'ad',  label: 'AD',  pos: ['AD','AG','MOC'], x: 82, y: 25 },
+        { key: 'bu',  label: 'BU',  pos: ['BU','AD','AG'], x: 50, y: 16 },
+        { key: 'ag',  label: 'AG',  pos: ['AG','AD','MOC'], x: 18, y: 25 }
+      ]
+    },
+    '3-1-4-2': {
+      label: '3-1-4-2', desc: 'Contrôle · pistons', style: 'possession',
+      slots: [
+        { key: 'gk',  label: 'GK',  pos: ['GK'], x: 50, y: 90 },
+        { key: 'dc1', label: 'DC',  pos: ['DC','MDF'], x: 66, y: 76 },
+        { key: 'dc2', label: 'DC',  pos: ['DC','MDF'], x: 50, y: 78 },
+        { key: 'dc3', label: 'DC',  pos: ['DC','MDF'], x: 34, y: 76 },
+        { key: 'mdf', label: 'MDF', pos: ['MDF','MC','DC'], x: 50, y: 60 },
+        { key: 'dd',  label: 'PD',  pos: ['DD','AD','MC'], x: 86, y: 42 },
+        { key: 'mc1', label: 'MC',  pos: ['MC','MDF','MOC'], x: 62, y: 44 },
+        { key: 'mc2', label: 'MC',  pos: ['MC','MDF','MOC'], x: 38, y: 44 },
+        { key: 'dg',  label: 'PG',  pos: ['DG','AG','MC'], x: 14, y: 42 },
+        { key: 'bu1', label: 'BU',  pos: ['BU','AD','AG'], x: 41, y: 17 },
+        { key: 'bu2', label: 'BU',  pos: ['BU','AD','AG'], x: 59, y: 17 }
+      ]
+    },
+    '4-1-3-2': {
+      label: '4-1-3-2', desc: 'Axial · appui', style: 'equilibre',
+      slots: [
+        { key: 'gk',  label: 'GK',  pos: ['GK'], x: 50, y: 90 },
+        { key: 'dd',  label: 'DD',  pos: ['DD','DC','AD'], x: 84, y: 72 },
+        { key: 'dc1', label: 'DC',  pos: ['DC','MDF'], x: 62, y: 75 },
+        { key: 'dc2', label: 'DC',  pos: ['DC','MDF'], x: 38, y: 75 },
+        { key: 'dg',  label: 'DG',  pos: ['DG','DC','AG'], x: 16, y: 72 },
+        { key: 'mdf', label: 'MDF', pos: ['MDF','MC','DC'], x: 50, y: 60 },
+        { key: 'mc1', label: 'MC',  pos: ['MC','MDF','MOC'], x: 70, y: 44 },
+        { key: 'moc', label: 'MOC', pos: ['MOC','MC','AD','AG'], x: 50, y: 40 },
+        { key: 'mc2', label: 'MC',  pos: ['MC','MDF','MOC'], x: 30, y: 44 },
+        { key: 'bu1', label: 'BU',  pos: ['BU','AD','AG'], x: 41, y: 17 },
+        { key: 'bu2', label: 'BU',  pos: ['BU','AD','AG'], x: 59, y: 17 }
+      ]
     }
   };
 
