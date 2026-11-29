@@ -1263,11 +1263,19 @@ let matchHalfTimer = null;
         if (dd < pressD) { pressD = dd; presser = def; }
       });
 
+      let cover = null;
+      let coverD = 1e9;
+      defenders.forEach(def => {
+        if (def === presser) return;
+        const dd = dist(def, presser || ball);
+        if (dd < coverD) { coverD = dd; cover = def; }
+      });
+
       const marks = new Map();
       const taken = new Set();
       const priority = attackers.slice().sort((a, b) => progOf(b.x, possession) - progOf(a.x, possession));
       defenders
-        .filter(def => def !== presser)
+        .filter(def => def !== presser && def !== cover)
         .sort((a, b) => dist(a, ball) - dist(b, ball))
         .forEach(def => {
           let mark = null, best = 1e9;
@@ -1278,6 +1286,21 @@ let matchHalfTimer = null;
           });
           if (mark) { taken.add(mark); marks.set(def, mark); }
         });
+
+      if (goalScript && goalScript.phase === 'celebrate') {
+        const scorer = goalScript.scorer;
+        entries.forEach(entry => {
+          if (entry === scorer) { entry.tx = entry.x; entry.ty = entry.y; return; }
+          if (entry.side === goalScript.event.side && entry.cat !== 'GK') {
+            entry.tx = clamp(scorer.x + (Math.random() - 0.5) * 12, 6, 94);
+            entry.ty = clamp(scorer.y + (Math.random() - 0.5) * 12, 8, 92);
+          } else {
+            entry.tx = clamp(entry.baseX, 5, 95);
+            entry.ty = clamp(entry.baseY, 6, 94);
+          }
+        });
+        return;
+      }
 
       const ballProg = progOf(ball.x, possession);
       const defLineProg = Math.max.apply(null, bySide[defSide]
@@ -1344,6 +1367,12 @@ let matchHalfTimer = null;
           return;
         }
 
+        if (entry === cover && presser) {
+          entry.tx = clamp(presser.x - d * 4.5, 4, 96);
+          entry.ty = clamp(presser.y + (presser.y - 50) * 0.2, 6, 94);
+          return;
+        }
+
         const mark = marks.get(entry);
         if (mark) {
           entry.tx = clamp(mark.x - d * 2.2, 5, 95);
@@ -1358,6 +1387,7 @@ let matchHalfTimer = null;
 
     const moveEntries = (dt) => {
       entries.forEach(entry => {
+        if (goalScript && goalScript.phase === 'celebrate' && entry === goalScript.scorer) return;
         const counter = transitionSide === entry.side && performance.now() < transitionUntil;
         const baseSpeed = entry.speed + (entry === carrier ? 2 : 0) + (counter && entry.cat === 'ATT' ? 3 : 0);
         const speed = goalScript && entry === goalScript.scorer ? 20 : baseSpeed;
@@ -1540,6 +1570,7 @@ let matchHalfTimer = null;
         let score = 6 + forward * 1.2 + openness * 1.1 + lane * 1.1 - Math.abs(range - 16) * 0.45;
         const carrierPressure = nearestOf(carrier, oppSide).d;
         if (carrierPressure < 6) score += 7;
+        if (lastPass && lastPass.from === mate && performance.now() - lastPass.time < 2200) score += 8;
         if (transitionSide === carrier.side && performance.now() < transitionUntil) score += forward * 0.5;
 
         const wide = Math.abs(carrier.y - 50) > 22;
@@ -1724,7 +1755,7 @@ let matchHalfTimer = null;
           if (posAway) posAway.style.width = (100 - homePct) + '%';
         }
         updateTargets(dt);
-        if (!(goalScript && goalScript.phase === 'celebrate')) moveEntries(dt);
+        moveEntries(dt);
         if (goalScript) stepGoal(dt);
         else { updateBall(dt); decisions(dt); }
         draw();
