@@ -158,13 +158,13 @@
         <span id="topRound" class="text-[11px] font-semibold text-slate-700 whitespace-nowrap">Journée 1 / 34</span>
       </div>
 
-      <div id="top-clock" class="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white/80 px-2.5 py-1 shrink-0" title="Date et heure du jeu">
-        <i data-lucide="clock" class="hidden sm:block w-3.5 h-3.5 text-slate-500"></i>
+      <button type="button" id="top-clock" data-action="nav" data-view="calendrier" class="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white/80 hover:bg-white px-2.5 py-1 shrink-0 transition" title="Ouvrir le calendrier">
+        <i data-lucide="calendar-days" class="hidden sm:block w-3.5 h-3.5 text-slate-500"></i>
         <div class="flex flex-col items-start leading-none">
-          <span id="gameDate" class="hidden sm:block text-[8px] font-semibold text-slate-500 whitespace-nowrap">jeu. 1 janv. 2026</span>
-          <span id="gameClock" class="text-[13px] font-semibold text-slate-900 tabular-nums">06:00</span>
+          <span id="gameDate" class="hidden sm:block text-[8px] font-semibold text-slate-500 whitespace-nowrap">sam. 22 août 2026</span>
+          <span id="gameClock" class="text-[13px] font-semibold text-slate-900 tabular-nums">J1</span>
         </div>
-      </div>
+      </button>
 
       <div class="flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 shrink-0">
         <i data-lucide="banknote" class="w-3.5 h-3.5 text-emerald-700"></i>
@@ -187,6 +187,7 @@
   <section class="view hidden" data-view-name="effectif"><div id="view-effectif"></div></section>
   <section class="view hidden" data-view-name="tactique"><div id="view-tactique"></div></section>
   <section class="view hidden" data-view-name="matchs"><div id="view-matchs"></div></section>
+  <section class="view hidden" data-view-name="calendrier"><div id="view-calendrier"></div></section>
   <section class="view hidden" data-view-name="plus"><div id="view-plus"></div></section>
   <section class="view hidden" data-view-name="transferts"><div id="view-transferts"></div></section>
   <section class="view hidden" data-view-name="classement"><div id="view-classement"></div></section>

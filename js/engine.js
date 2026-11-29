@@ -102,6 +102,7 @@
       rounds: roundsFor(league.clubs.length),
       season: 2026,
       round: 0,
+      date: '2026-07-01',
       seasonOver: false,
       budget: club.budget,
       morale: 72,
@@ -142,6 +143,7 @@
     state.nations = createNations(state);
     state.euro = createEuro(state);
     state.worldCup = createWorldCup(state);
+    state.calendar = buildSeasonCalendar(state, state.season, state.rounds);
 
     addNews(state, 'Bienvenue sur le banc !',
       'Les clés du club vous sont confiées pour la saison ' + seasonLabel(state) + '. Votre objectif : ' + state.objective.text.toLowerCase(), 'info');
@@ -434,6 +436,7 @@
     });
 
     state.round = roundNo;
+    touchDate(state, ensureCalendar(state).league[roundNo]);
     squadOf(state).forEach(player => { if (player.called > 0) player.called -= 1; });
     applyUserMatch(state, result, userHome);
     state.lastResult = { round: roundNo, homeId: fixture.home, awayId: fixture.away, hg: result.hg, ag: result.ag };
@@ -628,6 +631,8 @@
     state.stats = { played: 0, wins: 0, draws: 0, losses: 0, gf: 0, ga: 0, points: 0 };
     state.morale = 68;
     state.fixtures = buildFixtures(D.CLUBS.map(c => c.id), 2026 + state.season);
+    state.date = state.season + '-07-01';
+    state.calendar = buildSeasonCalendar(state, state.season, roundsOf(state));
     state.training.usedRound = -1;
     state.training.sessions = 0;
 
@@ -681,6 +686,10 @@
     const p = playerById(state, pid);
     if (!entry || !p) return { error: 'Joueur introuvable.' };
     if (p.clubId === state.clubId) return { error: 'Ce joueur est déjà dans votre effectif.' };
+    if (!isMercatoOpen(state)) {
+      const info = mercatoInfo(state);
+      return { error: 'Mercato fermé. Ouverture le ' + fmtDateLong(info.openDate) + '.' };
+    }
     if (squadOf(state).length >= 26) return { error: 'Effectif complet (26 joueurs maximum).' };
     if (state.budget < entry.price) return { error: 'Budget insuffisant pour ce transfert.' };
 
@@ -700,6 +709,10 @@
   function sellPlayer(state, pid) {
     const p = playerById(state, pid);
     if (!p || p.clubId !== state.clubId) return { error: 'Joueur introuvable.' };
+    if (!isMercatoOpen(state)) {
+      const info = mercatoInfo(state);
+      return { error: 'Mercato fermé. Ouverture le ' + fmtDateLong(info.openDate) + '.' };
+    }
     if (squadOf(state).length <= 17) return { error: 'Effectif trop court : conservez au moins 17 joueurs.' };
     const price = Math.round(p.value * 0.78 / 10000) * 10000;
     state.budget += price;
@@ -825,6 +838,10 @@
       else ensureNations(s);
       if (!s.euro) s.euro = createEuro(s);
       if (!s.worldCup) s.worldCup = createWorldCup(s);
+      ensureCalendar(s);
+      if (!s.date) {
+        s.date = (s.round || 0) >= roundsOf(s) ? s.calendar.end : (s.calendar.league[(s.round || 0) + 1] || s.calendar.start);
+      }
       return s;
     } catch (err) {
       console.warn('Chargement impossible', err);
@@ -899,8 +916,9 @@
       ? (window.EFM.cups ? window.EFM.cups.labelFor(n) : ('Tour à ' + n))
       : 'Tour préliminaire';
     const twoLegged = n === 4 && cup.twoLegged.indexOf('sf') >= 0;
-    const due = (state.round || 0) >= (cup.schedule[cup.roundIndex] || 0);
-    return { label, next, fixtures, byes, twoLegged, due, roundNo: cup.roundIndex, scheduled: cup.schedule[cup.roundIndex] || 0 };
+    const cupDate = ensureCalendar(state).cup[cup.roundIndex] || null;
+    const due = cupDate ? todayISO(state) >= cupDate : (state.round || 0) >= (cup.schedule[cup.roundIndex] || 0);
+    return { label, next, fixtures, byes, twoLegged, due, roundNo: cup.roundIndex, scheduled: cup.schedule[cup.roundIndex] || 0, date: cupDate };
   }
 
   function cupUserTie(state) {
@@ -951,7 +969,7 @@
     if (state.cup.winner) return { error: 'La coupe est déjà terminée.' };
     const meta = cupCurrentMeta(state);
     if (!meta) return { error: 'Aucun tour disponible.' };
-    if (!meta.due) return { error: 'Ce tour se joue après la journée ' + meta.scheduled + '.' };
+    if (!meta.due) return { error: 'Ce tour est prévu le ' + fmtDateLong(meta.date || todayISO(state)) + '.' };
 
     const results = [];
     const winners = [];
@@ -974,6 +992,7 @@
 
     state.cup.pool = winners.concat(meta.byes);
     state.cup.roundIndex += 1;
+    touchDate(state, ensureCalendar(state).cup[meta.roundNo]);
 
     if (state.cup.pool.length === 1) {
       state.cup.winner = state.cup.pool[0];
@@ -1048,15 +1067,18 @@
 
   function createEuro(state) {
     if (!window.EFM.nations) return null;
+    const season = state.season || 2026;
+    const edition = 2028 + 4 * Math.ceil(Math.max(0, season - 2028) / 4);
     const codes = shuffleCodes(
       window.EFM.nations.LIST.filter(n => n.conf === 'UEFA').map(n => n.code),
-      (state.season || 2026) * 3571 + 29
+      season * 3571 + 29
     );
     const groups = [];
     for (let i = 0; i < 6; i += 1) groups.push(codes.slice(i * 4, i * 4 + 4));
     return {
       name: 'Euro',
       season: state.season,
+      edition,
       groups,
       fixtures: groupFixtures(groups),
       results: [[], [], []],
@@ -1229,6 +1251,7 @@
     });
     const result = { meta: { label: k.label }, ties: k.ties };
     advanceTournament(state, comp);
+    if (comp.edition && comp.edition <= state.season + 1) touchDate(state, comp.edition + '-06-09');
     state.updatedAt = Date.now();
     return result;
   }
@@ -1375,18 +1398,25 @@
 
   function compMeta(state, comp) {
     if (!comp) return null;
+    const kind = comp.kind || 'ucl';
+    const cal = ensureCalendar(state);
     if (comp.stage === 'league') {
-      const due = (state.round || 0) >= (comp.schedule[comp.matchday] || 0);
+      const mdDate = cal.europe[kind].md[comp.matchday] || null;
+      const due = mdDate ? todayISO(state) >= mdDate : (state.round || 0) >= (comp.schedule[comp.matchday] || 0);
       return {
         stage: 'league',
         label: 'Journée ' + (comp.matchday + 1) + ' / 8',
         due,
+        date: mdDate,
         scheduled: comp.schedule[comp.matchday] || 0,
         matchday: comp.matchday
       };
     }
     if (comp.stage === 'done') return null;
-    return { stage: comp.stage, label: comp.knockout ? comp.knockout.label : 'Phase finale', due: true, scheduled: 0 };
+    const stageKeys = { playoff: 'playoff2', r16: 'r16b', qf: 'qfb', sf: 'sfb', final: 'final' };
+    const stageDate = stageKeys[comp.stage] ? cal.europe[kind].ko[stageKeys[comp.stage]] : null;
+    const koDue = stageDate ? todayISO(state) >= stageDate : true;
+    return { stage: comp.stage, label: comp.knockout ? comp.knockout.label : 'Phase finale', due: koDue, date: stageDate, scheduled: 0 };
   }
 
   function compUserMatch(state, comp) {
@@ -1450,7 +1480,13 @@
 
   function playCompRound(state, comp) {
     if (!comp) return { error: 'Pas de compétition européenne.' };
+    const cal = ensureCalendar(state);
+    const kind = comp.kind || 'ucl';
+    const stageBefore = comp.stage;
+    const mdBefore = comp.matchday;
     if (comp.stage === 'done') return { error: 'La compétition est terminée.' };
+    const dueMeta = compMeta(state, comp);
+    if (dueMeta && !dueMeta.due) return { error: 'Cette échéance est prévue le ' + fmtDateLong(dueMeta.date || todayISO(state)) + '.' };
 
     if (comp.stage === 'league') {
       const pairs = comp.matchdays[comp.matchday];
@@ -1464,6 +1500,7 @@
       const played = comp.matchday + 1;
       comp.matchday += 1;
       if (comp.matchday >= 8) buildCompPlayoff(state, comp);
+      touchDate(state, cal.europe[kind].md[mdBefore]);
       state.updatedAt = Date.now();
       return { meta: { label: 'Journée ' + played + ' / 8' }, results, userResult, comp };
     }
@@ -1501,6 +1538,8 @@
     if (userTie && userTie.winner === state.clubId) {
       addNews(state, k.label + ' de ' + comp.name, 'Votre équipe passe le tour.', 'good');
     }
+    const koKeys = { playoff: 'playoff2', r16: 'r16b', qf: 'qfb', sf: 'sfb', final: 'final' };
+    if (koKeys[stageBefore]) touchDate(state, cal.europe[kind].ko[koKeys[stageBefore]]);
     const result = {
       meta: { label: k.label },
       userResult: userTie ? { homeId: userTie.a, awayId: userTie.b, hg: userTie.hg, ag: userTie.ag, winner: userTie.winner, pens: userTie.pens, legs: userTie.legs } : null,
@@ -1538,6 +1577,7 @@
     else if (res.ag > res.hg) winner = away;
     else { winner = Math.random() < 0.5 ? home : away; pens = true; }
     state.supercup = { home, away, hg: res.hg, ag: res.ag, pens, winner, result: res };
+    touchDate(state, ensureCalendar(state).supercup);
     const winnerClub = D.findClub ? D.findClub(winner) : null;
     addNews(state, 'Supercoupe UEFA', (winnerClub ? winnerClub.name : 'Le vainqueur') + ' remporte la Supercoupe.', winner === state.clubId ? 'good' : 'info');
     if (winner === state.clubId) {
@@ -1561,10 +1601,329 @@
   function playEuropeRound(state) { return playCompRound(state, state.europe); }
   function playEuropaRound(state) { return playCompRound(state, state.europa); }
 
+  /* ── Calendrier de la saison ────────────────────────────── */
+  const MONTHS_FR = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  const MONTHS_SHORT = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  const DAYS_SHORT = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
+
+  function parseISO(iso) {
+    const parts = String(iso || '').split('-').map(Number);
+    if (parts.length !== 3 || parts.some(isNaN)) return new Date(Date.UTC(2026, 0, 1));
+    return new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+  }
+
+  function isoOf(date) {
+    return date.toISOString().slice(0, 10);
+  }
+
+  function addDays(iso, n) {
+    return isoOf(new Date(parseISO(iso).getTime() + n * 86400000));
+  }
+
+  function daysBetween(a, b) {
+    return Math.round((parseISO(b).getTime() - parseISO(a).getTime()) / 86400000);
+  }
+
+  function maxISO(a, b) {
+    if (!a) return b;
+    if (!b) return a;
+    return a > b ? a : b;
+  }
+
+  function nthWeekday(year, month, weekday, n) {
+    const first = new Date(Date.UTC(year, month - 1, 1));
+    const shift = (weekday - first.getUTCDay() + 7) % 7;
+    return isoOf(new Date(Date.UTC(year, month - 1, 1 + shift + (n - 1) * 7)));
+  }
+
+  function lastWeekday(year, month, weekday) {
+    const last = new Date(Date.UTC(year, month, 0));
+    const shift = (last.getUTCDay() - weekday + 7) % 7;
+    return isoOf(new Date(Date.UTC(year, month - 1, last.getUTCDate() - shift)));
+  }
+
+  function fmtDateLong(iso) {
+    const d = parseISO(iso);
+    return DAYS_SHORT[d.getUTCDay()] + ' ' + (d.getUTCDate() === 1 ? '1er' : d.getUTCDate()) + ' ' + MONTHS_FR[d.getUTCMonth()] + ' ' + d.getUTCFullYear();
+  }
+
+  function fmtDateShort(iso) {
+    const d = parseISO(iso);
+    return DAYS_SHORT[d.getUTCDay()] + ' ' + (d.getUTCDate() === 1 ? '1er' : d.getUTCDate()) + ' ' + MONTHS_SHORT[d.getUTCMonth()];
+  }
+
+  function seasonMD(year, md) {
+    const month = Number(md.slice(0, 2));
+    return (month <= 7 ? year + 1 : year) + '-' + md;
+  }
+
+  function cupRoundLabels(size) {
+    const labels = [];
+    let n = size;
+    if ((n & (n - 1)) !== 0) {
+      labels.push('Tour préliminaire');
+      n = pow2floor(n - 1);
+    }
+    while (n >= 2) {
+      labels.push(window.EFM.cups ? window.EFM.cups.labelFor(n) : 'Tour à ' + n + ' équipes');
+      n = Math.floor(n / 2);
+    }
+    return labels;
+  }
+
+  function buildSeasonCalendar(state, season, rounds) {
+    const year = season;
+    const next = season + 1;
+    const start = addDays(nthWeekday(year, 8, 5, 3), 1);
+    const end = lastWeekday(next, 5, 6);
+
+    const breaks = [
+      { from: year + '-09-07', to: year + '-09-13', label: 'Trêve internationale' },
+      { from: year + '-10-05', to: year + '-10-11', label: 'Trêve internationale' },
+      { from: year + '-11-09', to: year + '-11-15', label: 'Trêve internationale' },
+      { from: next + '-03-22', to: next + '-03-28', label: 'Trêve internationale' }
+    ];
+    const winter = { from: year + '-12-21', to: next + '-01-03', label: 'Trêve hivernale' };
+
+    const blocked = iso => breaks.some(b => iso >= b.from && iso <= b.to) || (iso >= winter.from && iso <= winter.to);
+
+    /* Coupe nationale : dates de référence (FA Cup / Coupe de France) */
+    const cupSize = state.cup && state.cup.pool ? state.cup.pool.length : 128;
+    const cupRounds = Math.max(1, Math.ceil(Math.log2(Math.max(2, cupSize))));
+    const cupTemplates = {
+      4: ['01-09', '02-13', '04-03', '05-22'],
+      5: ['11-07', '01-09', '02-13', '04-03', '05-22'],
+      6: ['11-07', '12-05', '01-09', '02-13', '04-03', '05-22'],
+      7: ['11-07', '12-05', '01-09', '02-13', '03-06', '04-03', '05-22']
+    };
+    const cupSlots = cupTemplates[cupRounds] || ['11-07', '01-09', '02-13', '04-03', '05-22'];
+    const cup = cupSlots.map(md => seasonMD(year, md));
+
+    const cupDates = new Set(cup);
+
+    /* Samedis disponibles, hors trêves */
+    const saturdays = [];
+    for (let d = start; d <= end; d = addDays(d, 7)) {
+      if (!blocked(d) && !cupDates.has(d)) saturdays.push(d);
+    }
+
+    /* Journées de championnat : week-end, quelques journées en semaine */
+    const dates = [];
+    if (saturdays.length >= rounds) {
+      for (let i = 0; i < rounds; i += 1) {
+        const idx = rounds === 1 ? 0 : Math.round(i * (saturdays.length - 1) / (rounds - 1));
+        dates.push(saturdays[idx]);
+      }
+    } else {
+      const extra = rounds - saturdays.length;
+      const step = Math.max(1, Math.floor(saturdays.length / (extra + 1)));
+      let used = 0;
+      saturdays.forEach((sat, i) => {
+        if (used < extra && i > 0 && i % step === 0) {
+          dates.push(addDays(sat, -3));
+          used += 1;
+        }
+        dates.push(sat);
+      });
+      while (dates.length < rounds) dates.push(addDays(dates[dates.length - 1] || end, -4));
+    }
+    const league = {};
+    dates.sort().forEach((d, i) => { league[i + 1] = d; });
+
+    /* Coupes d'Europe : calendrier UEFA 2026-27 */
+    const uclMD = ['09-08', '10-13', '10-20', '11-03', '11-24', '12-08', '01-19', '01-27'].map(md => seasonMD(year, md));
+    const uelMD = ['09-10', '10-15', '10-22', '11-05', '11-26', '12-10', '01-21', '01-28'].map(md => seasonMD(year, md));
+    const uclKO = {
+      playoff1: seasonMD(year, '02-16'), playoff2: seasonMD(year, '02-23'),
+      r16a: seasonMD(year, '03-09'), r16b: seasonMD(year, '03-16'),
+      qfa: seasonMD(year, '04-06'), qfb: seasonMD(year, '04-13'),
+      sfa: seasonMD(year, '04-27'), sfb: seasonMD(year, '05-04'),
+      final: seasonMD(year, '06-05')
+    };
+    const uelKO = {
+      playoff1: seasonMD(year, '02-18'), playoff2: seasonMD(year, '02-25'),
+      r16a: seasonMD(year, '03-11'), r16b: seasonMD(year, '03-18'),
+      qfa: seasonMD(year, '04-08'), qfb: seasonMD(year, '04-15'),
+      sfa: seasonMD(year, '04-29'), sfb: seasonMD(year, '05-06'),
+      final: seasonMD(year, '05-26')
+    };
+
+    /* Mercato : fenêtres européennes */
+    const summerOpen = state.leagueId === 'en' ? year + '-06-15' : year + '-07-01';
+    const winterClose = state.leagueId === 'en' ? next + '-02-01' : next + '-02-02';
+    const windows = [
+      { open: summerOpen, close: year + '-09-01', label: 'Mercato d\'été' },
+      { open: next + '-01-01', close: winterClose, label: 'Mercato d\'hiver' }
+    ];
+
+    return {
+      season,
+      start,
+      end,
+      league,
+      cup,
+      cupRounds,
+      europe: { ucl: { md: uclMD, ko: uclKO }, uel: { md: uelMD, ko: uelKO } },
+      supercup: year + '-08-12',
+      windows,
+      breaks,
+      winter
+    };
+  }
+
+  function ensureCalendar(state) {
+    if (!state.calendar || state.calendar.season !== state.season) {
+      state.calendar = buildSeasonCalendar(state, state.season, roundsOf(state));
+    }
+    return state.calendar;
+  }
+
+  function todayISO(state) {
+    const cal = ensureCalendar(state);
+    return state.date || cal.start;
+  }
+
+  function mercatoInfo(state) {
+    const cal = ensureCalendar(state);
+    const date = todayISO(state);
+    for (let i = 0; i < cal.windows.length; i += 1) {
+      const w = cal.windows[i];
+      if (date >= w.open && date <= w.close) {
+        return { open: true, label: w.label, openDate: w.open, closeDate: w.close, days: daysBetween(date, w.close) };
+      }
+      if (date < w.open) {
+        return { open: false, label: w.label, openDate: w.open, closeDate: w.close, days: daysBetween(date, w.open) };
+      }
+    }
+    /* Après la dernière fenêtre : on annonce le mercato d'été suivant */
+    const nextYear = cal.season + 1;
+    const nextOpen = state.leagueId === 'en' ? nextYear + '-06-15' : nextYear + '-07-01';
+    return {
+      open: false,
+      label: 'Mercato d\'été',
+      openDate: nextOpen,
+      closeDate: nextYear + '-09-01',
+      days: daysBetween(date, nextOpen)
+    };
+  }
+
+  function isMercatoOpen(state) {
+    return mercatoInfo(state).open;
+  }
+
+  function touchDate(state, iso) {
+    if (!iso) return;
+    const before = state.date;
+    state.date = maxISO(before, iso);
+    if (!before || before === state.date) return;
+    const cal = ensureCalendar(state);
+    cal.windows.forEach(w => {
+      if (before < w.open && state.date >= w.open) {
+        addNews(state, w.label + ' : ouverture',
+          'Le ' + w.label.toLowerCase() + ' est ouvert jusqu\'au ' + fmtDateLong(w.close) + '.', 'good');
+      }
+      if (before <= w.close && state.date > w.close) {
+        addNews(state, w.label + ' : fermeture',
+          'Les transferts sont bloqués jusqu\'à la prochaine fenêtre de transferts.', 'info');
+      }
+    });
+  }
+
+  function calendarEvents(state) {
+    const cal = ensureCalendar(state);
+    const today = todayISO(state);
+    const events = [];
+    const rounds = roundsOf(state);
+
+    for (let r = 1; r <= rounds; r += 1) {
+      const fx = state.fixtures.find(f => f.round === r && (f.home === state.clubId || f.away === state.clubId));
+      let detail = 'Championnat';
+      if (fx) {
+        const oppId = fx.home === state.clubId ? fx.away : fx.home;
+        const opp = D.findClub ? D.findClub(oppId) : D.CLUB_BY_ID[oppId];
+        detail = (fx.home === state.clubId ? 'vs ' : '@ ') + (opp ? opp.name : oppId);
+      }
+      events.push({ date: cal.league[r], type: 'league', label: 'Journée ' + r, detail, played: !!(fx && fx.played), round: r, mine: true });
+    }
+
+    if (state.cup && cal.cup) {
+      const labels = cupRoundLabels(state.cup.pool.length);
+      cal.cup.forEach((date, i) => {
+        events.push({
+          date,
+          type: 'cup',
+          label: state.cup.name,
+          detail: labels[i] || ('Tour ' + (i + 1)),
+          played: i < state.cup.roundIndex,
+          mine: !state.cup.userOut
+        });
+      });
+    }
+
+    const comps = [
+      ['ucl', state.europe, 'Ligue des champions'],
+      ['uel', state.europa, 'Ligue Europa']
+    ];
+    comps.forEach(entry => {
+      const kind = entry[0];
+      const comp = entry[1];
+      const name = entry[2];
+      if (!comp || !cal.europe[kind]) return;
+      cal.europe[kind].md.forEach((date, i) => {
+        events.push({ date, type: kind, label: name, detail: 'Phase de ligue · Journée ' + (i + 1), played: comp.matchday > i, mine: comp.teams.indexOf(state.clubId) >= 0 && !comp.userOut });
+      });
+      const ko = cal.europe[kind].ko;
+      const stages = [
+        ['playoff1', 'Barrages · aller'], ['playoff2', 'Barrages · retour'],
+        ['r16a', '1/8 de finale · aller'], ['r16b', '1/8 de finale · retour'],
+        ['qfa', 'Quarts · aller'], ['qfb', 'Quarts · retour'],
+        ['sfa', 'Demi-finales · aller'], ['sfb', 'Demi-finales · retour'],
+        ['final', 'Finale']
+      ];
+      stages.forEach(stage => {
+        events.push({
+          date: ko[stage[0]],
+          type: kind,
+          label: name,
+          detail: stage[1],
+          played: comp.stage === 'done' && stage[0] === 'final',
+          mine: comp.teams.indexOf(state.clubId) >= 0 && !comp.userOut
+        });
+      });
+    });
+
+    events.push({
+      date: cal.supercup,
+      type: 'supercup',
+      label: 'Supercoupe UEFA',
+      detail: state.supercup ? 'Jouée' : 'À venir',
+      played: !!state.supercup,
+      mine: !!state.supercup && (state.supercup.home === state.clubId || state.supercup.away === state.clubId)
+    });
+
+    cal.windows.forEach(w => {
+      events.push({ date: w.open, type: 'mercato', label: w.label, detail: 'Ouverture des transferts', played: today >= w.open });
+      events.push({ date: w.close, type: 'mercato', label: w.label, detail: 'Fermeture des transferts', played: today > w.close });
+    });
+
+    cal.breaks.forEach(b => {
+      events.push({ date: b.from, type: 'break', label: b.label, detail: 'Du ' + fmtDateShort(b.from) + ' au ' + fmtDateShort(b.to), played: today > b.to });
+    });
+
+    return events.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  }
+
+  function nextEvent(state) {
+    const today = todayISO(state);
+    return calendarEvents(state).find(e => !e.played && e.date >= today && e.type !== 'mercato' && e.type !== 'break' && e.mine !== false) || null;
+  }
+
   /* ── Export ─────────────────────────────────────────────── */
   window.EFM.engine = {
     ROUNDS, roundsFor, roundsOf, SAVE_KEY, TRAINING_FOCUS, FACILITIES,
-    newGame, seasonLabel, objectiveFor, computeAwards, applyCallups, createNations, ensureNations, createEuro, createWorldCup, euroGroupTable, wcGroupTable, euroMeta, worldCupMeta, playEuroRound, playWorldCupRound, createCup, cupCurrentMeta, cupUserTie, playCupRound, createEurope, createEuropa, europeTable, europeMeta, europeUserMatch, playEuropeRound, europaTable, europaMeta, europaUserMatch, playEuropaRound, superCupInfo, playSuperCup,
+    newGame, seasonLabel, objectiveFor, computeAwards, applyCallups,
+    ensureCalendar, todayISO, fmtDateLong, fmtDateShort, parseISO, isoOf, addDays, daysBetween,
+    calendarEvents, nextEvent, mercatoInfo, isMercatoOpen, touchDate, createNations, ensureNations, createEuro, createWorldCup, euroGroupTable, wcGroupTable, euroMeta, worldCupMeta, playEuroRound, playWorldCupRound, createCup, cupCurrentMeta, cupUserTie, playCupRound, createEurope, createEuropa, europeTable, europeMeta, europeUserMatch, playEuropeRound, europaTable, europaMeta, europaUserMatch, playEuropaRound, superCupInfo, playSuperCup,
     playerById, squadOf, clubOf, lineupPlayers, autoLineup, formationOf,
     strengthFor, tableView, userRow, nextFixture, userFixtureForRound, formOf,
     playRound, simulateMatch, newSeason,

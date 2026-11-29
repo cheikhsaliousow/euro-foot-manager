@@ -20,6 +20,7 @@ let matchLiveHalfTimer = null;
     effectif: ['Effectif', 'Les hommes forts de votre vestiaire'],
     tactique: ['Tactique', 'Composez votre onze et choisissez vos consignes'],
     matchs: ['Matchs', 'Calendrier, résultats et prochaine rencontre'],
+    calendrier: ['Calendrier', 'Toutes les échéances de la saison'],
     plus: ['Plus', 'Tous les outils du manager'],
     transferts: ['Transferts', 'Recrutez et vendez sur le marché'],
     classement: ['Classement', 'La course au titre, journée après journée'],
@@ -32,7 +33,7 @@ let matchLiveHalfTimer = null;
     selections: ['Sélections', 'L\'Euro et la Coupe du monde des nations'],
     parametres: ['Paramètres', 'Sauvegarde et préférences']
   };
-  const MORE_VIEWS = ['plus', 'transferts', 'classement', 'finances', 'entrainement', 'club', 'coupes', 'europe', 'selections', 'recompenses', 'parametres'];
+  const MORE_VIEWS = ['plus', 'calendrier', 'transferts', 'classement', 'finances', 'entrainement', 'club', 'coupes', 'europe', 'selections', 'recompenses', 'parametres'];
 
   /* ── Petits helpers ─────────────────────────────────────── */
   const $ = (sel) => document.querySelector(sel);
@@ -94,7 +95,8 @@ let matchLiveHalfTimer = null;
     return p.apps ? (p.ratingSum / p.apps).toFixed(2).replace('.', ',') : '—';
   }
   function fmtDateRound(roundNo) {
-    return 'Journée ' + roundNo + ' / ' + E.roundsOf(state);
+    const iso = E.ensureCalendar(state).league[roundNo];
+    return 'Journée ' + roundNo + ' / ' + E.roundsOf(state) + (iso ? ' · ' + E.fmtDateShort(iso) : '');
   }
 
   function toast(message, tone) {
@@ -148,6 +150,10 @@ let matchLiveHalfTimer = null;
     topCrest.textContent = club.short;
     $('#top-club-name').textContent = club.short + ' · ' + club.country;
     $('#topSeason').textContent = 'Saison ' + E.seasonLabel(state);
+    const gameDate = document.getElementById('gameDate');
+    const gameClock = document.getElementById('gameClock');
+    if (gameDate) gameDate.textContent = E.fmtDateLong(E.todayISO(state));
+    if (gameClock) gameClock.textContent = state.seasonOver ? 'Fin' : 'J' + Math.min(state.round + 1, E.roundsOf(state));
     $('#topRound').textContent = state.seasonOver ? 'Saison terminée' : 'Journée ' + Math.min(state.round + 1, E.roundsOf(state)) + ' / ' + E.roundsOf(state);
     $('#budgetAmount').textContent = money(state.budget);
     const unread = E.unreadCount(state);
@@ -162,6 +168,10 @@ let matchLiveHalfTimer = null;
   function showView(name) {
     if (!VIEWS[name]) name = 'accueil';
     currentView = name;
+    if (name === 'calendrier') {
+      calMonth = null;
+      calSelected = null;
+    }
     document.body.dataset.background = MORE_VIEWS.includes(name) ? 'plus' : (PAGE_BACKGROUNDS[name] || '');
     document.querySelectorAll('.view').forEach(v => v.classList.toggle('hidden', v.dataset.viewName !== name));
     document.querySelectorAll('.nav-item[data-view]').forEach(btn => btn.classList.toggle('active', btn.dataset.view === name));
@@ -187,7 +197,7 @@ let matchLiveHalfTimer = null;
     if (!state) return;
     const date = $('#pageDate');
     const hide = currentView === 'plus' || currentView === 'parametres';
-    date.textContent = hide ? '' : 'Saison ' + E.seasonLabel(state) + (state.seasonOver ? ' · saison terminée' : ' · journée ' + Math.min(state.round + 1, E.roundsOf(state)) + ' / ' + E.roundsOf(state));
+    date.textContent = hide ? '' : 'Saison ' + E.seasonLabel(state) + ' · ' + E.fmtDateLong(E.todayISO(state)) + (state.seasonOver ? ' · saison terminée' : ' · journée ' + Math.min(state.round + 1, E.roundsOf(state)) + ' / ' + E.roundsOf(state));
     date.classList.toggle('hidden', !date.textContent);
   }
 
@@ -197,6 +207,7 @@ let matchLiveHalfTimer = null;
       case 'effectif': renderEffectif(); break;
       case 'tactique': renderTactique(); break;
       case 'matchs': renderMatchs(); break;
+      case 'calendrier': renderCalendrier(); break;
       case 'plus': renderPlus(); break;
       case 'transferts': renderTransferts(); break;
       case 'classement': renderClassement(); break;
@@ -299,11 +310,10 @@ let matchLiveHalfTimer = null;
     const scorers = squad.slice().sort((a, b) => b.goals - a.goals || b.assists - a.assists).slice(0, 3);
     const injured = squad.filter(p => p.injury > 0);
     const calledUp = squad.filter(p => p.called > 0);
-    const upcoming = [];
-    for (let r = state.round + 1; r <= E.roundsOf(state) && upcoming.length < 3; r += 1) {
-      const fixture = state.fixtures.find(f => f.round === r && (f.home === state.clubId || f.away === state.clubId));
-      if (fixture) upcoming.push(fixture);
-    }
+    const todayIso = E.todayISO(state);
+    const nextEvents = E.calendarEvents(state)
+      .filter(e => !e.played && e.date >= todayIso && e.type !== 'mercato' && e.type !== 'break' && e.mine !== false)
+      .slice(0, 3);
 
     const boardTone = state.board >= 70 ? 'emerald' : state.board >= 45 ? 'amber' : 'rose';
 
@@ -345,15 +355,18 @@ let matchLiveHalfTimer = null;
         '<button type="button" data-action="news-open" class="qa"><i data-lucide="newspaper" class="w-3.5 h-3.5"></i>Actualités</button>' +
       '</div>';
 
-    const calendar = upcoming.length
-      ? '<div class="panel"><div class="panel-head"><div><p class="panel-title">Calendrier</p><p class="panel-sub">Vos trois prochains matchs</p></div></div><div class="px-4 py-1">' +
-        upcoming.map(f => {
-          const home = f.home === state.clubId;
-          const opponent = clubOf(home ? f.away : f.home);
-          return '<div class="mini-row"><span class="mini-row__tag">J' + f.round + '</span><div class="min-w-0 flex-1"><p class="mini-row__main">' + (home ? 'vs ' : '@ ') + esc(opponent.name) + '</p><p class="mini-row__sub">' + fmtDateRound(f.round) + ' · ' + (home ? 'Domicile' : 'Extérieur') + '</p></div>' + crest(opponent, 'xs') + '</div>';
+    const calendar = nextEvents.length
+      ? '<div class="panel"><div class="panel-head"><div><p class="panel-title">Calendrier</p><p class="panel-sub">Vos trois prochaines échéances</p></div><button type="button" data-action="nav" data-view="calendrier" class="ml-auto text-[10px] font-semibold text-slate-500 hover:text-slate-900">Tout voir</button></div><div class="px-4 py-1">' +
+        nextEvents.map(e => {
+          let opponent = null;
+          if (e.type === 'league') {
+            const fx = state.fixtures.find(f => f.round === e.round && (f.home === state.clubId || f.away === state.clubId));
+            if (fx) opponent = clubOf(fx.home === state.clubId ? fx.away : fx.home);
+          }
+          return '<div class="mini-row"><span class="mini-row__tag">' + (e.type === 'league' ? 'J' + e.round : calTypeLabel(e.type)) + '</span><div class="min-w-0 flex-1"><p class="mini-row__main">' + esc(e.detail) + '</p><p class="mini-row__sub">' + E.fmtDateLong(e.date) + ' · ' + esc(e.label) + '</p></div>' + (opponent ? crest(opponent, 'xs') : '') + '</div>';
         }).join('') +
         '</div></div>'
-      : '<div class="panel"><div class="panel-head"><div><p class="panel-title">Calendrier</p></div></div><div class="px-4 py-3 text-[10px] text-slate-500">Aucun match à venir.</div></div>';
+      : '<div class="panel"><div class="panel-head"><div><p class="panel-title">Calendrier</p></div></div><div class="px-4 py-3 text-[10px] text-slate-500">Aucune échéance à venir.</div></div>';
 
     const left =
       '<div class="lg:col-span-2 space-y-4">' +
@@ -507,7 +520,7 @@ let matchLiveHalfTimer = null;
       const fixtures = state.fixtures.filter(f => f.round === r);
       const isNext = r === state.round + 1 && !state.seasonOver;
       roundsHtml += '<div class="border-b border-slate-100 last:border-0">' +
-        '<div class="flex items-center gap-2 px-4 py-2 ' + (isNext ? 'bg-amber-50/60' : 'bg-slate-50/60') + '"><span class="text-[9px] font-bold uppercase tracking-wider text-slate-500">Journée ' + r + '</span>' + (isNext ? '<span class="text-[8px] font-bold text-amber-700 bg-amber-100 border border-amber-200 rounded-full px-1.5 py-0.5">À VENIR</span>' : '') + '<span class="ml-auto text-[8.5px] text-slate-400">' + fixtures.filter(f => f.played).length + '/' + fixtures.length + ' joués</span></div>' +
+        '<div class="flex items-center gap-2 px-4 py-2 ' + (isNext ? 'bg-amber-50/60' : 'bg-slate-50/60') + '"><span class="text-[9px] font-bold uppercase tracking-wider text-slate-500">Journée ' + r + '</span><span class="text-[8.5px] text-slate-400">' + (E.ensureCalendar(state).league[r] ? E.fmtDateShort(E.ensureCalendar(state).league[r]) : '') + '</span>' + (isNext ? '<span class="text-[8px] font-bold text-amber-700 bg-amber-100 border border-amber-200 rounded-full px-1.5 py-0.5">À VENIR</span>' : '') + '<span class="ml-auto text-[8.5px] text-slate-400">' + fixtures.filter(f => f.played).length + '/' + fixtures.length + ' joués</span></div>' +
         fixtures.map(f => {
           const home = clubOf(f.home), away = clubOf(f.away);
           const mine = f.home === state.clubId || f.away === state.clubId;
@@ -546,6 +559,7 @@ let matchLiveHalfTimer = null;
   /* ── Hub Plus ───────────────────────────────────────────── */
   function renderPlus() {
     const cards = [
+      ['calendrier', 'calendar-days', 'blue', 'Calendrier', 'Journées, coupes, Europe et fenêtres de transferts.', E.fmtDateShort(E.todayISO(state)) + ' · ' + (state.seasonOver ? 'Saison terminée' : 'Journée ' + (state.round + 1))],
       ['transferts', 'arrow-left-right', 'emerald', 'Transferts', 'Recrutez sur le marché et vendez vos indésirables.', E.marketList(state).length + ' joueurs disponibles'],
       ['classement', 'trophy', 'amber', 'Classement', 'Suivez la course au titre et vos concurrents.', 'Vous êtes ' + ord(E.userRow(state).pos)],
       ['finances', 'landmark', 'blue', 'Finances', 'Budget, masse salariale et compte de résultat.', money(state.budget) + ' en caisse'],
@@ -605,18 +619,25 @@ let matchLiveHalfTimer = null;
     const market = E.marketList(state).sort((a, b) => b.player.overall - a.player.overall);
     const squad = E.squadOf(state).slice().sort((a, b) => b.value - a.value);
     const starters = new Set(state.lineup.filter(Boolean));
+    const mercato = E.mercatoInfo(state);
+    const mercatoBanner = '<div class="panel mb-4 p-4"><div class="flex flex-wrap items-center gap-3">' +
+      '<div class="w-9 h-9 rounded-xl grid place-items-center ' + (mercato.open ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-600') + '"><i data-lucide="' + (mercato.open ? 'unlock' : 'lock') + '" class="w-4 h-4"></i></div>' +
+      '<div class="min-w-0 flex-1"><p class="text-[12px] font-semibold text-slate-900">' + (mercato.open ? 'Mercato ouvert' : 'Mercato fermé') + '</p><p class="text-[10px] text-slate-600">' + (mercato.open ? 'Fermeture le ' + E.fmtDateLong(mercato.closeDate) + ' · encore ' + mercato.days + ' jour' + (mercato.days > 1 ? 's' : '') : 'Ouverture le ' + E.fmtDateLong(mercato.openDate) + ' · dans ' + mercato.days + ' jour' + (mercato.days > 1 ? 's' : '')) + '</p></div>' +
+      '<button type="button" data-action="nav" data-view="calendrier" class="text-[10px] font-semibold text-slate-500 hover:text-slate-900">Voir le calendrier</button>' +
+      '</div></div>';
 
     const cards = market.map(m => {
       const p = m.player;
       const from = p.clubId === '__free__' ? null : clubOf(p.clubId);
       const canAfford = state.budget >= m.price;
+      const canBuy = canAfford && mercato.open;
       return '<div class="panel p-3">' +
         '<div class="flex items-start gap-2.5">' + ovrBadge(p.overall) +
           '<div class="min-w-0 flex-1"><p class="text-[11.5px] font-semibold text-slate-900 truncate">' + esc(p.name) + '</p><p class="text-[8.5px] text-slate-500">' + natLabel(p.nat) + ' · ' + p.age + ' ans · ' + D.ROLE_NAMES[p.pos] + '</p></div>' +
           posBadge(p.pos) +
         '</div>' +
         '<div class="mt-2 flex items-center gap-1.5 text-[8.5px] text-slate-500">' + (from ? crest(from, 'xs') + '<span class="truncate">' + esc(from.name) + '</span>' : '<span class="chip-stat bg-emerald-50 text-emerald-700">Agent libre</span>') + '</div>' +
-        '<div class="mt-2.5 flex items-center justify-between gap-2"><div><p class="text-[8px] uppercase tracking-wider text-slate-400 font-semibold">Prix</p><p class="text-[12px] font-bold text-slate-900 tabular-nums">' + money(m.price) + '</p>' + (canAfford ? '' : '<p class="text-[8px] font-semibold text-rose-500 mt-0.5">Budget insuffisant</p>') + '</div><button type="button" data-action="buy-player" data-pid="' + p.id + '" class="rounded-lg px-3 py-2 text-[10px] font-bold transition ' + (canAfford ? 'bg-slate-900 hover:bg-slate-800 text-white' : 'bg-slate-100 text-slate-400 hover:bg-slate-200') + '" title="' + (canAfford ? 'Recruter ce joueur' : 'Budget insuffisant') + '">Recruter</button></div>' +
+        '<div class="mt-2.5 flex items-center justify-between gap-2"><div><p class="text-[8px] uppercase tracking-wider text-slate-400 font-semibold">Prix</p><p class="text-[12px] font-bold text-slate-900 tabular-nums">' + money(m.price) + '</p>' + (!mercato.open ? '<p class="text-[8px] font-semibold text-rose-500 mt-0.5">Mercato fermé</p>' : canAfford ? '' : '<p class="text-[8px] font-semibold text-rose-500 mt-0.5">Budget insuffisant</p>') + '</div><button type="button" data-action="buy-player" data-pid="' + p.id + '" class="rounded-lg px-3 py-2 text-[10px] font-bold transition ' + (canBuy ? 'bg-slate-900 hover:bg-slate-800 text-white' : 'bg-slate-100 text-slate-400 hover:bg-slate-200') + '" title="' + (!mercato.open ? 'Mercato fermé' : canAfford ? 'Recruter ce joueur' : 'Budget insuffisant') + '">' + (mercato.open ? 'Recruter' : 'Fermé') + '</button></div>' +
       '</div>';
     }).join('');
 
@@ -627,8 +648,7 @@ let matchLiveHalfTimer = null;
       '<td class="ctr">' + (starters.has(p.id) ? '<span class="text-[8px] font-bold text-emerald-700">XI</span>' : '<span class="text-[8px] text-slate-400">Banc</span>') + '</td>' +
       '<td class="ctr"><span class="text-[9px] font-semibold text-slate-600">' + money(Math.round(p.value * 0.78 / 10000) * 10000) + '</span></td></tr>').join('');
 
-    $('#view-transferts').innerHTML =
-      '<div class="page-bar"><div class="flex items-center gap-2"><span class="chip-stat bg-emerald-50 text-emerald-800"><i data-lucide="wallet" class="w-3.5 h-3.5"></i> Budget : ' + money(state.budget) + '</span><span class="chip-stat bg-slate-100 text-slate-600">' + E.squadOf(state).length + ' / 26 joueurs</span></div>' +
+    $('#view-transferts').innerHTML = mercatoBanner + '<div class="page-bar"><div class="flex items-center gap-2"><span class="chip-stat bg-emerald-50 text-emerald-800"><i data-lucide="wallet" class="w-3.5 h-3.5"></i> Budget : ' + money(state.budget) + '</span><span class="chip-stat bg-slate-100 text-slate-600">' + E.squadOf(state).length + ' / 26 joueurs</span></div>' +
         '<button type="button" data-action="refresh-market" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-3 py-2 text-[10px] font-semibold text-slate-700"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Actualiser le marché</button></div>' +
       '<h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">Joueurs disponibles</h3>' +
       '<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">' + (cards || '<p class="text-[11px] text-slate-500">Le marché est vide.</p>') + '</div>' +
@@ -757,7 +777,12 @@ let matchLiveHalfTimer = null;
 
     const canPlay = meta && meta.due && !cup.winner && !state.cup.userOut;
     const nextLabel = meta ? meta.label : (cup.winner ? 'Terminée' : '—');
-    const scheduleText = meta && !meta.due ? 'Disponible après la journée ' + meta.scheduled : '';
+    const cupIso = meta ? E.ensureCalendar(state).cup[meta.roundNo] : null;
+    const scheduleText = meta
+      ? (meta.due
+        ? (cupIso ? 'Prévu le ' + E.fmtDateLong(cupIso) : '')
+        : 'Disponible le ' + E.fmtDateLong(cupIso || E.todayISO(state)))
+      : '';
 
     const fixtures = meta ? meta.fixtures.map(f => {
       const h = clubOf(f.home);
@@ -879,6 +904,7 @@ let matchLiveHalfTimer = null;
         '<div class="panel"><div class="p-5"><p class="text-[9px] font-bold uppercase tracking-[.18em] text-amber-700">UEFA</p>' +
           '<h3 class="text-[22px] font-bold mt-1 text-slate-900">Supercoupe UEFA</h3>' +
           '<p class="text-[11px] text-slate-600 mt-1">Vainqueur de la Ligue des champions contre vainqueur de la Ligue Europa.</p>' +
+          '<p class="text-[10px] text-slate-500 mt-1">Prévue le ' + E.fmtDateLong(E.ensureCalendar(state).supercup) + '.</p>' +
           '<div class="mt-4">' + body + '</div>' +
           (!info.played ? '<div class="mt-4"><button type="button" data-action="play-supercup" class="rounded-lg px-4 py-2.5 text-[11px] font-bold ' + (info.ready ? 'bg-slate-900 text-white hover:bg-slate-800' : 'bg-slate-100 text-slate-400 cursor-not-allowed') + '" ' + (info.ready ? '' : 'disabled') + '>Jouer la Supercoupe</button></div>' : '') +
         '</div></div>';
@@ -903,7 +929,19 @@ let matchLiveHalfTimer = null;
           ? 'vs ' + ((clubOf(userTie.away) || {}).name || '') + ' · domicile'
           : '@ ' + ((clubOf(userTie.home) || {}).name || '') + ' · extérieur')
       : '';
-    const scheduleText = meta && meta.stage === 'league' && !meta.due ? 'Disponible après la journée ' + meta.scheduled : '';
+    const euroKind = euroTab === 'uel' ? 'uel' : 'ucl';
+    const cal = E.ensureCalendar(state);
+    let stageDate = null;
+    if (meta && meta.stage === 'league') stageDate = cal.europe[euroKind].md[comp.matchday];
+    else if (comp.knockout) {
+      const stageKeys = { playoff: 'playoff2', r16: 'r16b', qf: 'qfb', sf: 'sfb', final: 'final' };
+      stageDate = stageKeys[comp.knockout.stage] ? cal.europe[euroKind].ko[stageKeys[comp.knockout.stage]] : null;
+    }
+    const scheduleText = meta
+      ? (meta.due
+        ? (stageDate ? 'Prévu le ' + E.fmtDateLong(stageDate) : '')
+        : 'Disponible le ' + E.fmtDateLong(stageDate || E.todayISO(state)))
+      : '';
 
     const rows = table.map(row => {
       const club = clubOf(row.id);
@@ -1092,7 +1130,7 @@ let matchLiveHalfTimer = null;
 
     return '<div class="panel mb-4"><div class="p-5"><div class="flex flex-wrap items-start justify-between gap-3">' +
         '<div><p class="text-[9px] font-bold uppercase tracking-[.18em] text-emerald-700">' + (isWc ? 'FIFA · Coupe du monde' : 'UEFA · Euro') + '</p>' +
-          '<h3 class="text-[22px] font-bold mt-1 text-slate-900">' + (isWc ? 'Coupe du monde ' + comp.year : 'Euro ' + comp.season) + '</h3>' +
+          '<h3 class="text-[22px] font-bold mt-1 text-slate-900">' + (isWc ? 'Coupe du monde ' + comp.year : 'Euro ' + (comp.edition || comp.season)) + '</h3>' +
           '<p class="text-[11px] text-slate-600 mt-1">' + (meta ? esc(meta.label) : 'Terminé') + ' · ' + comp.groups.length + ' groupes de 4</p>' +
           (winner ? '<p class="text-[11px] font-semibold text-slate-900 mt-2">Vainqueur : ' + esc(winner) + '</p>' : '') +
         '</div>' +
@@ -1115,6 +1153,104 @@ let matchLiveHalfTimer = null;
     E.save(state);
     toast(out.meta ? out.meta.label : 'Tournoi joué.');
     renderCurrent();
+  }
+
+  /* ── Calendrier ─────────────────────────────────────────── */
+  let calMonth = null;
+  let calSelected = null;
+
+  function calShiftMonth(delta) {
+    if (!calMonth) calMonth = E.todayISO(state).slice(0, 7);
+    const parts = calMonth.split('-').map(Number);
+    const d = new Date(Date.UTC(parts[0], parts[1] - 1 + delta, 1));
+    calMonth = d.toISOString().slice(0, 7);
+    calSelected = null;
+  }
+
+  function calTypeLabel(type) {
+    return {
+      league: 'Championnat', cup: 'Coupe', ucl: 'LDC', uel: 'Europa',
+      supercup: 'Supercoupe', mercato: 'Mercato', break: 'Trêve'
+    }[type] || 'Match';
+  }
+
+  function renderCalendrier() {
+    const today = E.todayISO(state);
+    const cal = E.ensureCalendar(state);
+    if (!calMonth) calMonth = today.slice(0, 7);
+    const parts = calMonth.split('-').map(Number);
+    const year = parts[0];
+    const month = parts[1];
+    const first = new Date(Date.UTC(year, month - 1, 1));
+    const lead = (first.getUTCDay() + 6) % 7;
+    const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const events = E.calendarEvents(state);
+    const byDate = {};
+    events.forEach(e => {
+      if (!byDate[e.date]) byDate[e.date] = [];
+      byDate[e.date].push(e);
+    });
+
+    const cells = [];
+    for (let i = 0; i < lead; i += 1) cells.push('<div class="cal-cell cal-cell--empty"></div>');
+    for (let d = 1; d <= daysInMonth; d += 1) {
+      const iso = calMonth + '-' + String(d).padStart(2, '0');
+      const list = byDate[iso] || [];
+      const dots = list.slice(0, 4).map(e => '<span class="cal-dot cal-dot--' + e.type + '"></span>').join('');
+      cells.push('<button type="button" class="cal-cell' + (iso === today ? ' is-today' : '') + (iso === calSelected ? ' is-selected' : '') + '" data-action="cal-day" data-date="' + iso + '"><span class="cal-num">' + d + '</span><span class="cal-dots">' + dots + '</span></button>');
+    }
+    while (cells.length % 7 !== 0) cells.push('<div class="cal-cell cal-cell--empty"></div>');
+
+    const monthNames = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+    const monthName = monthNames[month - 1];
+    const monthEvents = events.filter(e => e.date.slice(0, 7) === calMonth);
+    const selectedEvents = calSelected ? (byDate[calSelected] || []) : null;
+    const next = E.nextEvent(state);
+    const mercato = E.mercatoInfo(state);
+
+    const eventRow = e => '<div class="cal-event cal-event--' + e.type + (e.played ? ' is-done' : '') + '">' +
+      '<span class="cal-event__date">' + E.fmtDateShort(e.date) + '</span>' +
+      '<span class="cal-event__tag">' + calTypeLabel(e.type) + '</span>' +
+      '<div class="min-w-0 flex-1"><p class="cal-event__main">' + esc(e.label) + '</p><p class="cal-event__sub">' + esc(e.detail) + '</p></div>' +
+      '<span class="cal-event__state">' + (e.played ? 'Joué' : e.date < today ? 'En attente' : (e.date === today ? 'Aujourd\'hui' : 'À venir')) + '</span>' +
+      '</div>';
+
+    const dayPanel = selectedEvents
+      ? '<div class="panel mb-4"><div class="panel-head"><div><p class="panel-title">' + E.fmtDateLong(calSelected) + '</p><p class="panel-sub">' + (selectedEvents.length ? selectedEvents.length + ' échéance' + (selectedEvents.length > 1 ? 's' : '') : 'Aucune échéance') + '</p></div><button type="button" data-action="cal-clear" class="ml-auto text-[10px] font-semibold text-slate-500 hover:text-slate-900">Fermer</button></div><div class="px-4 py-1">' +
+        (selectedEvents.length ? selectedEvents.map(eventRow).join('') : '<p class="py-3 text-[10px] text-slate-500">Journée libre.</p>') + '</div></div>'
+      : '';
+
+    const upcoming = events.filter(e => !e.played && e.date >= today && e.type !== 'mercato' && e.type !== 'break').slice(0, 5);
+
+    $('#view-calendrier').innerHTML =
+      '<div class="page-bar"><div class="flex flex-wrap items-center gap-2">' +
+        '<span class="chip-stat bg-slate-900 text-white"><i data-lucide="calendar-days" class="w-3.5 h-3.5"></i> ' + E.fmtDateLong(today) + '</span>' +
+        '<span class="chip-stat ' + (mercato.open ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-700') + '">' + (mercato.open ? 'Mercato ouvert · ferme le ' + E.fmtDateShort(mercato.closeDate) : 'Mercato fermé · ouvre le ' + E.fmtDateShort(mercato.openDate)) + '</span>' +
+        (next ? '<span class="chip-stat bg-slate-100 text-slate-600">Prochaine échéance : ' + E.fmtDateShort(next.date) + ' · ' + esc(next.label) + '</span>' : '') +
+      '</div><div class="flex items-center gap-1">' +
+        '<button type="button" data-action="cal-prev" class="cal-nav" title="Mois précédent"><i data-lucide="chevron-left" class="w-3.5 h-3.5"></i></button>' +
+        '<button type="button" data-action="cal-today" class="cal-nav px-2.5">Aujourd\'hui</button>' +
+        '<button type="button" data-action="cal-next" class="cal-nav" title="Mois suivant"><i data-lucide="chevron-right" class="w-3.5 h-3.5"></i></button>' +
+      '</div></div>' +
+      dayPanel +
+      '<div class="grid grid-cols-1 xl:grid-cols-[1.5fr_1fr] gap-4">' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">' + monthName + ' ' + year + '</p><p class="panel-sub">' + monthEvents.length + ' échéance' + (monthEvents.length > 1 ? 's' : '') + ' ce mois</p></div></div>' +
+          '<div class="cal-weekdays"><span>L</span><span>M</span><span>M</span><span>J</span><span>V</span><span>S</span><span>D</span></div>' +
+          '<div class="cal-grid">' + cells.join('') + '</div>' +
+          '<div class="cal-legend"><span><i class="cal-dot cal-dot--league"></i>Championnat</span><span><i class="cal-dot cal-dot--cup"></i>Coupe</span><span><i class="cal-dot cal-dot--ucl"></i>LDC</span><span><i class="cal-dot cal-dot--uel"></i>Europa</span><span><i class="cal-dot cal-dot--mercato"></i>Mercato</span><span><i class="cal-dot cal-dot--break"></i>Trêve</span></div>' +
+        '</div>' +
+        '<div class="space-y-4">' +
+          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Prochaines échéances</p><p class="panel-sub">Les rendez-vous à venir</p></div></div><div class="px-4 py-1">' +
+            (upcoming.length ? upcoming.map(eventRow).join('') : '<p class="py-3 text-[10px] text-slate-500">Aucune échéance à venir.</p>') +
+          '</div></div>' +
+          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Mercato</p><p class="panel-sub">Fenêtres de transferts</p></div></div><div class="px-4 py-2">' +
+            cal.windows.map(w => '<div class="cal-event cal-event--mercato' + (today > w.close ? ' is-done' : '') + '"><span class="cal-event__date">' + E.fmtDateShort(w.open) + '</span><div class="min-w-0 flex-1"><p class="cal-event__main">' + esc(w.label) + '</p><p class="cal-event__sub">Du ' + E.fmtDateShort(w.open) + ' au ' + E.fmtDateShort(w.close) + '</p></div><span class="cal-event__state">' + (today >= w.open && today <= w.close ? 'Ouvert' : today < w.open ? 'À venir' : 'Fermé') + '</span></div>').join('') +
+          '</div></div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="panel mt-4"><div class="panel-head"><div><p class="panel-title">' + monthName + ' ' + year + '</p><p class="panel-sub">Toutes les échéances du mois</p></div></div><div class="px-4 py-1">' +
+        (monthEvents.length ? monthEvents.map(eventRow).join('') : '<p class="py-3 text-[10px] text-slate-500">Aucune échéance.</p>') +
+      '</div></div>';
   }
 
   /* ── Paramètres ─────────────────────────────────────────── */
@@ -1150,11 +1286,16 @@ let matchLiveHalfTimer = null;
     const marketEntry = state.market.find(m => m.pid === pid);
     D.ensureProfile(p);
 
+    const mercatoOpen = E.isMercatoOpen(state);
     let action = '';
     if (isMine) {
-      action = '<button type="button" data-action="sell-player" data-pid="' + p.id + '" class="efm-outline efm-outline--danger">Vendre pour ' + money(Math.round(p.value * 0.78 / 10000) * 10000) + '</button>';
+      action = mercatoOpen
+        ? '<button type="button" data-action="sell-player" data-pid="' + p.id + '" class="efm-outline efm-outline--danger">Vendre pour ' + money(Math.round(p.value * 0.78 / 10000) * 10000) + '</button>'
+        : '<button type="button" class="efm-outline opacity-60 cursor-not-allowed" disabled>Mercato fermé</button>';
     } else if (marketEntry) {
-      action = '<button type="button" data-action="buy-player" data-pid="' + p.id + '" class="efm-outline">Recruter pour ' + money(marketEntry.price) + '</button>';
+      action = mercatoOpen
+        ? '<button type="button" data-action="buy-player" data-pid="' + p.id + '" class="efm-outline">Recruter pour ' + money(marketEntry.price) + '</button>'
+        : '<button type="button" class="efm-outline opacity-60 cursor-not-allowed" disabled>Mercato fermé</button>';
     }
 
     const a = p.attributes || {};
@@ -1709,6 +1850,11 @@ let matchLiveHalfTimer = null;
         const action = actionEl.dataset.action;
         switch (action) {
           case 'nav': showView(actionEl.dataset.view); return;
+          case 'cal-prev': calShiftMonth(-1); renderCurrent(); return;
+          case 'cal-next': calShiftMonth(1); renderCurrent(); return;
+          case 'cal-today': calMonth = E.todayISO(state).slice(0, 7); calSelected = null; renderCurrent(); return;
+          case 'cal-day': calSelected = actionEl.dataset.date; renderCurrent(); return;
+          case 'cal-clear': calSelected = null; renderCurrent(); return;
           case 'news-open': openNews(); return;
           case 'open-player': openPlayer(actionEl.dataset.pid, actionEl.dataset.context); return;
           case 'slot-open': openSlotPicker(Number(actionEl.dataset.slot)); return;
