@@ -407,12 +407,18 @@
 
 .cal-cell {
   position: relative;
-  min-height: 46px;
-  padding: 5px 6px;
+  min-height: 78px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
   border: 1px solid #eef2f7;
   border-radius: 8px;
   background: #fff;
+  color: inherit;
+  font: inherit;
   text-align: left;
+  cursor: pointer;
   transition: border-color .15s, background .15s;
 }
 
@@ -421,8 +427,68 @@
 .cal-cell.is-today { border-color: #0f172a; box-shadow: inset 0 0 0 1px #0f172a; }
 .cal-cell.is-selected { background: #f1f5f9; border-color: #64748b; }
 
+.cal-cell.is-win { border-left: 3px solid #10b981; }
+.cal-cell.is-draw { border-left: 3px solid #f59e0b; }
+.cal-cell.is-loss { border-left: 3px solid #ef4444; }
+.cal-cell.is-offer { border-left: 3px solid #059669; }
+.cal-cell.is-out { border-left: 3px solid #cbd5e1; background: #fbfcfd; }
+.cal-cell.is-out .cal-cell__detail { color: #94a3b8; }
+
 .cal-num { font-size: 10px; font-weight: 700; color: #475569; }
 .cal-cell.is-today .cal-num { color: #0f172a; }
+
+.cal-cell__event {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin-top: auto;
+}
+
+.cal-cell__meta {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.cal-cell__tag,
+.cal-cell__venue,
+.cal-cell__more {
+  flex-shrink: 0;
+  padding: 1px 3px;
+  border-radius: 3px;
+  font-size: 5.5px;
+  font-weight: 800;
+  letter-spacing: .03em;
+  white-space: nowrap;
+}
+
+.cal-cell__tag { background: #f1f5f9; color: #64748b; }
+.cal-cell__tag--league { background: #e2e8f0; color: #334155; }
+.cal-cell__tag--cup { background: #fef3c7; color: #92400e; }
+.cal-cell__tag--ucl { background: #dbeafe; color: #1d4ed8; }
+.cal-cell__tag--uel { background: #e0e7ff; color: #4338ca; }
+.cal-cell__tag--supercup { background: #ede9fe; color: #6d28d9; }
+.cal-cell__tag--mercato { background: #ffe4e6; color: #be123c; }
+.cal-cell__tag--break { background: #cffafe; color: #0e7490; }
+.cal-cell__tag--offer { background: #d1fae5; color: #047857; }
+
+.cal-cell__venue--home { background: #d1fae5; color: #047857; }
+.cal-cell__venue--away { background: #dbeafe; color: #1d4ed8; }
+.cal-cell__venue--muted { background: #f1f5f9; color: #94a3b8; }
+.cal-cell__more { background: transparent; color: #94a3b8; padding-left: 0; }
+
+.cal-cell__detail {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 6.5px;
+  font-weight: 600;
+  color: #475569;
+}
 
 .cal-dots { position: absolute; left: 6px; bottom: 5px; display: flex; gap: 3px; }
 
@@ -502,6 +568,7 @@
 
 .cal-venue--home { background: #d1fae5; color: #047857; }
 .cal-venue--away { background: #dbeafe; color: #1d4ed8; }
+.cal-venue--muted { background: #f1f5f9; color: #94a3b8; }
 
 .cal-offer-btn {
   flex-shrink: 0;
@@ -594,7 +661,10 @@
 
 .ribbon-venue--home { background: #d1fae5; color: #047857; }
 .ribbon-venue--away { background: #dbeafe; color: #1d4ed8; }
+.ribbon-venue--muted { background: #f1f5f9; color: #94a3b8; }
 
+.ribbon-day.is-out { border-left: 3px solid #cbd5e1; }
+.ribbon-day.is-out .ribbon-detail { color: #94a3b8; }
 .ribbon-day.is-win { border-left: 3px solid #10b981; }
 .ribbon-day.is-draw { border-left: 3px solid #f59e0b; }
 .ribbon-day.is-loss { border-left: 3px solid #ef4444; }

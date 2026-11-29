@@ -3291,7 +3291,8 @@
           label: state.cup.name,
           detail: labels[i] || ('Tour ' + (i + 1)),
           played: i < state.cup.roundIndex,
-          mine: !state.cup.userOut
+          mine: !state.cup.userOut,
+          note: state.cup.userOut ? 'Éliminé' : ''
         });
       });
     }
@@ -3305,8 +3306,11 @@
       const comp = entry[1];
       const name = entry[2];
       if (!comp || !cal.europe[kind]) return;
+      const inComp = comp.teams.indexOf(state.clubId) >= 0;
+      const note = !inComp ? 'Non qualifié' : comp.userOut ? 'Éliminé' : '';
+      const mine = inComp && !comp.userOut;
       cal.europe[kind].md.forEach((date, i) => {
-        events.push({ date, type: kind, label: name, detail: 'Phase de ligue · Journée ' + (i + 1), played: comp.matchday > i, mine: comp.teams.indexOf(state.clubId) >= 0 && !comp.userOut });
+        events.push({ date, type: kind, label: name, detail: 'Phase de ligue · Journée ' + (i + 1), played: comp.matchday > i, mine, note });
       });
       const ko = cal.europe[kind].ko;
       const stages = [
@@ -3323,7 +3327,8 @@
           label: name,
           detail: stage[1],
           played: comp.stage === 'done' && stage[0] === 'final',
-          mine: comp.teams.indexOf(state.clubId) >= 0 && !comp.userOut
+          mine,
+          note
         });
       });
     });
@@ -3337,7 +3342,8 @@
           label: cup.name,
           detail: labels[i] || ('Tour ' + (i + 1)),
           played: i < cup.roundIndex,
-          mine: !!cup.manual && !cup.userOut
+          mine: !!cup.manual && !cup.userOut,
+          note: cup.manual && cup.userOut ? 'Éliminé' : ''
         });
       });
     });

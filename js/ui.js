@@ -472,6 +472,11 @@ let matchLiveHalfTimer = null;
     } else if (main.type === 'break') {
       detail = 'Internationale';
     }
+    const mine = main.mine !== false;
+    if (!mine && (main.type === 'ucl' || main.type === 'uel' || main.type === 'cup')) {
+      venue = 'SANS VOUS';
+      venueTone = 'muted';
+    }
     return {
       type: main.type,
       typeLabel: typeLabels[main.type] || 'INFO',
@@ -480,7 +485,9 @@ let matchLiveHalfTimer = null;
       venue,
       venueTone,
       result,
-      title: main.label + (main.detail ? ' · ' + main.detail : '')
+      mine,
+      note: main.note || '',
+      title: main.label + (main.detail ? ' · ' + main.detail : '') + (main.note ? ' · ' + main.note : '')
     };
   }
 
@@ -499,7 +506,7 @@ let matchLiveHalfTimer = null;
       const date = E.parseISO(iso);
       const list = byDate[iso] || [];
       const info = ribbonEventInfo(list);
-      html += '<button type="button" class="ribbon-day' + (iso === active ? ' is-today' : '') + (info ? ' has-event' : '') + (info && info.result ? ' is-' + info.result : '') + (info && info.type === 'offer' ? ' is-offer' : '') + '" data-action="open-cal-day" data-date="' + iso + '" title="' + esc(info ? info.title : E.fmtDateLong(iso)) + '">' +
+      html += '<button type="button" class="ribbon-day' + (iso === active ? ' is-today' : '') + (info ? ' has-event' : '') + (info && info.result ? ' is-' + info.result : '') + (info && info.type === 'offer' ? ' is-offer' : '') + (info && info.mine === false ? ' is-out' : '') + '" data-action="open-cal-day" data-date="' + iso + '" title="' + esc(info ? info.title : E.fmtDateLong(iso)) + '">' +
         '<span class="ribbon-wd">' + weekdays[date.getUTCDay()] + '</span>' +
         '<span class="ribbon-num">' + date.getUTCDate() + '</span>' +
         (info
@@ -1834,7 +1841,7 @@ let matchLiveHalfTimer = null;
     const meta = euroTab === 'uel' ? E.europaMeta(state) : E.europeMeta(state);
     const userTie = euroTab === 'uel' ? E.europaUserMatch(state) : E.europeUserMatch(state);
     const inEurope = comp.teams.indexOf(state.clubId) >= 0;
-    const status = !inEurope ? 'Non qualifié' : comp.winner === state.clubId ? 'Vainqueur' : comp.winner ? 'Terminée' : comp.userOut ? 'Éliminé' : 'En course';
+    const status = !inEurope ? 'Non qualifié' : comp.winner === state.clubId ? 'Vainqueur' : comp.userOut ? 'Éliminé' : comp.winner ? 'Terminée' : 'En course';
     const canPlay = meta && meta.due && comp.stage !== 'done';
     const playAction = euroTab === 'uel' ? 'play-europa' : 'play-europe';
     const nextText = userTie && meta
@@ -1892,6 +1899,7 @@ let matchLiveHalfTimer = null;
           (nextText ? '<p class="text-[11px] font-semibold text-slate-800 mt-2">' + esc(nextText) + '</p>' : '') +
           (scheduleText ? '<p class="text-[10px] text-slate-500 mt-1">' + esc(scheduleText) + '</p>' : '') +
           (!inEurope ? '<p class="text-[10px] text-slate-500 mt-2">Votre club ne s\'est pas qualifié cette saison.</p>' : '') +
+          (inEurope && comp.userOut && comp.winner !== state.clubId ? '<p class="text-[10px] text-rose-600 mt-2">Votre club a été éliminé de la compétition.</p>' : '') +
         '</div>' +
         '<div class="text-right"><span class="chip-stat bg-slate-100 text-slate-700">' + status + '</span>' +
           '<div class="mt-3"><button type="button" data-action="' + playAction + '" class="rounded-lg px-4 py-2.5 text-[11px] font-bold transition ' + (canPlay ? 'bg-slate-900 text-white hover:bg-slate-800' : 'bg-slate-100 text-slate-400 cursor-not-allowed') + '" ' + (canPlay ? '' : 'disabled') + '>' + (!inEurope ? (meta && meta.stage === 'league' ? 'Simuler la journée' : 'Simuler le tour') : (meta && meta.stage === 'league' ? 'Jouer la journée' : 'Jouer le tour')) + '</button></div>' +
@@ -2140,8 +2148,26 @@ let matchLiveHalfTimer = null;
     for (let d = 1; d <= daysInMonth; d += 1) {
       const iso = calMonth + '-' + String(d).padStart(2, '0');
       const list = byDate[iso] || [];
-      const dots = list.slice(0, 4).map(e => '<span class="cal-dot cal-dot--' + e.type + '"></span>').join('');
-      cells.push('<button type="button" class="cal-cell' + (iso === today ? ' is-today' : '') + (iso === calSelected ? ' is-selected' : '') + '" data-action="cal-day" data-date="' + iso + '"><span class="cal-num">' + d + '</span><span class="cal-dots">' + dots + '</span></button>');
+      const info = list.length ? ribbonEventInfo(list) : null;
+      const classes = 'cal-cell' +
+        (iso === today ? ' is-today' : '') +
+        (iso === calSelected ? ' is-selected' : '') +
+        (info ? ' has-event' : '') +
+        (info && info.result ? ' is-' + info.result : '') +
+        (info && info.type === 'offer' ? ' is-offer' : '') +
+        (info && info.mine === false ? ' is-out' : '');
+      cells.push('<button type="button" class="' + classes + '" data-action="cal-day" data-date="' + iso + '">' +
+        '<span class="cal-num">' + d + '</span>' +
+        (info
+          ? '<span class="cal-cell__event">' +
+              '<span class="cal-cell__meta"><span class="cal-cell__tag cal-cell__tag--' + info.type + '">' + esc(info.typeLabel) + '</span>' +
+                (info.venue ? '<span class="cal-cell__venue cal-cell__venue--' + info.venueTone + '">' + esc(info.venue) + '</span>' : '') +
+                (info.extra > 0 ? '<span class="cal-cell__more">+' + info.extra + '</span>' : '') +
+              '</span>' +
+              '<span class="cal-cell__detail">' + esc(info.detail) + '</span>' +
+            '</span>'
+          : '') +
+      '</button>');
     }
     while (cells.length % 7 !== 0) cells.push('<div class="cal-cell cal-cell--empty"></div>');
 
@@ -2153,6 +2179,9 @@ let matchLiveHalfTimer = null;
     const mercato = E.mercatoInfo(state);
 
     const venueOf = (e) => {
+      if (e.mine === false && (e.type === 'ucl' || e.type === 'uel' || e.type === 'cup')) {
+        return [e.note === 'Éliminé' ? 'ÉLIMINÉ' : e.note === 'Non qualifié' ? 'NON QUALIFIÉ' : 'SANS VOUS', 'muted'];
+      }
       if (e.type === 'league') {
         if (String(e.detail || '').indexOf('vs ') === 0) return ['DOM.', 'home'];
         if (String(e.detail || '').indexOf('@ ') === 0) return ['EXT.', 'away'];
