@@ -287,6 +287,14 @@ let matchLiveHalfTimer = null;
     const table = E.tableView(state);
     const objective = state.objective;
     const news = state.news.slice(0, 3);
+    const squad = E.squadOf(state);
+    const scorers = squad.slice().sort((a, b) => b.goals - a.goals || b.assists - a.assists).slice(0, 3);
+    const injured = squad.filter(p => p.injury > 0);
+    const upcoming = [];
+    for (let r = state.round + 1; r <= E.roundsOf(state) && upcoming.length < 3; r += 1) {
+      const fixture = state.fixtures.find(f => f.round === r && (f.home === state.clubId || f.away === state.clubId));
+      if (fixture) upcoming.push(fixture);
+    }
 
     const boardTone = state.board >= 70 ? 'emerald' : state.board >= 45 ? 'amber' : 'rose';
 
@@ -317,9 +325,30 @@ let matchLiveHalfTimer = null;
         '</div>' +
       '</div>';
 
+    const actions =
+      '<div class="quick-actions">' +
+        (state.seasonOver
+          ? '<button type="button" data-action="new-season" class="qa qa--primary"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>Nouvelle saison</button>'
+          : '<button type="button" data-action="play-match" class="qa qa--primary"><i data-lucide="play" class="w-3.5 h-3.5"></i>Jouer la journée</button>') +
+        '<button type="button" data-action="nav" data-view="entrainement" class="qa"><i data-lucide="dumbbell" class="w-3.5 h-3.5"></i>Entraînement</button>' +
+        '<button type="button" data-action="nav" data-view="transferts" class="qa"><i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i>Transferts</button>' +
+        '<button type="button" data-action="nav" data-view="effectif" class="qa"><i data-lucide="users" class="w-3.5 h-3.5"></i>Effectif</button>' +
+      '</div>';
+
+    const calendar = upcoming.length
+      ? '<div class="panel"><div class="panel-head"><div><p class="panel-title">Calendrier</p><p class="panel-sub">Vos trois prochains matchs</p></div></div><div class="px-4 py-1">' +
+        upcoming.map(f => {
+          const home = f.home === state.clubId;
+          const opponent = clubOf(home ? f.away : f.home);
+          return '<div class="mini-row"><span class="mini-row__tag">J' + f.round + '</span><div class="min-w-0 flex-1"><p class="mini-row__main">' + (home ? 'vs ' : '@ ') + esc(opponent.name) + '</p><p class="mini-row__sub">' + fmtDateRound(f.round) + ' · ' + (home ? 'Domicile' : 'Extérieur') + '</p></div>' + crest(opponent, 'xs') + '</div>';
+        }).join('') +
+        '</div></div>'
+      : '<div class="panel"><div class="panel-head"><div><p class="panel-title">Calendrier</p></div></div><div class="px-4 py-3 text-[10px] text-slate-500">Aucun match à venir.</div></div>';
+
     const left =
       '<div class="lg:col-span-2 space-y-4">' +
         nextMatchCard() +
+        calendar +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Derniers résultats</p><p class="panel-sub">Vos cinq dernières rencontres</p></div><span class="ml-auto chip-stat bg-slate-100 text-slate-600">' + state.stats.wins + 'V · ' + state.stats.draws + 'N · ' + state.stats.losses + 'D</span></div>' +
           '<div class="px-4 py-2">' + userResults(5) + '</div></div>' +
       '</div>';
@@ -327,12 +356,18 @@ let matchLiveHalfTimer = null;
     const right =
       '<div class="space-y-4">' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Classement</p><p class="panel-sub">Top 6 · ' + E.roundsOf(state) + ' journées</p></div><button type="button" data-action="nav" data-view="classement" class="ml-auto text-[10px] font-semibold text-slate-500 hover:text-slate-900">Tout voir</button></div><div class="px-3 py-2">' + miniTable() + '</div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Meilleurs buteurs</p><p class="panel-sub">Votre effectif</p></div></div><div class="px-4 py-1">' +
+          (scorers.length ? scorers.map(p => '<div class="mini-row"><span class="mini-row__tag">' + p.pos + '</span><div class="min-w-0 flex-1"><p class="mini-row__main truncate">' + esc(p.name) + '</p><p class="mini-row__sub">' + p.goals + ' but' + (p.goals > 1 ? 's' : '') + ' · ' + p.assists + ' passe' + (p.assists > 1 ? 's' : '') + '</p></div></div>').join('') : '<p class="py-2 text-[10px] text-slate-500">Aucun but marqué pour l\'instant.</p>') +
+        '</div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Infirmerie</p><p class="panel-sub">Joueurs indisponibles</p></div><span class="ml-auto chip-stat bg-slate-100 text-slate-600">' + injured.length + '</span></div><div class="px-4 py-1">' +
+          (injured.length ? injured.slice(0, 3).map(p => '<div class="mini-row"><span class="mini-row__tag">' + p.pos + '</span><div class="min-w-0 flex-1"><p class="mini-row__main truncate">' + esc(p.name) + '</p><p class="mini-row__sub">' + p.injury + ' match' + (p.injury > 1 ? 's' : '') + ' d\'absence</p></div></div>').join('') : '<p class="py-2 text-[10px] text-slate-500">Aucun blessé.</p>') +
+        '</div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Actualités du club</p><p class="panel-sub">Le fil des dernières nouvelles</p></div><button type="button" data-action="news-open" class="ml-auto text-[10px] font-semibold text-slate-500 hover:text-slate-900">Tout voir</button></div><div class="px-4 py-2">' +
           (news.length ? news.map(n => '<div class="news-item"><span class="news-dot" style="background:' + (n.tone === 'good' ? '#10b981' : n.tone === 'bad' ? '#f43f5e' : '#64748b') + '"></span><div class="min-w-0"><p class="text-[10.5px] font-semibold text-slate-900 leading-snug">' + esc(n.title) + '</p><p class="text-[9px] text-slate-500 mt-0.5 line-clamp-2">' + esc(n.body) + '</p></div></div>').join('') : '<p class="text-[11px] text-slate-500 py-2">Pas encore d\'actualité.</p>') +
         '</div></div>' +
       '</div>';
 
-    $('#view-accueil').innerHTML = hero + '<div class="grid grid-cols-1 lg:grid-cols-3 gap-4">' + left + right + '</div>';
+    $('#view-accueil').innerHTML = hero + actions + '<div class="grid grid-cols-1 lg:grid-cols-3 gap-4">' + left + right + '</div>';
   }
 
   function heroStat(label, value, sub) {
