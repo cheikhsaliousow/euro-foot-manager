@@ -307,8 +307,6 @@ let matchLiveHalfTimer = null;
     const objective = state.objective;
     const news = state.news.slice(0, 3);
     const squad = E.squadOf(state);
-    const injured = squad.filter(p => p.injury > 0);
-    const calledUp = squad.filter(p => p.called > 0);
     const todayIso = E.todayISO(state);
     const nextEvents = E.calendarEvents(state)
       .filter(e => !e.played && e.date >= todayIso && e.type !== 'mercato' && e.type !== 'break' && e.mine !== false)
@@ -378,12 +376,6 @@ let matchLiveHalfTimer = null;
     const right =
       '<div class="space-y-4">' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Classement</p><p class="panel-sub">Top 6 · ' + E.roundsOf(state) + ' journées</p></div><button type="button" data-action="nav" data-view="classement" class="ml-auto text-[10px] font-semibold text-slate-500 hover:text-slate-900">Tout voir</button></div><div class="px-3 py-2">' + miniTable() + '</div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Infirmerie</p><p class="panel-sub">Joueurs indisponibles</p></div><span class="ml-auto chip-stat bg-slate-100 text-slate-600">' + injured.length + '</span></div><div class="px-4 py-1">' +
-          (injured.length ? injured.slice(0, 3).map(p => '<div class="mini-row"><span class="mini-row__tag">' + p.pos + '</span><div class="min-w-0 flex-1"><p class="mini-row__main truncate">' + esc(p.name) + '</p><p class="mini-row__sub">' + p.injury + ' match' + (p.injury > 1 ? 's' : '') + ' d\'absence</p></div></div>').join('') : '<p class="py-2 text-[10px] text-slate-500">Aucun blessé.</p>') +
-        '</div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Sélections</p><p class="panel-sub">Joueurs appelés</p></div><span class="ml-auto chip-stat bg-slate-100 text-slate-600">' + calledUp.length + '</span></div><div class="px-4 py-1">' +
-          (calledUp.length ? calledUp.slice(0, 3).map(p => '<div class="mini-row"><span class="mini-row__tag">' + p.nat + '</span><div class="min-w-0 flex-1"><p class="mini-row__main truncate">' + esc(p.name) + '</p><p class="mini-row__sub">' + D.ROLE_NAMES[p.pos] + ' · ' + p.called + ' match' + (p.called > 1 ? 's' : '') + '</p></div></div>').join('') : '<p class="py-2 text-[10px] text-slate-500">Aucun joueur appelé.</p>') +
-        '</div></div>' +
       '</div>';
 
     $('#view-accueil').innerHTML = hero + actions + '<div class="grid grid-cols-1 lg:grid-cols-3 gap-4">' + left + right + '</div>';
