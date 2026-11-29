@@ -68,10 +68,37 @@
           <section data-start-step="1">
             <h2 class="text-[22px] font-semibold text-slate-900">Qui êtes-vous, coach ?</h2>
             <p class="text-[11px] text-slate-600 mt-1">Votre nom apparaîtra dans les médias et l'histoire du club.</p>
-            <label class="block mt-5 text-[9px] font-semibold uppercase tracking-wider text-slate-500" for="manager-name">Nom du manager</label>
-            <input id="manager-name" type="text" maxlength="28" autocomplete="off" placeholder="Ex. Alex Moreau"
-              class="mt-1 w-full bg-white border border-slate-200 rounded-lg px-3 py-2.5 text-[12px] text-slate-900 outline-none focus:border-slate-400">
-            <p class="text-[9px] text-slate-500 mt-3">Astuce : votre progression est sauvegardée automatiquement dans ce navigateur.</p>
+            <div class="grid grid-cols-1 sm:grid-cols-[1fr_110px] gap-3 mt-5">
+              <div>
+                <label class="block text-[9px] font-semibold uppercase tracking-wider text-slate-500" for="manager-name">Nom du manager</label>
+                <input id="manager-name" type="text" maxlength="28" autocomplete="off" placeholder="Ex. Alex Moreau"
+                  class="mt-1 w-full bg-white border border-slate-200 rounded-lg px-3 py-2.5 text-[12px] text-slate-900 outline-none focus:border-slate-400">
+              </div>
+              <div>
+                <label class="block text-[9px] font-semibold uppercase tracking-wider text-slate-500" for="manager-age">Âge</label>
+                <input id="manager-age" type="number" min="25" max="75" value="40"
+                  class="mt-1 w-full bg-white border border-slate-200 rounded-lg px-3 py-2.5 text-[12px] text-slate-900 outline-none focus:border-slate-400">
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+              <div>
+                <p class="text-[9px] font-semibold uppercase tracking-wider text-slate-500">Nationalité</p>
+                <div id="manager-nat-dd" class="mt-1"></div>
+              </div>
+              <div>
+                <p class="text-[9px] font-semibold uppercase tracking-wider text-slate-500">Formation préférée</p>
+                <div id="manager-formation-dd" class="mt-1"></div>
+              </div>
+            </div>
+            <div class="mt-4">
+              <p class="text-[9px] font-semibold uppercase tracking-wider text-slate-500">Style de coach</p>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-1.5" id="manager-style-list">
+                <button type="button" data-start-style="offensif" class="start-style rounded-xl border border-slate-200 bg-white p-3 text-left transition"><span class="block text-[10.5px] font-bold text-slate-900">Offensif</span><span class="block text-[8.5px] text-slate-500 mt-0.5">Pressing haut, prise de risque</span></button>
+                <button type="button" data-start-style="equilibre" class="start-style is-on rounded-xl border border-slate-900 bg-slate-900 p-3 text-left transition"><span class="block text-[10.5px] font-bold text-white">Équilibré</span><span class="block text-[8.5px] text-slate-300 mt-0.5">Bloc compact, jeu maîtrisé</span></button>
+                <button type="button" data-start-style="defensif" class="start-style rounded-xl border border-slate-200 bg-white p-3 text-left transition"><span class="block text-[10.5px] font-bold text-slate-900">Défensif</span><span class="block text-[8.5px] text-slate-500 mt-0.5">Bloc bas, transitions</span></button>
+              </div>
+            </div>
+            <p class="text-[9px] text-slate-500 mt-3">Astuce : votre profil influence les attentes du conseil, votre style de jeu et votre formation de départ.</p>
           </section>
 
           <!-- Étape 2 : pays -->

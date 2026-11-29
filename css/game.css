@@ -204,6 +204,12 @@ body { background: #fafafa; }
   background: #fbbf24; color: #0f172a; font-size: 9px; font-weight: 800;
   display: grid; place-items: center; border: 1.5px solid #fff;
 }
+.player-token .tok-cap {
+  position: absolute; top: -6px; right: -6px;
+  width: 17px; height: 17px; border-radius: 6px;
+  background: #fbbf24; color: #0f172a; font-size: 8px; font-weight: 900;
+  display: grid; place-items: center; border: 1.5px solid #fff;
+}
 .player-token .tok-role {
   position: absolute; top: -7px; left: 50%; transform: translateX(-50%);
   font-size: 7.5px; font-weight: 800; letter-spacing: .03em;

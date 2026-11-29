@@ -643,6 +643,29 @@ const RAW = [
   }
 ];
 
+const LEAGUE_ORDERS = {
+  en: ['Liverpool', 'Arsenal', 'Manchester City', 'Chelsea', 'Manchester United', 'Tottenham Hotspur', 'Newcastle United', 'Aston Villa', 'Brighton & Hove Albion', 'Crystal Palace', 'Nottingham Forest', 'Everton', 'Fulham', 'Brentford', 'AFC Bournemouth', 'Leeds United', 'Sunderland', 'Ipswich Town', 'Hull City', 'Coventry City'],
+  en2: ['West Ham United', 'Wolverhampton Wanderers', 'Southampton', 'Norwich City', 'Middlesbrough', 'West Bromwich Albion', 'Sheffield United', 'Burnley', 'Watford', 'Stoke City', 'Swansea City', 'Queens Park Rangers', 'Bristol City', 'Preston North End', 'Millwall', 'Derby County', 'Portsmouth', 'Cardiff City', 'Charlton Athletic', 'Blackburn Rovers', 'Bolton Wanderers', 'Birmingham City', 'Lincoln City', 'Wrexham'],
+  es: ['Real Madrid', 'FC Barcelona', 'Atlético de Madrid', 'Athletic Club', 'Villarreal CF', 'Real Betis', 'Real Sociedad', 'Sevilla FC', 'Valencia CF', 'Celta de Vigo', 'CA Osasuna', 'Rayo Vallecano', 'Getafe CF', 'RCD Espanyol', 'Deportivo Alavés', 'Elche CF', 'Levante UD', 'Málaga CF', 'Racing de Santander', 'Deportivo de La Coruña'],
+  es2: ['Real Valladolid', 'UD Las Palmas', 'RCD Mallorca', 'Granada CF', 'Cádiz CF', 'Real Oviedo', 'Sporting de Gijón', 'UD Almería', 'CD Leganés', 'SD Eibar', 'Girona FC', 'Real Sociedad B', 'Celta de Vigo B', 'Albacete Balompié', 'Burgos CF', 'Córdoba CF', 'FC Andorra', 'CD Tenerife', 'CD Castellón', 'CD Eldense', 'AD Ceuta FC', 'CE Sabadell'],
+  it: ['Inter Milan', 'SSC Napoli', 'Juventus', 'AC Milan', 'Atalanta', 'AS Roma', 'Lazio', 'Fiorentina', 'Bologna FC', 'Torino FC', 'Udinese', 'Genoa CFC', 'Como 1907', 'Parma', 'Cagliari', 'US Lecce', 'Sassuolo', 'AC Monza', 'Venezia FC', 'Frosinone Calcio'],
+  it2: ['Sampdoria', 'Palermo', 'Empoli', 'Hellas Verona', 'US Cremonese', 'Pisa', 'Catanzaro', 'Modena', 'Padova', 'Avellino', 'Benevento', 'Ascoli', 'Carrarese', 'Juve Stabia', 'Mantova', 'Südtirol', 'Vicenza', 'Virtus Entella', 'AC Cesena', 'Arezzo'],
+  de: ['FC Bayern München', 'Bayer 04 Leverkusen', 'Borussia Dortmund', 'RB Leipzig', 'VfB Stuttgart', 'Eintracht Frankfurt', 'SC Freiburg', 'TSG Hoffenheim', '1. FSV Mainz 05', 'SV Werder Bremen', '1. FC Union Berlin', 'Borussia Mönchengladbach', 'FC Augsburg', '1. FC Köln', 'Hamburger SV', 'FC Schalke 04', 'SC Paderborn 07', 'SV Elversberg'],
+  de2: ['VfL Wolfsburg', 'VfL Bochum', 'Hertha BSC', '1. FC Heidenheim', 'FC St. Pauli', 'Hannover 96', '1. FC Nürnberg', '1. FC Kaiserslautern', 'Karlsruher SC', 'SpVgg Greuther Fürth', 'SV Darmstadt 98', 'Holstein Kiel', '1. FC Magdeburg', 'Arminia Bielefeld', 'Dynamo Dresden', 'Eintracht Braunschweig', 'Energie Cottbus', 'VfL Osnabrück'],
+  fr: ['Paris Saint-Germain', 'Olympique de Marseille', 'AS Monaco', 'Lille OSC', 'Olympique Lyonnais', 'OGC Nice', 'RC Lens', 'Stade Rennais FC', 'RC Strasbourg Alsace', 'Stade Brestois 29', 'Toulouse FC', 'AJ Auxerre', 'Angers SCO', 'FC Lorient', 'Le Havre AC', 'Paris FC', 'ESTAC Troyes', 'Le Mans FC'],
+  fr2: ['FC Nantes', 'Montpellier HSC', 'Stade de Reims', 'AS Saint-Étienne', 'FC Metz', 'FC Sochaux-Montbéliard', 'Grenoble Foot 38', 'USL Dunkerque', 'Red Star FC', 'Rodez AF', 'Stade Lavallois', 'Pau FC', 'Clermont Foot 63', 'Dijon FCO', 'EA Guingamp', 'FC Annecy', 'AS Nancy Lorraine', 'US Boulogne'],
+  pt: ['SL Benfica', 'FC Porto', 'Sporting CP', 'SC Braga', 'Vitória SC', 'FC Famalicão', 'FC Arouca', 'GD Estoril Praia', 'Gil Vicente FC', 'Moreirense FC', 'Rio Ave FC', 'CD Santa Clara', 'CS Marítimo', 'CD Nacional', 'Casa Pia AC', 'CF Estrela Amadora', 'FC Alverca', 'Académico de Viseu'],
+  pt2: ['SC Farense', 'Portimonense SC', 'GD Chaves', 'FC Vizela', 'UD Leiria', 'CD Tondela', 'FC Penafiel', 'Leixões SC', 'Académica de Coimbra', 'SCU Torreense', 'FC Felgueiras', 'AVS Futebol SAD', 'Amarante FC', 'CD Feirense', 'SL Benfica B', 'FC Porto B', 'Sporting CP B', 'Lusitânia FC'],
+  nl: ['PSV Eindhoven', 'Ajax', 'Feyenoord', 'AZ Alkmaar', 'FC Twente', 'FC Utrecht', 'SC Heerenveen', 'NEC Nijmegen', 'Go Ahead Eagles', 'Sparta Rotterdam', 'FC Groningen', 'Fortuna Sittard', 'PEC Zwolle', 'Willem II', 'Excelsior Rotterdam', 'SC Cambuur', 'ADO Den Haag', 'SC Telstar'],
+  nl2: ['Heracles Almelo', 'NAC Breda', 'RKC Waalwijk', 'Vitesse', 'FC Volendam', 'FC Emmen', 'Roda JC', 'MVV Maastricht', 'De Graafschap', 'VVV-Venlo', 'TOP Oss', 'Helmond Sport', 'FC Eindhoven', 'FC Den Bosch', 'FC Dordrecht', 'Almere City FC', 'Jong PSV', 'Jong Ajax', 'Jong AZ', 'Jong FC Utrecht'],
+  be: ['Club Brugge', 'Union Saint-Gilloise', 'RSC Anderlecht', 'KRC Genk', 'Royal Antwerp FC', 'KAA Gent', 'Standard de Liège', 'KV Mechelen', 'KVC Westerlo', 'Sporting Charleroi', 'Cercle Brugge', 'Sint-Truidense VV', 'OH Leuven', 'KV Kortrijk', 'SV Zulte Waregem', 'KSK Beveren', 'Lommel SK', 'RAAL La Louvière'],
+  be2: ['KAS Eupen', 'K Beerschot VA', 'RFC Seraing', 'Lierse SK', 'Patro Eisden', 'RFC Liège', 'KSC Lokeren', 'RSCA Futures', 'Club NXT', 'Jong KRC Genk', 'Jong KAA Gent', 'FCV Dender EH', 'Francs Borains', 'Excelsior Virton', 'Sporting Hasselt'],
+  tr: ['Galatasaray SK', 'Fenerbahçe SK', 'Beşiktaş JK', 'Trabzonspor', 'İstanbul Başakşehir FK', 'Samsunspor', 'Konyaspor', 'Kasımpaşa SK', 'Alanyaspor', 'Çaykur Rizespor', 'Göztepe', 'Gaziantep FK', 'Kocaelispor', 'Eyüpspor', 'Gençlerbirliği', 'Erzurumspor FK', 'Çorum FK', 'Amedspor'],
+  tr2: ['Antalyaspor', 'Kayserispor', 'Sivasspor', 'Bursaspor', 'Fatih Karagümrük', 'İstanbulspor', 'Pendikspor', 'Boluspor', 'Manisa FK', 'Ümraniyespor', 'Ankara Keçiörengücü', 'Bandırmaspor', 'Bodrum FK', 'Esenler Erokspor', 'Iğdır FK', 'Mardin 1969 SK', 'Muğlaspor', 'Sarıyer SK', 'Vanspor FK', 'Batman Petrolspor'],
+  pl: ['Lech Poznań', 'Legia Warszawa', 'Raków Częstochowa', 'Jagiellonia Białystok', 'Pogoń Szczecin', 'Śląsk Wrocław', 'Cracovia', 'Wisła Kraków', 'Górnik Zabrze', 'Piast Gliwice', 'Widzew Łódź', 'Motor Lublin', 'Radomiak Radom', 'Korona Kielce', 'Zagłębie Lubin', 'GKS Katowice', 'Wisła Płock', 'Wieczysta Kraków'],
+  pl2: ['Stal Mielec', 'Puszcza Niepołomice', 'Ruch Chorzów', 'Polonia Warszawa', 'Arka Gdynia', 'Lechia Gdańsk', 'ŁKS Łódź', 'Miedź Legnica', 'Odra Opole', 'Stal Rzeszów', 'Warta Poznań', 'Chrobry Głogów', 'Podbeskidzie Bielsko-Biała', 'Bruk-Bet Termalica Nieciecza', 'Polonia Bytom', 'Pogoń Grodzisk Mazowiecki', 'Pogoń Siedlce', 'Unia Skierniewice']
+};
+
 function makeClubs(raw, leagueId, size, core, baseStrength) {
   const real = REAL_CLUBS[leagueId];
   if (Array.isArray(real) && real.length) {
@@ -650,7 +673,13 @@ function makeClubs(raw, leagueId, size, core, baseStrength) {
     return real.map((name, index) => {
       const displayName = fake[index] || name;
       const city = raw.cities[index % raw.cities.length];
-      const strength = Math.max(45, Math.min(90, baseStrength + 18 - Math.round(index * (22 / Math.max(1, real.length)))));
+      const order = LEAGUE_ORDERS[leagueId] || [];
+      const rank = order.indexOf(name) >= 0 ? order.indexOf(name) : order.length + index;
+      const isSecond = /2$/.test(leagueId);
+      const top = isSecond ? 70 : 88;
+      const bottom = isSecond ? 50 : 58;
+      const span = Math.max(1, real.length - 1);
+      const strength = Math.max(bottom, Math.min(top, Math.round(top - (top - bottom) * Math.min(1, rank / span))));
       const realStadium = stadiumFor(name);
       return club(
         leagueId + (index + 1),
@@ -659,7 +688,7 @@ function makeClubs(raw, leagueId, size, core, baseStrength) {
         city,
         realStadium ? realStadium[0] : `${city} Arena`,
         realStadium ? realStadium[1] : 15000 + (index % 6) * 6000,
-        Math.max(2, Math.round(baseStrength / 8) + (index % 7)),
+        Math.max(2, Math.round(Math.pow(Math.max(0, strength - 45), 2) / 35) + (index % 4)),
         strength
       );
     });

@@ -84,18 +84,24 @@
     return null;
   }
 
-  function newGame(managerName, clubId, leagueId) {
+  function newGame(managerName, clubId, leagueId, profile) {
     const found = findClubAnywhere(clubId);
     const league = (leagueId && D.LEAGUE_BY_ID[leagueId]) || (found && found.league) || D.LEAGUES[0];
     D.setActiveLeague(league.id);
     const club = league.clubs.find(c => c.id === clubId) || league.clubs[0];
     if (!club) throw new Error('Club inconnu');
+    const prof = profile || {};
+    const formation = D.FORMATIONS[prof.formation] ? prof.formation : '4-3-3';
+    const style = ['offensif', 'defensif', 'equilibre'].indexOf(prof.style) >= 0 ? prof.style : 'equilibre';
     const world = D.generateWorld(2026);
     const state = {
       version: 1,
       createdAt: Date.now(),
       updatedAt: Date.now(),
       manager: (managerName || 'Alex Moreau').trim().slice(0, 28),
+      managerNat: prof.nationality || 'FR',
+      managerAge: Math.max(25, Math.min(75, Number(prof.age) || 40)),
+      managerStyle: style,
       clubId: club.id,
       leagueId: league.id,
       leagueName: league.name,
@@ -111,10 +117,15 @@
       reputation: club.rating,
       players: world.players,
       fixtures: buildFixtures(D.CLUBS.map(c => c.id), 2026),
-      tactics: { formation: '4-3-3', mentality: 'equilibre' },
+      tactics: { formation: formation, mentality: style },
       lineup: [],
       lineupSeason: 2026,
-      training: { focus: 'attaque', intensity: 'normal', usedRound: -1, sessions: 0 },
+      captain: null,
+      bench: [],
+      ticketPrice: club.ticket,
+      sponsor: null,
+      sponsorOffers: [],
+      training: { focus: 'attaque', intensity: 'normal', usedRound: -1, sessions: 0, plans: {} },
       facilities: { stade: 1, entrainement: 1, formation: 1 },
       market: [],
       news: [],
@@ -138,6 +149,9 @@
 
     repairGenericNationalities(state);
     state.lineup = autoLineup(state, clubId);
+    state.captain = pickCaptain(state);
+    state.bench = autoBench(state, 7);
+    state.sponsorOffers = generateSponsorOffers(state);
     state.market = generateMarket(state);
     ensureWageBudget(state);
     state.saleOffers = {};
@@ -148,6 +162,9 @@
     state.nations = createNations(state);
     state.euro = createEuro(state);
     state.worldCup = createWorldCup(state);
+    state.afcon = createContinental(state, 'afcon');
+    state.copa = createContinental(state, 'copa');
+    state.asianCup = createContinental(state, 'asian');
     state.calendar = buildSeasonCalendar(state, state.season, state.rounds);
 
     addNews(state, 'Bienvenue sur le banc !',
@@ -220,6 +237,124 @@
     });
   }
 
+  function pickCaptain(state) {
+    const starters = lineupPlayers(state).filter(Boolean);
+    const pool = starters.length ? starters : squadOf(state);
+    const sorted = pool.slice().sort((a, b) => {
+      const la = (a.personality && a.personality.leadership) || 8;
+      const lb = (b.personality && b.personality.leadership) || 8;
+      return lb - la || b.overall - a.overall;
+    });
+    return sorted[0] ? sorted[0].id : null;
+  }
+
+  function autoBench(state, count) {
+    const size = count || 7;
+    const lineup = new Set((state.lineup || []).filter(Boolean));
+    const squad = squadOf(state).filter(p => !lineup.has(p.id) && !p.injury);
+    const picks = [];
+    const gk = squad.find(p => p.pos === 'GK');
+    if (gk) picks.push(gk.id);
+    squad.slice().sort((a, b) => b.overall - a.overall).forEach(p => {
+      if (picks.length < size && picks.indexOf(p.id) < 0) picks.push(p.id);
+    });
+    return picks.slice(0, size);
+  }
+
+  function recordSubstitutes(state, ids) {
+    (ids || []).forEach(id => {
+      const p = playerById(state, id);
+      if (!p || p.clubId !== state.clubId) return;
+      const rating = clamp(6.0 + ((p.overall || 65) - 65) * 0.02 + (Math.random() * 0.9 - 0.45), 4.5, 9.5);
+      p.apps = (p.apps || 0) + 1;
+      p.ratingSum = (p.ratingSum || 0) + rating;
+      p.fitness = clamp((p.fitness || 90) - 7, 30, 100);
+      p.form = clamp(Math.round((p.form || 60) * 0.85 + rating * 1.5), 20, 96);
+      p.morale = clamp((p.morale || 65) + 2, 20, 99);
+    });
+    return { ok: true };
+  }
+
+  /* ── Sponsors et billetterie ─────────────────────────────── */
+  const SPONSOR_BRANDS = [
+    'AeroVolt', 'NordBank', 'Atlas Energy', 'Orion Telecom', 'Velo Sport',
+    'Maison Riviera', 'Helios Assur', 'Delta Mobility', 'Cobalt Systems', 'Aurora Foods'
+  ];
+
+  function generateSponsorOffers(state) {
+    const club = clubOf(state);
+    const base = club ? club.rating : 70;
+    const scale = clamp((base - 50) / 30, 0.42, 1.3);
+    const rng = D.makeRng(((state.season || 2026) * 104729 + base * 131) >>> 0);
+    const pool = SPONSOR_BRANDS.slice();
+    for (let i = pool.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(rng() * (i + 1));
+      const t = pool[i]; pool[i] = pool[j]; pool[j] = t;
+    }
+    const tiers = [
+      { id: 'local', tier: 'Local', signing: 300000, match: 60000, desc: 'Visibilité régionale, contrat souple.' },
+      { id: 'national', tier: 'National', signing: 900000, match: 150000, desc: 'Exposition nationale, bonus de performance.' },
+      { id: 'international', tier: 'International', signing: 2500000, match: 340000, desc: 'Partenaire mondial, forte visibilité.' }
+    ];
+    return tiers.map((t, i) => ({
+      id: t.id + '-' + (state.season || 2026),
+      name: pool[i],
+      tier: t.tier,
+      signing: Math.round(t.signing * scale / 10000) * 10000,
+      match: Math.round(t.match * scale / 1000) * 1000,
+      desc: t.desc,
+      season: state.season
+    }));
+  }
+
+  function signSponsor(state, offerId) {
+    const offer = (state.sponsorOffers || []).find(o => o.id === offerId);
+    if (!offer) return { error: 'Offre de sponsor introuvable.' };
+    if (state.sponsor) return { error: 'Un sponsor principal est déjà sous contrat.' };
+    state.sponsor = Object.assign({}, offer, { signedSeason: state.season, until: state.season + 2 });
+    state.budget += offer.signing;
+    addTx(state, 'Sponsor · ' + offer.name, offer.signing, 'handshake');
+    addNews(state, 'Nouveau sponsor principal', offer.name + ' devient le sponsor principal du club. Prime de signature : ' + D.money(offer.signing) + ', revenu par match : ' + D.money(offer.match) + '.', 'good');
+    state.updatedAt = Date.now();
+    return { ok: true, offer };
+  }
+
+  function setTicketPrice(state, price) {
+    const club = clubOf(state);
+    const base = club ? club.ticket : 20;
+    const next = clamp(Math.round(Number(price) || base), 5, 200);
+    state.ticketPrice = next;
+    state.updatedAt = Date.now();
+    return { ok: true, price: next, attendance: projectedAttendance(state), gate: projectedGate(state) };
+  }
+
+  function projectedAttendance(state) {
+    const club = clubOf(state);
+    if (!club) return 0;
+    const base = club.ticket || 20;
+    const price = state.ticketPrice || base;
+    const ratio = price / base;
+    const demand = clamp(1.18 - (ratio - 1) * 0.75, 0.42, 1.18);
+    return Math.round(club.stadium * 0.78 * (1 + 0.08 * (state.facilities.stade - 1)) * demand);
+  }
+
+  function projectedGate(state) {
+    const club = clubOf(state);
+    if (!club) return 0;
+    const price = state.ticketPrice || club.ticket || 20;
+    return Math.round(projectedAttendance(state) * price * 0.55);
+  }
+
+  const INDIVIDUAL_FOCUS = {
+    finition: { label: 'Finition', attrs: ['shoot'], icon: 'target' },
+    passe: { label: 'Passe', attrs: ['pass'], icon: 'git-branch' },
+    dribble: { label: 'Dribble', attrs: ['dribble'], icon: 'move' },
+    vitesse: { label: 'Vitesse', attrs: ['pace'], icon: 'zap' },
+    defense: { label: 'Défense', attrs: ['defend'], icon: 'shield' },
+    physique: { label: 'Physique', attrs: ['physical'], icon: 'dumbbell' },
+    gardien: { label: 'Gardien', attrs: ['reflexes', 'handling'], icon: 'hand' }
+  };
+
   /* ── Force d'une équipe ─────────────────────────────────── */
   function strengthFor(state, clubId, isUser) {
     const formation = isUser ? formationOf(state) : D.FORMATIONS['4-3-3'];
@@ -265,6 +400,13 @@
       else if (m === 'defensif') { attack *= 0.94; defense *= 1.07; }
       attack *= 0.96 + state.morale * 0.0006;
       defense *= 0.96 + state.morale * 0.0006;
+
+      const cap = state.captain ? playerById(state, state.captain) : null;
+      if (cap && players.some(p => p.id === cap.id)) {
+        const lead = ((cap.personality && cap.personality.leadership) || 8) / 20;
+        attack *= 1 + lead * 0.018;
+        defense *= 1 + lead * 0.018;
+      }
     }
 
     attack *= fit;
@@ -593,10 +735,10 @@
 
   function applyFinances(state, userHome) {
     const club = clubOf(state);
-    const stade = state.facilities.stade;
-    const attendance = userHome ? Math.round(club.stadium * (0.70 + Math.random() * 0.18) * (1 + 0.08 * (stade - 1))) : 0;
-    const gate = userHome ? Math.round(attendance * club.ticket * 0.55) : 0;
-    const sponsor = Math.round(105000 + club.rating * 2600);
+    const attendance = userHome ? projectedAttendance(state) : 0;
+    const price = state.ticketPrice || club.ticket;
+    const gate = userHome ? Math.round(attendance * price * 0.55) : 0;
+    const sponsor = Math.round(105000 + club.rating * 2600) + (state.sponsor ? state.sponsor.match : 0);
     const wages = wageBill(state);
     const other = 28000;
 
@@ -842,6 +984,9 @@
     state.calendar = buildSeasonCalendar(state, state.season, roundsOf(state));
     state.cups = createAllCups(state);
     state.cup = state.cups[userCupId(state)] || createCup(state);
+    state.afcon = createContinental(state, 'afcon');
+    state.copa = createContinental(state, 'copa');
+    state.asianCup = createContinental(state, 'asian');
     state.training.usedRound = -1;
     state.training.sessions = 0;
 
@@ -850,6 +995,14 @@
 
     addNews(state, 'Coup d\'envoi de la saison ' + seasonLabel(state), 'Les joueurs sont de retour à l\'entraînement. Le mercato est ouvert et votre effectif a évolué.', 'info');
     state.lineup = autoLineup(state);
+    state.captain = pickCaptain(state);
+    state.bench = autoBench(state, 7);
+    if (state.sponsor && state.sponsor.until && state.sponsor.until <= state.season) {
+      addNews(state, 'Fin de contrat sponsor', state.sponsor.name + ' arrive au terme de son contrat. La direction cherche un nouveau partenaire principal.', 'info');
+      state.sponsor = null;
+    }
+    if (!state.sponsor) state.sponsorOffers = generateSponsorOffers(state);
+    state.ticketPrice = state.ticketPrice || (clubOf(state) ? clubOf(state).ticket : 20);
     state.market = generateMarket(state);
     ensureWageBudget(state);
     state.saleOffers = {};
@@ -1437,6 +1590,22 @@
       if (!pool.includes(p)) p.fitness = clamp(p.fitness - Math.max(1, fatigue - 4), 30, 100);
     });
 
+    /* Plans individuels : un peu de travail spécifique en plus. */
+    const plans = state.training.plans || {};
+    Object.keys(plans).forEach(pid => {
+      const p = playerById(state, pid);
+      const spec = INDIVIDUAL_FOCUS[plans[pid]];
+      if (!p || !spec || p.injury > 0) return;
+      if (spec === INDIVIDUAL_FOCUS.gardien && p.pos !== 'GK') return;
+      spec.attrs.forEach(attr => {
+        if (p.attrs && p.attrs[attr] != null) p.attrs[attr] = clamp(p.attrs[attr] + 1, 20, 95);
+      });
+      if (p.overall < p.potential && Math.random() < 0.32 + (state.facilities.formation - 1) * 0.04) {
+        p.overall = clamp(p.overall + 1, 40, 92);
+      }
+      p.fitness = clamp(p.fitness - 2, 30, 100);
+    });
+
     state.morale = clamp(state.morale + (intensity === 'intense' ? -1 : 2), 15, 99);
     state.training.usedRound = state.round;
     state.training.sessions++;
@@ -1524,6 +1693,9 @@
       else ensureNations(s);
       if (!s.euro) s.euro = createEuro(s);
       if (!s.worldCup) s.worldCup = createWorldCup(s);
+      if (!s.afcon) s.afcon = createContinental(s, 'afcon');
+      if (!s.copa) s.copa = createContinental(s, 'copa');
+      if (!s.asianCup) s.asianCup = createContinental(s, 'asian');
       repairNationFreeAgents(s);
       repairGenericNationalities(s);
       ensureCalendar(s);
@@ -1539,6 +1711,21 @@
         save(s);
       }
       ensureWageBudget(s);
+      if (!s.training) s.training = { focus: 'attaque', intensity: 'normal', usedRound: -1, sessions: 0, plans: {} };
+      if (!s.training.plans) s.training.plans = {};
+      if (!s.managerNat) s.managerNat = 'FR';
+      if (!s.managerAge) s.managerAge = 40;
+      if (!s.managerStyle) s.managerStyle = s.tactics && s.tactics.mentality || 'equilibre';
+      if (!s.ticketPrice) s.ticketPrice = (D.findClub(s.clubId) || {}).ticket || 20;
+      if (!s.sponsorOffers || !s.sponsorOffers.length) s.sponsorOffers = generateSponsorOffers(s);
+      if (!s.captain || !playerById(s, s.captain) || (s.lineup || []).indexOf(s.captain) < 0) s.captain = pickCaptain(s);
+      if (!Array.isArray(s.bench) || !s.bench.length) s.bench = autoBench(s, 7);
+      s.bench = s.bench.filter(id => playerById(s, id) && (s.lineup || []).indexOf(id) < 0).slice(0, 7);
+      if (s.bench.length < 7) {
+        autoBench(s, 7).forEach(id => {
+          if (s.bench.length < 7 && s.bench.indexOf(id) < 0 && (s.lineup || []).indexOf(id) < 0) s.bench.push(id);
+        });
+      }
       if (!s.saleOffers) s.saleOffers = {};
       if (!hadCups && (s.round || 0) >= roundsOf(s)) {
         const lastCupDate = Object.values(s.cups).reduce((max, cup) => maxISO(max, cup.finalDate || ''), null);
@@ -1859,6 +2046,54 @@
   }
 
   /* ── Sélections nationales ──────────────────────────────── */
+  const EXTRA_NATIONS = {
+    CI: { name: "Côte d'Ivoire", strength: 83, conf: 'CAF' },
+    GH: { name: 'Ghana', strength: 81, conf: 'CAF' },
+    CM: { name: 'Cameroun', strength: 82, conf: 'CAF' },
+    ZA: { name: 'Afrique du Sud', strength: 78, conf: 'CAF' },
+    ML: { name: 'Mali', strength: 80, conf: 'CAF' },
+    BF: { name: 'Burkina Faso', strength: 78, conf: 'CAF' },
+    JM: { name: 'Jamaïque', strength: 75, conf: 'CONCACAF' },
+    CN: { name: 'Chine', strength: 76, conf: 'AFC' },
+    IQ: { name: 'Irak', strength: 75, conf: 'AFC' },
+    AE: { name: 'Émirats arabes unis', strength: 76, conf: 'AFC' },
+    UZ: { name: 'Ouzbékistan', strength: 74, conf: 'AFC' },
+    JO: { name: 'Jordanie', strength: 74, conf: 'AFC' },
+    TH: { name: 'Thaïlande', strength: 73, conf: 'AFC' }
+  };
+
+  function ensureNationTeam(state, code, name, strength, conf) {
+    if (state.nations && state.nations[code]) return state.nations[code];
+    state.nations = state.nations || {};
+    const used = new Set(state.players.map(p => p.name));
+    const club = {
+      id: 'nt-' + code,
+      name,
+      short: code,
+      country: name,
+      flag: '',
+      c1: '#0f172a',
+      c2: '#ffffff',
+      rating: strength,
+      nat: code
+    };
+    const squad = D.buildSquad(club, ((state.season || 2026) * 733 + code.charCodeAt(0) * 131 + (code.charCodeAt(1) || 0) * 17) >>> 0, used);
+    state.players.push(...squad);
+    state.nations[code] = { code, name, conf: conf || 'International', strength, clubId: club.id, players: squad.map(p => p.id) };
+    return state.nations[code];
+  }
+
+  function nationInfo(code) {
+    const base = window.EFM.nations ? window.EFM.nations.LIST.find(n => n.code === code) : null;
+    const extra = EXTRA_NATIONS[code];
+    return {
+      code,
+      name: base ? base.name : (extra ? extra.name : (D.NAT_NAMES[code] || code)),
+      strength: base ? base.strength : (extra ? extra.strength : 75),
+      conf: base ? base.conf : (extra ? extra.conf : 'International')
+    };
+  }
+
   function ensureNations(state) {
     if (!window.EFM.nations) return state.nations || {};
     state.nations = state.nations || {};
@@ -2108,6 +2343,156 @@
 
   function playWorldCupRound(state) {
     return playTournamentRound(state, state.worldCup);
+  }
+
+  function createContinental(state, kind) {
+    const season = state.season || 2026;
+    const def = kind === 'afcon'
+      ? {
+          name: 'CAN', conf: 'CAF', edition: 2027 + 2 * Math.floor(Math.max(0, season - 2026) / 2),
+          codes: ['MA', 'SN', 'NG', 'EG', 'DZ', 'TN', 'CI', 'GH', 'CM', 'ZA', 'ML', 'BF']
+        }
+      : kind === 'asian'
+        ? {
+            name: "Coupe d'Asie", conf: 'AFC', edition: 2027 + 4 * Math.floor(Math.max(0, season - 2026) / 4),
+            codes: ['JP', 'KR', 'IR', 'SA', 'QA', 'AU', 'CN', 'IQ', 'AE', 'UZ', 'JO', 'TH']
+          }
+        : {
+            name: 'Copa América', conf: 'CONMEBOL', edition: 2028 + 4 * Math.floor(Math.max(0, season - 2026) / 4),
+            codes: ['BR', 'AR', 'UY', 'CO', 'EC', 'PY', 'US', 'MX', 'CA', 'CR', 'PA', 'JM']
+          };
+    def.codes.forEach(code => {
+      const info = nationInfo(code);
+      ensureNationTeam(state, code, info.name, info.strength, info.conf);
+    });
+    const codes = shuffleCodes(def.codes.slice(), season * 3571 + (kind === 'afcon' ? 31 : 97));
+    const groups = [];
+    for (let i = 0; i < 3; i += 1) groups.push(codes.slice(i * 4, i * 4 + 4));
+    return {
+      kind,
+      name: def.name,
+      conf: def.conf,
+      season,
+      edition: def.edition,
+      groups,
+      fixtures: groupFixtures(groups),
+      results: [[], [], []],
+      matchday: 0,
+      stage: 'groups',
+      knockout: null,
+      winner: null,
+      thirdCount: 2,
+      firstStage: 'qf',
+      labels: { qf: 'Quarts de finale', sf: 'Demi-finales', final: 'Finale' },
+      newsTitle: def.name + ' : vainqueur',
+      winText: 'remporte la ' + def.name,
+      history: []
+    };
+  }
+
+  function buildContinentalKnockout(comp) {
+    const qualified = [];
+    const thirds = [];
+    comp.groups.forEach((group, gi) => {
+      const table = groupTable(comp, gi);
+      table.slice(0, 2).forEach(row => qualified.push({ code: row.code, pts: row.pts, gd: row.gd, gf: row.gf }));
+      if (table[2]) thirds.push({ code: table[2].code, pts: table[2].pts, gd: table[2].gd, gf: table[2].gf });
+    });
+    thirds.sort((a, b) => b.pts - a.pts || b.gd - a.gd || b.gf - a.gf);
+    const top = qualified.concat(thirds.slice(0, 2));
+    top.sort((a, b) => b.pts - a.pts || b.gd - a.gd || b.gf - a.gf);
+    const ties = [];
+    for (let i = 0; i < top.length / 2; i += 1) {
+      ties.push({ a: top[i].code, b: top[top.length - 1 - i].code });
+    }
+    comp.knockout = { stage: 'qf', label: comp.labels.qf, ties };
+    comp.stage = 'qf';
+  }
+
+  function playContinentalRound(state, comp) {
+    if (!comp) return { error: 'Pas de compétition continentale.' };
+    if (comp.stage === 'done') return { error: 'La compétition est terminée.' };
+
+    if (comp.stage === 'groups') {
+      const day = comp.fixtures.map((groupDays, gi) => groupDays[comp.matchday].map(pair => {
+        const res = simulateMatch(state, 'nt-' + pair.home, 'nt-' + pair.away);
+        return { group: gi, home: pair.home, away: pair.away, hg: res.hg, ag: res.ag };
+      })).flat();
+      comp.results[comp.matchday] = day;
+      const played = comp.matchday + 1;
+      comp.matchday += 1;
+      if (comp.matchday >= 3) buildContinentalKnockout(comp);
+      state.updatedAt = Date.now();
+      return { meta: { label: 'Phase de groupes · Journée ' + played + ' / 3' }, results: day };
+    }
+
+    const k = comp.knockout;
+    if (!k) return { error: 'Phase finale indisponible.' };
+    k.ties.forEach(tie => {
+      if (tie.winner) return;
+      const res = simulateMatch(state, 'nt-' + tie.a, 'nt-' + tie.b);
+      tie.hg = res.hg;
+      tie.ag = res.ag;
+      if (tie.hg > tie.ag) tie.winner = tie.a;
+      else if (tie.ag > tie.hg) tie.winner = tie.b;
+      else { tie.winner = Math.random() < 0.5 ? tie.a : tie.b; tie.pens = true; }
+    });
+    const result = { meta: { label: k.label }, ties: k.ties };
+    if (k.stage === 'final') {
+      comp.winner = k.ties[0].winner;
+      comp.stage = 'done';
+      const nation = state.nations ? state.nations[comp.winner] : null;
+      addNews(state, comp.newsTitle, (nation ? nation.name : comp.winner) + ' ' + comp.winText + '.', comp.winner === state.clubId ? 'good' : 'info');
+      state.history.push({ season: state.season, cup: comp.name, pos: 1, prize: 0 });
+    } else {
+      const winners = k.ties.map(t => t.winner);
+      const next = k.stage === 'qf' ? 'sf' : 'final';
+      const ties = [];
+      for (let i = 0; i < winners.length; i += 2) ties.push({ a: winners[i], b: winners[i + 1] });
+      comp.knockout = { stage: next, label: comp.labels[next], ties };
+      comp.stage = next;
+    }
+    state.updatedAt = Date.now();
+    return result;
+  }
+
+  function playAfconRound(state) {
+    if (!state.afcon) state.afcon = createContinental(state, 'afcon');
+    return playContinentalRound(state, state.afcon);
+  }
+
+  function playCopaRound(state) {
+    if (!state.copa) state.copa = createContinental(state, 'copa');
+    return playContinentalRound(state, state.copa);
+  }
+
+  function playAsianRound(state) {
+    if (!state.asianCup) state.asianCup = createContinental(state, 'asian');
+    return playContinentalRound(state, state.asianCup);
+  }
+
+  function afconGroupTable(state, index) {
+    return groupTable(state.afcon, index);
+  }
+
+  function copaGroupTable(state, index) {
+    return groupTable(state.copa, index);
+  }
+
+  function asianGroupTable(state, index) {
+    return groupTable(state.asianCup, index);
+  }
+
+  function afconMeta(state) {
+    return tournamentMeta(state.afcon);
+  }
+
+  function copaMeta(state) {
+    return tournamentMeta(state.copa);
+  }
+
+  function asianMeta(state) {
+    return tournamentMeta(state.asianCup);
   }
 
   /* ── Compétitions européennes (36 clubs, 8 journées) ────── */
@@ -2847,8 +3232,10 @@
     newGame, seasonLabel, objectiveFor, computeAwards, applyCallups, developPlayers, youthIntake, createAllCups, cupMetaFor, cupUserTieFor, simulateCups,
     ensureCalendar, todayISO, fmtDateLong, fmtDateShort, parseISO, isoOf, addDays, daysBetween,
     leagueDue, nextStopDate, advanceTo,
-    calendarEvents, nextEvent, mercatoInfo, isMercatoOpen, touchDate, createNations, ensureNations, createEuro, createWorldCup, euroGroupTable, wcGroupTable, euroMeta, worldCupMeta, playEuroRound, playWorldCupRound, createCup, cupCurrentMeta, cupUserTie, playCupRound, createEurope, createEuropa, europeTable, europeMeta, europeUserMatch, playEuropeRound, europaTable, europaMeta, europaUserMatch, playEuropaRound, superCupInfo, playSuperCup,
+    calendarEvents, nextEvent, mercatoInfo, isMercatoOpen, touchDate, createNations, ensureNations, createEuro, createWorldCup, euroGroupTable, wcGroupTable, euroMeta, worldCupMeta, playEuroRound, playWorldCupRound, createContinental, playAfconRound, playCopaRound, playAsianRound, afconGroupTable, copaGroupTable, asianGroupTable, afconMeta, copaMeta, asianMeta, createCup, cupCurrentMeta, cupUserTie, playCupRound, createEurope, createEuropa, europeTable, europeMeta, europeUserMatch, playEuropeRound, europaTable, europaMeta, europaUserMatch, playEuropaRound, superCupInfo, playSuperCup,
     playerById, squadOf, clubOf, lineupPlayers, autoLineup, formationOf,
+    pickCaptain, autoBench, recordSubstitutes,
+    generateSponsorOffers, signSponsor, setTicketPrice, projectedAttendance, projectedGate, INDIVIDUAL_FOCUS,
     strengthFor, tableView, userRow, nextFixture, userFixtureForRound, formOf,
     playRound, simulateMatch, newSeason,
     leagueZone, leagueLegend,
