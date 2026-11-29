@@ -390,7 +390,7 @@ let matchLiveHalfTimer = null;
         '<div class="px-4 py-2">' + userResults(5) + '</div></div>';
 
     const left =
-      '<div class="lg:col-span-2 space-y-4">' +
+      '<div class="md:col-span-2 space-y-4">' +
         nextMatchCard() +
         '<div class="grid grid-cols-1 md:grid-cols-2 gap-4">' + calendar + resultsPanel + '</div>' +
       '</div>';
@@ -415,7 +415,7 @@ let matchLiveHalfTimer = null;
         '</div></div>' +
       '</div>';
 
-    $('#view-accueil').innerHTML = hero + actions + '<div class="grid grid-cols-1 lg:grid-cols-3 gap-4">' + left + right + '</div>';
+    $('#view-accueil').innerHTML = hero + actions + '<div class="grid grid-cols-1 md:grid-cols-3 gap-4">' + left + right + '</div>';
   }
 
   let advancing = false;
@@ -610,7 +610,7 @@ let matchLiveHalfTimer = null;
     const stateLine = (label, value, tone) => '<div class="flex items-center justify-between py-1.5 border-b border-slate-100 last:border-0"><span class="text-[9px] text-slate-500">' + label + '</span><span class="text-[10px] font-bold ' + (tone || 'text-slate-800') + '">' + value + '</span></div>';
 
     $('#view-effectif').innerHTML =
-      '<div class="grid grid-cols-2 lg:grid-cols-5 gap-2.5 mb-4">' +
+      '<div class="grid grid-cols-2 md:grid-cols-5 gap-2.5 mb-4">' +
         statTile('Effectif', squad.length + ' / 25', filters[1][2] + ' gardiens · ' + filters[2][2] + ' défenseurs', 'users', 'bg-emerald-50 text-emerald-700') +
         statTile('Note moyenne', avg, 'OVR du groupe', 'bar-chart-3', 'bg-blue-50 text-blue-700') +
         statTile('Âge moyen', avgAge + ' ans', 'Expérience', 'calendar', 'bg-violet-50 text-violet-700') +
@@ -645,7 +645,25 @@ let matchLiveHalfTimer = null;
     const bench = E.squadOf(state).filter(p => !state.lineup.includes(p.id) && p.injury === 0).sort((a, b) => b.overall - a.overall).slice(0, 8);
     const avg = starters.length ? Math.round(starters.reduce((a, p) => a + p.overall, 0) / starters.length) : 0;
     const fit = starters.length ? Math.round(starters.reduce((a, p) => a + p.fitness, 0) / starters.length) : 0;
+    const moraleAvg = starters.length ? Math.round(starters.reduce((a, p) => a + p.morale, 0) / starters.length) : 0;
     const strengths = E.strengthFor(state, state.clubId, true);
+
+    let fitPoints = 0;
+    players.forEach((p, i) => {
+      if (!p || !formation.slots[i]) return;
+      const slot = formation.slots[i];
+      if (slot.pos.includes(p.pos)) fitPoints += 1;
+      else if (D.POS_CAT[slot.pos[0]] === p.posCat) fitPoints += 0.6;
+    });
+    const familiarity = Math.round((fitPoints / 11) * 60 + (moraleAvg / 100) * 20 + (fit / 100) * 20);
+
+    const tiles = [
+      ['Système', state.tactics.formation, formation.desc.split('·')[0].trim(), 'layout-grid', 'bg-blue-50 text-blue-700'],
+      ['Note du XI', avg, starters.length + ' titulaires', 'star', 'bg-amber-50 text-amber-700'],
+      ['Attaque', Math.round(strengths.attack), 'Force offensive', 'swords', 'bg-rose-50 text-rose-600'],
+      ['Défense', Math.round(strengths.defense), 'Force défensive', 'shield', 'bg-emerald-50 text-emerald-700'],
+      ['Condition', fit + ' %', 'Forme physique', 'activity', 'bg-violet-50 text-violet-700']
+    ].map(t => '<div class="panel p-3"><div class="flex items-start gap-2.5"><span class="w-7 h-7 rounded-lg grid place-items-center shrink-0 ' + t[4] + '"><i data-lucide="' + t[3] + '" class="w-3.5 h-3.5"></i></span><div class="min-w-0"><p class="text-[7.5px] font-semibold uppercase tracking-wider text-slate-500">' + t[0] + '</p><p class="text-[14px] font-bold text-slate-900 tabular-nums truncate">' + t[1] + '</p><p class="text-[8px] text-slate-400 truncate">' + t[2] + '</p></div></div></div>').join('');
 
     const slots = formation.slots.map((slot, i) => {
       const p = players[i];
@@ -660,8 +678,8 @@ let matchLiveHalfTimer = null;
       '</div>';
     }).join('');
 
-    const pitch =
-      '<div class="panel p-3 md:p-4">' +
+    const pitchPanel =
+      '<div class="panel overflow-hidden"><div class="panel-head"><div><p class="panel-title">XI de départ</p><p class="panel-sub">' + state.tactics.formation + ' · ' + avg + ' OVR moyen · ' + starters.length + ' / 11</p></div><span class="chip-stat bg-slate-100 text-slate-600">Cliquez pour changer</span></div><div class="p-3 md:p-4">' +
         '<div class="pitch">' +
           '<svg class="lines" viewBox="0 0 100 120" preserveAspectRatio="none" aria-hidden="true">' +
             '<rect x="2" y="2" width="96" height="116" fill="none" stroke="rgba(255,255,255,.38)" stroke-width=".6"/>' +
@@ -675,7 +693,7 @@ let matchLiveHalfTimer = null;
           '</svg>' + slots +
         '</div>' +
         '<p class="mt-2 text-center text-[9px] text-slate-500">Cliquez sur un joueur pour le changer · les consignes modifient la force offensive et défensive.</p>' +
-      '</div>';
+      '</div></div>';
 
     const mentalities = [['defensif', 'Défensif', 'Bloc bas, transitions directes'], ['equilibre', 'Équilibré', 'Jeu maîtrisé, risque calculé'], ['offensif', 'Offensif', 'Pressing haut, prise de risque']];
 
@@ -689,17 +707,39 @@ let matchLiveHalfTimer = null;
           '<div class="p-3 space-y-2">' +
             mentalities.map(m => '<button type="button" data-action="set-mentality" data-mentality="' + m[0] + '" class="w-full flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition ' + (state.tactics.mentality === m[0] ? 'border-amber-300 bg-amber-50' : 'border-slate-200 bg-white hover:bg-slate-50') + '"><span class="w-8 h-8 rounded-lg grid place-items-center ' + (state.tactics.mentality === m[0] ? 'bg-amber-400 text-slate-950' : 'bg-slate-100 text-slate-500') + '"><i data-lucide="' + (m[0] === 'offensif' ? 'swords' : m[0] === 'defensif' ? 'shield' : 'scale') + '" class="w-4 h-4"></i></span><span class="min-w-0"><span class="block text-[11px] font-semibold text-slate-900">' + m[1] + '</span><span class="block text-[9px] text-slate-500">' + m[2] + '</span></span>' + (state.tactics.mentality === m[0] ? '<i data-lucide="check" class="ml-auto w-4 h-4 text-amber-600"></i>' : '') + '</button>').join('') +
           '</div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Rendement du onze</p><p class="panel-sub">Estimation de votre force</p></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Automatismes</p><p class="panel-sub">Cohésion du onze</p></div><span class="chip-stat ' + (familiarity >= 75 ? 'bg-emerald-50 text-emerald-700' : familiarity >= 50 ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-600') + '">' + familiarity + ' %</span></div>' +
           '<div class="p-4 space-y-3">' +
-            statLine('Note moyenne', avg) + statLine('Attaque', Math.round(strengths.attack)) + statLine('Défense', Math.round(strengths.defense)) + statLine('Condition', fit, 'bar--emerald') +
+            '<div class="flex items-center justify-between"><span class="text-[10px] font-semibold text-slate-600">Postes adaptés</span><span class="text-[11px] font-bold text-slate-900 tabular-nums">' + Math.round(fitPoints) + ' / 11</span></div>' +
+            statLine('Moral moyen', moraleAvg) +
+            statLine('Condition', fit, 'bar--emerald') +
+            '<p class="text-[9px] leading-relaxed text-slate-500">' + (familiarity >= 75 ? 'Le groupe maîtrise bien le système.' : familiarity >= 50 ? 'Le système est en place, mais certains joueurs ne sont pas à leur poste.' : 'Trop de joueurs hors de leur poste : l\'équipe manque d\'automatismes.') + '</p>' +
             '<button type="button" data-action="auto-lineup" class="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-2.5 text-[11px] font-semibold text-white transition"><i data-lucide="wand-2" class="w-3.5 h-3.5"></i> Composition automatique</button>' +
           '</div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Sur le banc</p><p class="panel-sub">Les meilleures options</p></div></div><div class="p-2">' +
-          (bench.length ? bench.map(p => '<button type="button" data-action="open-player" data-pid="' + p.id + '" data-context="squad" class="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-50 text-left"><span class="w-5 text-[9px] font-bold text-slate-400 text-right">' + p.shirt + '</span>' + ovrBadge(p.overall) + '<span class="min-w-0 flex-1"><span class="block text-[10.5px] font-semibold text-slate-800 truncate">' + esc(p.name) + '</span><span class="block text-[8.5px] text-slate-400">' + D.ROLE_NAMES[p.pos] + ' · ' + Math.round(p.form) + ' FOR</span></span>' + posBadge(p.pos) + '</button>').join('') : '<p class="text-[10px] text-slate-500 p-2">Aucun remplaçant disponible.</p>') +
-        '</div></div>' +
       '</div>';
 
-    $('#view-tactique').innerHTML = '<div class="grid grid-cols-1 xl:grid-cols-3 gap-4"><div class="xl:col-span-2">' + pitch + '</div>' + side + '</div>';
+    const sectorAvg = cat => {
+      const list = starters.filter(p => p.posCat === cat);
+      return list.length ? Math.round(list.reduce((a, p) => a + p.overall, 0) / list.length) : 0;
+    };
+    const sectors = [['GK', 'Gardiens', 'bar--amber'], ['DEF', 'Défense', 'bar--blue'], ['MIL', 'Milieu', 'bar--emerald'], ['ATT', 'Attaque', 'bar--rose']];
+    const analysis =
+      '<div class="panel"><div class="panel-head"><div><p class="panel-title">Analyse par secteur</p><p class="panel-sub">Note moyenne du onze</p></div></div><div class="px-4 py-2">' +
+        sectors.map(item => '<div class="flex items-center gap-2 py-1.5"><span class="w-16 text-[9px] font-semibold text-slate-600">' + item[1] + '</span><div class="flex-1">' + bar(sectorAvg(item[0]), item[2]) + '</div><span class="w-6 text-right text-[9.5px] font-bold text-slate-800 tabular-nums">' + sectorAvg(item[0]) + '</span></div>').join('') +
+        '<div class="mt-2 flex items-center justify-between border-t border-slate-100 pt-2"><span class="text-[9px] text-slate-500">Équilibre</span><span class="text-[9.5px] font-bold text-slate-800">' + Math.round(strengths.attack) + ' attaque · ' + Math.round(strengths.defense) + ' défense</span></div>' +
+      '</div></div>';
+
+    const benchPanel =
+      '<div class="panel"><div class="panel-head"><div><p class="panel-title">Sur le banc</p><p class="panel-sub">Les meilleures options</p></div><span class="ml-auto chip-stat bg-slate-100 text-slate-600">' + bench.length + '</span></div><div class="p-2 grid grid-cols-1 sm:grid-cols-2 gap-1">' +
+        (bench.length ? bench.map(p => '<button type="button" data-action="open-player" data-pid="' + p.id + '" data-context="squad" class="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-50 text-left"><span class="w-5 text-[9px] font-bold text-slate-400 text-right">' + p.shirt + '</span>' + ovrBadge(p.overall) + '<span class="min-w-0 flex-1"><span class="block text-[10.5px] font-semibold text-slate-800 truncate">' + esc(p.name) + '</span><span class="block text-[8.5px] text-slate-400">' + D.ROLE_NAMES[p.pos] + ' · ' + Math.round(p.form) + ' FOR</span></span>' + posBadge(p.pos) + '</button>').join('') : '<p class="text-[10px] text-slate-500 p-2">Aucun remplaçant disponible.</p>') +
+      '</div></div>';
+
+    $('#view-tactique').innerHTML =
+      '<div class="grid grid-cols-2 md:grid-cols-5 gap-2.5 mb-4">' + tiles + '</div>' +
+      '<div class="grid grid-cols-1 md:grid-cols-3 gap-4">' +
+        '<div class="md:col-span-2">' + pitchPanel + '</div>' +
+        side +
+      '</div>' +
+      '<div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">' + analysis + benchPanel + '</div>';
   }
 
   function statLine(label, value, color) {
