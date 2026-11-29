@@ -176,7 +176,7 @@ let matchLiveHalfTimer = null;
     badge.classList.toggle('hidden', unread === 0);
     const gift = document.getElementById('gift-btn');
     if (gift) gift.classList.toggle('hidden', !(state.seasonOver || (state.awards && state.awards.length)));
-    renderCalendarBar();
+    renderHeaderContinue();
   }
 
   /* ── Navigation ─────────────────────────────────────────── */
@@ -415,7 +415,16 @@ let matchLiveHalfTimer = null;
         '</div></div>' +
       '</div>';
 
-    $('#view-accueil').innerHTML = hero + actions + '<div class="grid grid-cols-1 md:grid-cols-3 gap-4">' + left + right + '</div>';
+    const homeRibbon =
+      '<div class="panel mb-4"><div class="flex items-center gap-3 p-3">' +
+        '<div class="min-w-0 flex-1">' +
+          '<div class="flex items-center justify-between gap-2"><p class="text-[9px] font-bold uppercase tracking-[.16em] text-slate-500">Calendrier</p><p id="home-ribbon-date" class="text-[9px] font-semibold text-slate-600">' + E.fmtDateLong(todayIso) + '</p></div>' +
+          '<div id="home-ribbon" class="ribbon-track mt-2">' + ribbonHTML(todayIso) + '</div>' +
+        '</div>' +
+        '<button type="button" data-action="nav" data-view="calendrier" class="text-[9px] font-semibold text-slate-500 hover:text-slate-900 shrink-0">Voir</button>' +
+      '</div></div>';
+
+    $('#view-accueil').innerHTML = hero + homeRibbon + actions + '<div class="grid grid-cols-1 md:grid-cols-3 gap-4">' + left + right + '</div>';
   }
 
   let advancing = false;
@@ -446,19 +455,10 @@ let matchLiveHalfTimer = null;
     return html;
   }
 
-  function renderCalendarBar() {
-    if (!state) return;
-    const bar = document.getElementById('calendar-bar');
-    if (!bar) return;
-    bar.classList.remove('hidden');
-    const today = E.todayISO(state);
-    const dateEl = document.getElementById('bar-date');
-    if (dateEl) dateEl.textContent = E.fmtDateLong(today);
-    const ribbon = document.getElementById('bar-ribbon');
-    if (ribbon) ribbon.innerHTML = ribbonHTML(today);
-    const btn = document.getElementById('bar-continue');
+  function renderHeaderContinue() {
+    const btn = document.getElementById('header-continue');
     if (!btn) return;
-    const base = 'inline-flex items-center gap-1 rounded-lg px-3 py-2 text-[9.5px] font-bold transition shrink-0 ';
+    const base = 'inline-flex items-center gap-1 rounded-lg px-3 py-2 text-[10px] font-bold transition shrink-0 ';
     if (advancing) {
       btn.disabled = false;
       btn.dataset.action = 'stop-time';
@@ -486,10 +486,10 @@ let matchLiveHalfTimer = null;
   }
 
   function paintAdvance(iso) {
-    const ribbon = document.getElementById('bar-ribbon');
+    const ribbon = document.getElementById('home-ribbon');
     if (ribbon) ribbon.innerHTML = ribbonHTML(iso, iso);
-    const dateEl = document.getElementById('bar-date');
-    if (dateEl) dateEl.textContent = E.fmtDateLong(iso);
+    const label = document.getElementById('home-ribbon-date');
+    if (label) label.textContent = E.fmtDateLong(iso);
     const gameDate = document.getElementById('gameDate');
     if (gameDate) gameDate.textContent = E.fmtDateLong(iso);
   }
@@ -529,7 +529,7 @@ let matchLiveHalfTimer = null;
 
     advancing = true;
     advanceIso = start;
-    renderCalendarBar();
+    renderHeaderContinue();
     paintAdvance(start);
 
     advanceTimer = setInterval(() => {
