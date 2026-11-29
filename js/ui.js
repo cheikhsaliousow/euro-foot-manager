@@ -171,6 +171,8 @@ let matchLiveHalfTimer = null;
   function showView(name) {
     if (!VIEWS[name]) name = 'accueil';
     currentView = name;
+    const heading = document.getElementById('pageHeading');
+    if (heading) heading.classList.toggle('hidden', name === 'accueil');
     if (name === 'calendrier') {
       calMonth = null;
       calSelected = null;
@@ -248,10 +250,13 @@ let matchLiveHalfTimer = null;
     const myForm = E.formOf(state, state.clubId);
     const oppForm = E.formOf(state, opp.id);
     const row = E.userRow(state);
+    const matchDate = E.ensureCalendar(state).league[fx.round];
+    const daysTo = matchDate ? E.daysBetween(E.todayISO(state), matchDate) : null;
+    const countdown = daysTo == null ? '' : daysTo <= 0 ? 'Aujourd\'hui' : 'J-' + daysTo;
 
     return '<div class="panel overflow-hidden">' +
       '<div class="panel-head"><div class="flex items-center gap-2"><i data-lucide="calendar-clock" class="w-4 h-4 text-slate-500"></i><div><p class="panel-title">Prochain match</p><p class="panel-sub">' + fmtDateRound(fx.round) + (isHome ? ' · à domicile' : ' · à l\'extérieur') + '</p></div></div>' +
-      '<span class="ml-auto chip-stat bg-slate-100 text-slate-700">' + (isHome ? 'Vous recevez' : 'Déplacement') + '</span></div>' +
+      '<span class="ml-auto chip-stat bg-slate-100 text-slate-700">' + (countdown ? countdown + ' · ' : '') + (isHome ? 'Vous recevez' : 'Déplacement') + '</span></div>' +
       '<div class="p-4 md:p-5">' +
         '<div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2">' +
           '<div class="flex flex-col items-center gap-1.5 text-center">' + crest(home, 'lg') + '<p class="text-[12px] font-semibold text-slate-900 leading-tight">' + esc(home.name) + '</p><p class="text-[9px] text-slate-500">' + esc(home.stadiumName) + '</p><div class="flex gap-1">' + formPills(E.formOf(state, home.id), 5) + '</div></div>' +
@@ -315,12 +320,10 @@ let matchLiveHalfTimer = null;
     const todayIso = E.todayISO(state);
     const nextEvents = E.calendarEvents(state)
       .filter(e => !e.played && e.date >= todayIso && e.type !== 'mercato' && e.type !== 'break' && e.mine !== false)
-      .slice(0, 3);
-
-    const boardTone = state.board >= 70 ? 'emerald' : state.board >= 45 ? 'amber' : 'rose';
+      .slice(0, 5);
 
     const hero =
-      '<div class="hero p-5 md:p-6 mb-4 fade-up">' +
+      '<div class="hero p-4 md:p-5 mb-4 fade-up">' +
         '<div class="hero-top">' +
           crest(club, 'lg') +
           '<div class="hero-id">' +
@@ -340,10 +343,6 @@ let matchLiveHalfTimer = null;
           heroStat('Moral', state.morale + ' %', state.morale >= 70 ? 'Vestiaire soudé' : state.morale >= 45 ? 'Sous tension' : 'Crise') +
           heroStat('Conseil', state.board + ' %', 'confiance') +
         '</div>' +
-        '<div class="hero-board">' +
-          '<div class="hero-board__head"><span>Confiance du conseil d\'administration</span><b>' + state.board + ' / 100</b></div>' +
-          '<div class="bar bar--' + boardTone + '"><span style="width:' + state.board + '%"></span></div>' +
-        '</div>' +
       '</div>';
 
     const actions =
@@ -360,7 +359,7 @@ let matchLiveHalfTimer = null;
       '</div>';
 
     const calendar = nextEvents.length
-      ? '<div class="panel"><div class="panel-head"><div><p class="panel-title">Calendrier</p><p class="panel-sub">Vos trois prochaines échéances</p></div><button type="button" data-action="nav" data-view="calendrier" class="ml-auto text-[10px] font-semibold text-slate-500 hover:text-slate-900">Tout voir</button></div><div class="px-4 py-1">' +
+      ? '<div class="panel"><div class="panel-head"><div><p class="panel-title">Calendrier</p><p class="panel-sub">Vos cinq prochaines échéances</p></div><button type="button" data-action="nav" data-view="calendrier" class="ml-auto text-[10px] font-semibold text-slate-500 hover:text-slate-900">Tout voir</button></div><div class="px-4 py-1">' +
         nextEvents.map(e => {
           let opponent = null;
           if (e.type === 'league') {
@@ -372,17 +371,34 @@ let matchLiveHalfTimer = null;
         '</div></div>'
       : '<div class="panel"><div class="panel-head"><div><p class="panel-title">Calendrier</p></div></div><div class="px-4 py-3 text-[10px] text-slate-500">Aucune échéance à venir.</div></div>';
 
+    const resultsPanel =
+      '<div class="panel"><div class="panel-head"><div><p class="panel-title">Derniers résultats</p><p class="panel-sub">Vos cinq dernières rencontres</p></div><span class="ml-auto chip-stat bg-slate-100 text-slate-600">' + state.stats.wins + 'V · ' + state.stats.draws + 'N · ' + state.stats.losses + 'D</span></div>' +
+        '<div class="px-4 py-2">' + userResults(5) + '</div></div>';
+
     const left =
       '<div class="lg:col-span-2 space-y-4">' +
         nextMatchCard() +
-        calendar +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Derniers résultats</p><p class="panel-sub">Vos cinq dernières rencontres</p></div><span class="ml-auto chip-stat bg-slate-100 text-slate-600">' + state.stats.wins + 'V · ' + state.stats.draws + 'N · ' + state.stats.losses + 'D</span></div>' +
-          '<div class="px-4 py-2">' + userResults(5) + '</div></div>' +
+        '<div class="grid grid-cols-1 md:grid-cols-2 gap-4">' + calendar + resultsPanel + '</div>' +
       '</div>';
+
+    const mercatoHome = E.mercatoInfo(state);
+    const nextWindow = mercatoHome.open ? mercatoHome.closeDate : mercatoHome.openDate;
+    const statTile = (label, value, tone) => '<div class="rounded-md bg-slate-50 py-1.5"><p class="text-[7px] font-bold uppercase tracking-wider text-slate-400">' + label + '</p><p class="text-[11px] font-bold ' + (tone || 'text-slate-900') + '">' + value + '</p></div>';
+    const diff = state.stats.gf - state.stats.ga;
 
     const right =
       '<div class="space-y-4">' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Classement</p><p class="panel-sub">Top 6 · ' + E.roundsOf(state) + ' journées</p></div><button type="button" data-action="nav" data-view="classement" class="ml-auto text-[10px] font-semibold text-slate-500 hover:text-slate-900">Tout voir</button></div><div class="px-3 py-2">' + miniTable() + '</div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Mercato</p><p class="panel-sub">Fenêtre de transferts</p></div><span class="chip-stat ' + (mercatoHome.open ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-600') + '">' + (mercatoHome.open ? 'Ouvert' : 'Fermé') + '</span></div><div class="p-4 space-y-2 text-[10px]">' +
+          '<div class="flex justify-between"><span class="text-slate-500">Budget transferts</span><span class="font-semibold text-slate-900">' + money(state.budget) + '</span></div>' +
+          '<div class="flex justify-between"><span class="text-slate-500">Masse salariale</span><span class="font-semibold text-slate-900">' + money(E.wageBill(state)) + ' / ' + money(E.ensureWageBudget(state)) + '</span></div>' +
+          '<div class="flex justify-between"><span class="text-slate-500">' + (mercatoHome.open ? 'Fermeture' : 'Ouverture') + '</span><span class="font-semibold text-slate-900">' + E.fmtDateShort(nextWindow) + '</span></div>' +
+          '<button type="button" data-action="nav" data-view="transferts" class="mt-2 w-full rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-2 text-[9.5px] font-bold text-white">Ouvrir le marché</button>' +
+        '</div></div>' +
+        '<div class="panel"><div class="flex items-center justify-between px-4 pt-3"><p class="text-[10px] font-semibold text-slate-700">Bilan</p><span class="text-[8.5px] text-slate-400">Saison</span></div><div class="grid grid-cols-3 gap-1.5 p-3 pt-2 text-center">' +
+          statTile('V', state.stats.wins) + statTile('N', state.stats.draws) + statTile('D', state.stats.losses) +
+          statTile('BP', state.stats.gf) + statTile('BC', state.stats.ga) + statTile('Diff', (diff > 0 ? '+' : '') + diff, diff > 0 ? 'text-emerald-600' : diff < 0 ? 'text-rose-600' : 'text-slate-900') +
+        '</div></div>' +
       '</div>';
 
     $('#view-accueil').innerHTML = hero + actions + '<div class="grid grid-cols-1 lg:grid-cols-3 gap-4">' + left + right + '</div>';
