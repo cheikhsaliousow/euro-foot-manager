@@ -288,7 +288,7 @@ window.EFM = window.EFM || {};
 
   function buildPlayer(r, club, index, pos, overall, usedNames) {
     const used = usedNames || new Set();
-    const localNat = club.flag === '🇫🇷' ? 'FR'
+    const localNat = club.nat || (club.flag === '🇫🇷' ? 'FR'
       : club.flag === '🇪🇸' ? 'ES'
       : club.flag === '🇮🇹' ? 'IT'
       : club.flag === '🇩🇪' ? 'DE'
@@ -299,7 +299,7 @@ window.EFM = window.EFM || {};
       : club.flag === '🇵🇱' ? 'PL'
       : club.flag === '🇬🇷' ? 'GR'
       : club.flag === '🇷🇸' ? 'RS'
-      : 'ENG';
+      : 'ENG');
 
     const nat = r() < 0.62 ? localNat : pick(r, FOREIGN_POOL);
     const pool = NAMES[nat] || NAMES.EN;
