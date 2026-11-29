@@ -835,25 +835,25 @@ let matchLiveHalfTimer = null;
     const HALF_PAUSE = 2200;
     const events = result.events.slice().sort((a, b) => a.min - b.min);
 
-    let idx = 0, minute = 0, sh = 0, sa = 0, htDone = false, finished = false;
+    let idx = 0, minute = 0, sh = 0, sa = 0, htDone = false, finished = false, shown = 0;
 
     const card = $('#match-modal-card');
     card.innerHTML =
       '<div class="ml-head">' +
         '<div class="ml-top"><span class="ml-comp">' + esc(leagueNameOf(state)) + ' · Journée ' + res.fixture.round + '</span><span class="ml-clock" id="ml-clock">0\'</span></div>' +
         '<div class="ml-score">' +
-          '<div class="ml-team">' + crest(home, 'lg') + '<b>' + esc(home.name) + '</b></div>' +
-          '<div class="ml-digits"><span id="ml-h">0</span><i>:</i><span id="ml-a">0</span></div>' +
-          '<div class="ml-team">' + crest(away, 'lg') + '<b>' + esc(away.name) + '</b></div>' +
+          '<div class="ml-team">' + crest(home, 'lg') + '<b>' + esc(home.name) + '</b><span class="ml-tag">Domicile</span></div>' +
+          '<div class="ml-center"><div class="ml-digits"><span id="ml-h">0</span><i>:</i><span id="ml-a">0</span></div>' +
+            '<span class="ml-phase" id="ml-phase">1<sup>re</sup> mi-temps</span></div>' +
+          '<div class="ml-team">' + crest(away, 'lg') + '<b>' + esc(away.name) + '</b><span class="ml-tag">Extérieur</span></div>' +
         '</div>' +
-        '<div class="ml-phase" id="ml-phase">1<sup>re</sup> mi-temps</div>' +
         '<div class="ml-bar"><span id="ml-bar"></span></div>' +
       '</div>' +
       '<div class="ml-body">' +
-        '<p class="ml-title">Fil du match</p>' +
-        '<div class="ml-feed" id="ml-feed"><p class="ml-empty">Coup d\'envoi…</p></div>' +
         '<div id="ml-summary" class="ml-summary hidden"></div>' +
-        '<div id="ml-notes" class="ml-notes hidden"></div>' +
+        '<div class="ml-feed-head"><p class="ml-title">Fil du match</p><span id="ml-count">0 fait</span></div>' +
+        '<div class="ml-feed" id="ml-feed"><p class="ml-empty">Coup d\'envoi…</p></div>' +
+        '<div id="ml-notes-wrap" class="hidden"><p class="ml-notes-title" id="ml-notes-title">Notes des joueurs</p><div id="ml-notes" class="ml-notes"></div></div>' +
         '<div class="ml-actions">' +
           '<button type="button" id="ml-skip" class="ml-btn ml-btn--ghost">Passer au résultat</button>' +
           '<button type="button" id="ml-close" class="ml-btn ml-btn--solid hidden" data-action="match-close">Retour au vestiaire</button>' +
@@ -868,6 +868,7 @@ let matchLiveHalfTimer = null;
     const scoreA = $('#ml-a');
     const phaseEl = $('#ml-phase');
     const bar = $('#ml-bar');
+    const countEl = $('#ml-count');
 
     const pushRow = (html, kind) => {
       const empty = feed.querySelector('.ml-empty');
@@ -877,6 +878,8 @@ let matchLiveHalfTimer = null;
       row.innerHTML = html;
       feed.appendChild(row);
       feed.scrollTop = feed.scrollHeight;
+      shown += 1;
+      countEl.textContent = shown + (shown > 1 ? ' faits' : ' fait');
     };
 
     const pop = (el) => {
@@ -891,18 +894,27 @@ let matchLiveHalfTimer = null;
     };
 
     const handle = (event) => {
-      const sideShort = event.side === 'home' ? home.short : away.short;
+      const isHome = event.side === 'home';
+      const club = isHome ? home : away;
+      const tag = '<em class="ml-teamtag" style="--team:' + club.c1 + '">' + club.short + '</em>';
+      const min = '<b class="ml-min">' + event.min + "'</b>";
+
       if (event.type === 'goal') {
-        if (event.side === 'home') { sh += 1; pop(scoreH); } else { sa += 1; pop(scoreA); }
+        if (isHome) { sh += 1; pop(scoreH); } else { sa += 1; pop(scoreA); }
         syncScore();
-        pushRow('<b>' + event.min + "'</b><span>⚽ " + esc(event.playerName) + (event.assistName ? ' <em style="font-style:normal;color:#94a3b8">(' + esc(event.assistName) + ')</em>' : '') + '</span><em>' + sideShort + '</em>', 'goal');
-      } else if (event.type === 'yellow') {
-        pushRow('<b>' + event.min + "'</b><span>🟨 " + esc(event.playerName) + '</span><em>' + sideShort + '</em>', 'card');
-      } else if (event.type === 'red') {
-        pushRow('<b>' + event.min + "'</b><span>🟥 " + esc(event.playerName) + '</span><em>' + sideShort + '</em>', 'red');
-      } else {
-        pushRow('<b>' + event.min + "'</b><span>🚑 " + esc(event.playerName) + '</span><em>' + sideShort + '</em>', 'injury');
+        pushRow(min + '<span class="ml-ico ml-ico--goal">⚽</span><span class="ml-txt">' + esc(event.playerName) +
+          (event.assistName ? ' <em>passe de ' + esc(event.assistName) + '</em>' : '') + '</span>' + tag, 'goal');
+        return;
       }
+      if (event.type === 'yellow') {
+        pushRow(min + '<span class="ml-card"></span><span class="ml-txt">' + esc(event.playerName) + '</span>' + tag, 'card');
+        return;
+      }
+      if (event.type === 'red') {
+        pushRow(min + '<span class="ml-card ml-card--red"></span><span class="ml-txt">' + esc(event.playerName) + '</span>' + tag, 'red');
+        return;
+      }
+      pushRow(min + '<span class="ml-ico ml-ico--injury">✚</span><span class="ml-txt">' + esc(event.playerName) + ' sort sur blessure</span>' + tag, 'injury');
     };
 
     const applyUntil = (target) => {
@@ -944,17 +956,24 @@ let matchLiveHalfTimer = null;
         if (event.playerId && (event.type === 'yellow' || event.type === 'red')) cardsBy[event.playerId] = (cardsBy[event.playerId] || 0) + 1;
       });
       const notes = lineup.filter(Boolean).map(player => {
-        let note = 6.1 + 1.1 * (goalsBy[player.id] || 0) + 0.6 * (assistsBy[player.name] || 0) - 0.4 * (cardsBy[player.id] || 0);
-        note += gf > ga ? 0.4 : gf === ga ? 0.15 : -0.2;
-        note += Math.random() * 0.5 - 0.25;
-        return { name: player.name, note: Math.max(4, Math.min(10, note)) };
+        let note = 5.9;
+        note += 1.3 * (goalsBy[player.id] || 0);
+        note += 0.7 * (assistsBy[player.name] || 0);
+        note -= 0.5 * (cardsBy[player.id] || 0);
+        note += gf > ga ? 0.5 : gf === ga ? 0.1 : -0.4;
+        note += player.overall ? (player.overall - 70) * 0.02 : 0;
+        note += Math.random() * 0.8 - 0.4;
+        return { name: player.name, note: Math.max(4.5, Math.min(9.5, note)) };
       }).sort((a, b) => b.note - a.note);
 
-      const notesEl = $('#ml-notes');
+      const notesWrap = $('#ml-notes-wrap');
       if (notes.length) {
-        notesEl.innerHTML = '<p class="ml-notes-title">Notes · Homme du match : ' + esc(notes[0].name) + ' (' + notes[0].note.toFixed(1) + ')</p>' +
-          notes.map(item => '<span><b>' + item.note.toFixed(1) + '</b>' + esc(item.name) + '</span>').join('');
-        notesEl.classList.remove('hidden');
+        $('#ml-notes-title').innerHTML = 'Notes · <span>★ Homme du match : ' + esc(notes[0].name) + ' (' + notes[0].note.toFixed(1) + ')</span>';
+        $('#ml-notes').innerHTML = notes.map((item, index) => {
+          const tone = item.note >= 7.5 ? 'is-good' : item.note >= 6.5 ? 'is-ok' : 'is-low';
+          return '<span class="' + tone + (index === 0 ? ' is-motm' : '') + '"><b>' + item.note.toFixed(1) + '</b>' + esc(item.name) + '</span>';
+        }).join('');
+        notesWrap.classList.remove('hidden');
       }
 
       $('#ml-skip').classList.add('hidden');
@@ -974,7 +993,7 @@ let matchLiveHalfTimer = null;
         if (matchLiveTimer) { clearInterval(matchLiveTimer); matchLiveTimer = null; }
         phaseEl.textContent = 'Mi-temps';
         phaseEl.className = 'ml-phase is-half';
-        pushRow('<b>45\'</b><span>Mi-temps — ' + sh + ' : ' + sa + '</span>', 'break');
+        pushRow('<b class="ml-min">45\'</b><span class="ml-ico">⏸</span><span class="ml-txt">Mi-temps — ' + sh + ' : ' + sa + '</span>', 'break');
         matchLiveHalfTimer = setTimeout(() => {
           matchLiveHalfTimer = null;
           if ($('#match-modal').classList.contains('hidden')) return;
