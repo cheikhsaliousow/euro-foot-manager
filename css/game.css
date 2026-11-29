@@ -127,6 +127,22 @@ body { background: #fafafa; }
 .club-crest--xs { width: 22px; height: 22px; border-radius: 7px; font-size: 7px; border-width: 1px; border-bottom-width: 2px; }
 .club-crest--sm { width: 34px; height: 34px; border-radius: 10px; font-size: 9px; border-bottom-width: 2px; }
 .club-crest--md { width: 48px; height: 48px; border-radius: 13px; font-size: 12px; border-bottom-width: 3px; }
+
+.sponsor-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
+.sponsor-logo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sponsor-logo--sm { width: 76px; height: 44px; border-radius: 8px; }
+.sponsor-logo--md { width: 104px; height: 60px; border-radius: 10px; }
+.sponsor-logo--lg { width: 132px; height: 76px; border-radius: 12px; }
+.sponsor-logo--text { background: #0f172a; color: #fff; font-size: 10px; font-weight: 800; border-color: #0f172a; }
 .club-crest--lg { width: 68px; height: 68px; border-radius: 18px; font-size: 19px; }
 .club-crest--xl { width: 84px; height: 84px; border-radius: 22px; font-size: 23px; }
 

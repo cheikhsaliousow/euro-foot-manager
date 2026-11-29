@@ -125,6 +125,7 @@
       ticketPrice: club.ticket,
       sponsor: null,
       sponsorOffers: [],
+      clubSponsors: {},
       offers: [],
       settings: { autoSubs: false },
       training: { focus: 'attaque', intensity: 'normal', usedRound: -1, sessions: 0, plans: {} },
@@ -154,6 +155,7 @@
     state.captain = pickCaptain(state);
     state.bench = autoBench(state, 7);
     state.sponsorOffers = generateSponsorOffers(state);
+    generateClubSponsors(state);
     state.market = generateMarket(state);
     ensureWageBudget(state);
     state.saleOffers = {};
@@ -280,35 +282,75 @@
   }
 
   /* ── Sponsors et billetterie ─────────────────────────────── */
-  const SPONSOR_BRANDS = [
-    'AeroVolt', 'NordBank', 'Atlas Energy', 'Orion Telecom', 'Velo Sport',
-    'Maison Riviera', 'Helios Assur', 'Delta Mobility', 'Cobalt Systems', 'Aurora Foods'
-  ];
+  function sponsorCatalog() {
+    if (D.SPONSORS && D.SPONSORS.length) return D.SPONSORS;
+    if (window.EFM && window.EFM.sponsors && window.EFM.sponsors.LIST) return window.EFM.sponsors.LIST;
+    return [];
+  }
 
   function generateSponsorOffers(state) {
     const club = clubOf(state);
+    const catalog = sponsorCatalog();
+    if (!catalog.length) return [];
     const base = club ? club.rating : 70;
-    const scale = clamp((base - 50) / 30, 0.42, 1.3);
-    const rng = D.makeRng(((state.season || 2026) * 104729 + base * 131) >>> 0);
-    const pool = SPONSOR_BRANDS.slice();
+    const leagueSize = D.CLUBS.length || 20;
+    const hasCurrent = state.stats && state.stats.played > 0;
+    const stats = hasCurrent ? state.stats : (state.previousStats || state.stats || { played: 0, wins: 0, draws: 0, losses: 0 });
+    const row = hasCurrent ? userRow(state) : null;
+    const pos = row ? row.pos : (state.previousPos || Math.round(leagueSize * 0.55));
+    const posFactor = clamp(1.3 - (pos - 1) / Math.max(1, leagueSize - 1) * 0.65, 0.68, 1.3);
+    const ratingFactor = clamp((base - 48) / 26, 0.45, 1.65);
+    const results = stats.played ? (stats.wins * 3 + stats.draws) / Math.max(1, stats.played * 3) : 0.5;
+    const formFactor = clamp(0.75 + results * 0.55, 0.75, 1.3);
+    const clubScale = ratingFactor * posFactor * formFactor;
+    const rng = D.makeRng(((state.season || 2026) * 104729 + base * 131 + pos * 17) >>> 0);
+    const pool = catalog.slice();
     for (let i = pool.length - 1; i > 0; i -= 1) {
       const j = Math.floor(rng() * (i + 1));
       const t = pool[i]; pool[i] = pool[j]; pool[j] = t;
     }
-    const tiers = [
-      { id: 'local', tier: 'Local', signing: 300000, match: 60000, desc: 'Visibilité régionale, contrat souple.' },
-      { id: 'national', tier: 'National', signing: 900000, match: 150000, desc: 'Exposition nationale, bonus de performance.' },
-      { id: 'international', tier: 'International', signing: 2500000, match: 340000, desc: 'Partenaire mondial, forte visibilité.' }
-    ];
-    return tiers.map((t, i) => ({
-      id: t.id + '-' + (state.season || 2026),
-      name: pool[i],
-      tier: t.tier,
-      signing: Math.round(t.signing * scale / 10000) * 10000,
-      match: Math.round(t.match * scale / 1000) * 1000,
-      desc: t.desc,
-      season: state.season
-    }));
+    return pool.slice(0, 3).map((brand, index) => {
+      const variance = 0.88 + rng() * 0.24;
+      return {
+        id: 'sp-' + brand.code + '-' + (state.season || 2026) + '-' + index,
+        code: brand.code,
+        name: brand.name,
+        sector: brand.sector,
+        tagline: brand.tagline,
+        c1: brand.c1,
+        c2: brand.c2,
+        logo: brand.logo,
+        signing: Math.max(100000, Math.round((160000 + base * 22000) * clubScale * variance / 10000) * 10000),
+        match: Math.max(15000, Math.round((28000 + base * 2400) * clubScale * variance / 1000) * 1000),
+        desc: brand.sector + ' · ' + brand.tagline,
+        season: state.season
+      };
+    }).sort((a, b) => b.signing - a.signing);
+  }
+
+  function hashClubId(id) {
+    let h = 2166136261;
+    const text = String(id);
+    for (let i = 0; i < text.length; i += 1) {
+      h ^= text.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function generateClubSponsors(state) {
+    const catalog = sponsorCatalog();
+    if (!catalog.length) return;
+    state.clubSponsors = state.clubSponsors || {};
+    D.LEAGUES.forEach(league => {
+      league.clubs.forEach(club => {
+        if (club.id === state.clubId) return;
+        const rng = D.makeRng((hashClubId(club.id) + (state.season || 2026) * 97) >>> 0);
+        const brand = catalog[Math.floor(rng() * catalog.length)];
+        state.clubSponsors[club.id] = brand.code;
+      });
+    });
+    state.clubSponsors[state.clubId] = state.sponsor ? state.sponsor.code : null;
   }
 
   function signSponsor(state, offerId) {
@@ -316,6 +358,8 @@
     if (!offer) return { error: 'Offre de sponsor introuvable.' };
     if (state.sponsor) return { error: 'Un sponsor principal est déjà sous contrat.' };
     state.sponsor = Object.assign({}, offer, { signedSeason: state.season, until: state.season + 2 });
+    state.clubSponsors = state.clubSponsors || {};
+    state.clubSponsors[state.clubId] = offer.code;
     state.budget += offer.signing;
     addTx(state, 'Sponsor · ' + offer.name, offer.signing, 'handshake');
     addNews(state, 'Nouveau sponsor principal', offer.name + ' devient le sponsor principal du club. Prime de signature : ' + D.money(offer.signing) + ', revenu par match : ' + D.money(offer.match) + '.', 'good');
@@ -1155,6 +1199,9 @@
 
   function newSeason(state) {
     state.season += 1;
+    state.previousStats = Object.assign({}, state.stats || {});
+    const lastRow = userRow(state);
+    state.previousPos = lastRow ? lastRow.pos : null;
     processLoans(state);
     repairNationFreeAgents(state);
     repairGenericNationalities(state);
@@ -1189,6 +1236,7 @@
       state.sponsor = null;
     }
     if (!state.sponsor) state.sponsorOffers = generateSponsorOffers(state);
+    generateClubSponsors(state);
     state.ticketPrice = state.ticketPrice || (clubOf(state) ? clubOf(state).ticket : 20);
     state.market = generateMarket(state);
     ensureWageBudget(state);
@@ -1909,7 +1957,14 @@
       if (!s.managerAge) s.managerAge = 40;
       if (!s.managerStyle) s.managerStyle = s.tactics && s.tactics.mentality || 'equilibre';
       if (!s.ticketPrice) s.ticketPrice = (D.findClub(s.clubId) || {}).ticket || 20;
-      if (!s.sponsorOffers || !s.sponsorOffers.length) s.sponsorOffers = generateSponsorOffers(s);
+      if (s.sponsor && !s.sponsor.logo) {
+        const brand = sponsorCatalog().find(b => b.name === s.sponsor.name);
+        if (brand) s.sponsor = Object.assign({}, s.sponsor, brand);
+        else s.sponsor = null;
+      }
+      if (!s.sponsorOffers || !s.sponsorOffers.length || !s.sponsorOffers[0].logo) s.sponsorOffers = generateSponsorOffers(s);
+      if (!s.clubSponsors) s.clubSponsors = {};
+      generateClubSponsors(s);
       if (!s.captain || !playerById(s, s.captain) || (s.lineup || []).indexOf(s.captain) < 0) s.captain = pickCaptain(s);
       if (!Array.isArray(s.bench) || !s.bench.length) s.bench = autoBench(s, 7);
       s.bench = s.bench.filter(id => playerById(s, id) && (s.lineup || []).indexOf(id) < 0).slice(0, 7);
@@ -3451,7 +3506,7 @@
     calendarEvents, nextEvent, mercatoInfo, isMercatoOpen, touchDate, createNations, ensureNations, createEuro, createWorldCup, euroGroupTable, wcGroupTable, euroMeta, worldCupMeta, playEuroRound, playWorldCupRound, createContinental, playAfconRound, playCopaRound, playAsianRound, afconGroupTable, copaGroupTable, asianGroupTable, afconMeta, copaMeta, asianMeta, createCup, cupCurrentMeta, cupUserTie, playCupRound, createEurope, createEuropa, europeTable, europeMeta, europeUserMatch, playEuropeRound, europaTable, europaMeta, europaUserMatch, playEuropaRound, superCupInfo, playSuperCup,
     playerById, squadOf, clubOf, lineupPlayers, autoLineup, formationOf,
     pickCaptain, autoBench, recordSubstitutes,
-    generateSponsorOffers, signSponsor, setTicketPrice, projectedAttendance, projectedGate, INDIVIDUAL_FOCUS,
+    generateSponsorOffers, generateClubSponsors, signSponsor, setTicketPrice, projectedAttendance, projectedGate, INDIVIDUAL_FOCUS,
     generateIncomingOffers, processOffers, ensureIncomingOffers, acceptIncomingOffer, rejectIncomingOffer,
     strengthFor, tableView, userRow, nextFixture, userFixtureForRound, formOf,
     playRound, forfeitRound, simulateMatch, newSeason,
