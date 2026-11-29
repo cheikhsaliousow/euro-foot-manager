@@ -987,15 +987,13 @@ let matchHalfTimer = null;
       return best;
     };
 
-    const passTo = (target, isCross) => {
+    const passTo = (target, isCross, lead) => {
       if (!target || !carrier) return;
 
       /* Hors-jeu sur une passe vers l'avant */
       const passDir = dirOf(carrier.side);
       const defendingSide = carrier.side === 'home' ? 'away' : 'home';
-      const defendersProgress = bySide[defendingSide].map(e => progOf(e.x, defendingSide)).sort((a, b) => a - b);
-      const secondLastDef = defendersProgress.length > 1 ? defendersProgress[1] : (defendersProgress[0] != null ? defendersProgress[0] : 20);
-      const offsideLineNow = 100 - secondLastDef;
+      const offsideLineNow = offsideLineOf(defendingSide);
       const forward = passDir * (target.x - carrier.x);
       if (!isCross && forward > 6 && performance.now() > noOffsideUntil && progOf(target.x, target.side) > offsideLineNow + 2) {
         startRestart('freekick', defendingSide, target.x, target.y, 0.8);
@@ -1024,6 +1022,7 @@ let matchHalfTimer = null;
       lastPass = { from: carrier, to: target, time: now };
       ball.lastTouch = carrier.side;
       ball.cross = Boolean(isCross);
+      ball.lead = lead ? dirOf(target.side) * 6.5 : 0;
       ball.duel = null;
       ball.header = null;
       ball.mode = 'pass';
@@ -1270,6 +1269,11 @@ let matchHalfTimer = null;
 
     /* ── Déplacements : formation, pressing, appels ───────── */
     const progOf = (x, side) => (side === 'home' ? x : 100 - x);
+    const offsideLineOf = (defSide) => {
+      const list = bySide[defSide].map(e => progOf(e.x, defSide)).sort((a, b) => a - b);
+      const second = list.length > 1 ? list[1] : (list[0] != null ? list[0] : 20);
+      return 100 - second;
+    };
     const xFromProg = (prog, side) => (side === 'home' ? prog : 100 - prog);
 
     const distToNearestOpponent = (entry, oppSide) => {
@@ -1381,9 +1385,18 @@ let matchHalfTimer = null;
 
       const ballProg = progOf(ball.x, possession);
       const ballProgDef = progOf(ball.x, defSide);
-      const defProgresses = bySide[defSide].map(e => progOf(e.x, defSide)).sort((a, b) => a - b);
-      const secondLast = defProgresses.length > 1 ? defProgresses[1] : (defProgresses[0] != null ? defProgresses[0] : 20);
-      const offsideLine = 100 - secondLast;
+
+      let support = [];
+      if (carrier) {
+        const pressure = nearestOf(carrier, defSide).d;
+        if (pressure < 9) {
+          support = bySide[possession]
+            .filter(e => e !== carrier && e.cat !== 'GK')
+            .sort((a, b) => dist(a, carrier) - dist(b, carrier))
+            .slice(0, 2);
+        }
+      }
+      const offsideLine = offsideLineOf(defSide);
 
       entries.forEach(entry => {
         const d = dirOf(entry.side);
@@ -1440,6 +1453,11 @@ let matchHalfTimer = null;
         }
 
         if (attacking) {
+          if (support.includes(entry)) {
+            entry.tx = clamp(carrier.x - d * 5, 6, 94);
+            entry.ty = clamp(carrier.y + (entry.baseY >= 50 ? 8 : -8), 6, 94);
+            return;
+          }
           const counter = transitionSide === entry.side && performance.now() < transitionUntil;
           if (entry.cat === 'ATT') {
             const runTo = Math.min(ballProg + (counter ? 24 : 14), offsideLine + 1);
@@ -1615,8 +1633,8 @@ let matchHalfTimer = null;
       if (ball.mode === 'pass') {
         const target = ball.receiver;
         if (!target) { ball.mode = 'loose'; return; }
-        ball.tx = target.x;
-        ball.ty = target.y;
+        ball.tx = clamp(target.x + (ball.lead || 0), 2, 98);
+        ball.ty = clamp(target.y + (ball.lead ? 1.5 : 0), 2, 98);
         const dx = ball.tx - ball.x, dy = ball.ty - ball.y;
         const length = Math.hypot(dx, dy);
         if (length < 2.2) {
@@ -1634,6 +1652,20 @@ let matchHalfTimer = null;
               if (defender) defender.dot.classList.remove('is-jump');
             }, 520);
             ticker('Duel aérien : ' + target.dot.dataset.name + ' contre ' + (defender ? defender.dot.dataset.name : 'la défense') + ' !');
+            return;
+          }
+          if (ball.lead) {
+            const leadDist = Math.hypot(ball.x - target.x, ball.y - target.y);
+            if (leadDist < 6) {
+              const receiveDir = dirOf(target.side);
+              ball.x = target.x + receiveDir * 1.7;
+              ball.y = target.y + 0.9;
+              setCarrier(target);
+            } else {
+              looseBall(ball.x, ball.y, 2, (Math.random() - 0.5) * 6);
+              ticker('Ballon dans la profondeur, ' + target.dot.dataset.name + ' n\'a pas suivi.');
+            }
+            ball.lead = 0;
             return;
           }
           const receiveDir = dirOf(target.side);
@@ -1743,6 +1775,10 @@ let matchHalfTimer = null;
         const lane = laneClearance(carrier, mate, oppSide);
         const range = dist(carrier, mate);
         let score = 8 + forward * 1.25 + openness * 1.15 + lane * 1.15 - Math.abs(range - 16) * 0.45;
+
+        const mateOnside = progOf(mate.x, mate.side) <= offsideLineOf(oppSide) + 1;
+        const throughBall = mate.cat === 'ATT' && mateOnside && openness > 6 && forward > 8;
+        if (throughBall) score += 6;
         const carrierPressure = nearestOf(carrier, oppSide).d;
         if (carrierPressure < 6) score += 7;
         if (lastPass && lastPass.from === mate && performance.now() - lastPass.time < 2200) score += 8;
@@ -1778,8 +1814,17 @@ let matchHalfTimer = null;
           ticker(carrier.dot.dataset.name + ' centre vers ' + best.target.dot.dataset.name + ' !');
           passTo(best.target, true);
         } else {
-          ticker(carrier.dot.dataset.name + ' sert ' + best.target.dot.dataset.name + '.');
-          passTo(best.target);
+          const mateProgress = progOf(best.target.x, best.target.side);
+          const deep = best.target.cat === 'ATT'
+            && mateProgress > progress + 8
+            && distToNearestOpponent(best.target, oppSide) > 6;
+          if (deep) {
+            ticker(carrier.dot.dataset.name + ' lance ' + best.target.dot.dataset.name + ' en profondeur !');
+            passTo(best.target, false, true);
+          } else {
+            ticker(carrier.dot.dataset.name + ' sert ' + best.target.dot.dataset.name + '.');
+            passTo(best.target);
+          }
         }
         return;
       }
