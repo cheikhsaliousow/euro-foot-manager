@@ -262,7 +262,9 @@ let matchLiveHalfTimer = null;
           '<div class="rounded-lg bg-slate-50 border border-slate-100 px-2 py-2"><p class="text-[8px] font-semibold uppercase tracking-wider text-slate-500">Forme</p><div class="flex justify-center gap-0.5 mt-1.5">' + formPills(myForm, 5) + '</div></div>' +
           '<div class="rounded-lg bg-slate-50 border border-slate-100 px-2 py-2"><p class="text-[8px] font-semibold uppercase tracking-wider text-slate-500">Adversaire</p><p class="text-[14px] font-bold text-slate-900 mt-0.5">' + opp.rating + ' OVR</p></div>' +
         '</div>' +
-        (compact ? '' : '<button type="button" data-action="play-match" class="mt-4 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 hover:bg-slate-800 px-4 py-3 text-[12px] font-bold text-white transition"><i data-lucide="play" class="w-4 h-4"></i> Jouer le match</button>') +
+        (compact ? '' : (E.leagueDue(state)
+          ? '<button type="button" data-action="play-match" class="mt-4 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 hover:bg-slate-800 px-4 py-3 text-[12px] font-bold text-white transition"><i data-lucide="play" class="w-4 h-4"></i> Jouer le match</button>'
+          : '<button type="button" data-action="continue-time" class="mt-4 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 hover:bg-slate-800 px-4 py-3 text-[12px] font-bold text-white transition"><i data-lucide="fast-forward" class="w-4 h-4"></i> Continuer jusqu\'au match</button>')) +
       '</div></div>';
   }
 
@@ -347,7 +349,9 @@ let matchLiveHalfTimer = null;
       '<div class="quick-actions">' +
         (state.seasonOver
           ? '<button type="button" data-action="new-season" class="qa qa--primary"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>Nouvelle saison</button>'
-          : '<button type="button" data-action="play-match" class="qa qa--primary"><i data-lucide="play" class="w-3.5 h-3.5"></i>Jouer la journée</button>') +
+          : E.leagueDue(state)
+            ? '<button type="button" data-action="play-match" class="qa qa--primary"><i data-lucide="play" class="w-3.5 h-3.5"></i>Jouer la journée</button>'
+            : '<button type="button" data-action="continue-time" class="qa qa--primary"><i data-lucide="fast-forward" class="w-3.5 h-3.5"></i>Continuer</button>') +
         '<button type="button" data-action="nav" data-view="entrainement" class="qa"><i data-lucide="dumbbell" class="w-3.5 h-3.5"></i>Entraînement</button>' +
         '<button type="button" data-action="nav" data-view="transferts" class="qa"><i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i>Transferts</button>' +
         '<button type="button" data-action="nav" data-view="effectif" class="qa"><i data-lucide="users" class="w-3.5 h-3.5"></i>Effectif</button>' +
@@ -380,7 +384,90 @@ let matchLiveHalfTimer = null;
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Classement</p><p class="panel-sub">Top 6 · ' + E.roundsOf(state) + ' journées</p></div><button type="button" data-action="nav" data-view="classement" class="ml-auto text-[10px] font-semibold text-slate-500 hover:text-slate-900">Tout voir</button></div><div class="px-3 py-2">' + miniTable() + '</div></div>' +
       '</div>';
 
-    $('#view-accueil').innerHTML = hero + actions + '<div class="grid grid-cols-1 lg:grid-cols-3 gap-4">' + left + right + '</div>';
+    const ribbon =
+      '<div class="panel date-ribbon mb-4"><div class="flex items-center gap-3 p-3">' +
+        '<div class="min-w-0 flex-1">' +
+          '<div class="flex items-center justify-between gap-2"><p class="text-[9px] font-bold uppercase tracking-[.16em] text-slate-500">Calendrier</p><p id="ribbon-date" class="text-[9px] font-semibold text-slate-600">' + E.fmtDateLong(todayIso) + '</p></div>' +
+          '<div id="date-ribbon" class="ribbon-track mt-2">' + ribbonHTML(todayIso) + '</div>' +
+        '</div>' +
+        (!state.seasonOver ? '<button type="button" data-action="continue-time" class="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 px-3.5 py-2.5 text-[10px] font-bold text-white transition shrink-0"><i data-lucide="fast-forward" class="w-3.5 h-3.5"></i>Continuer</button>' : '') +
+      '</div></div>';
+
+    $('#view-accueil').innerHTML = hero + ribbon + actions + '<div class="grid grid-cols-1 lg:grid-cols-3 gap-4">' + left + right + '</div>';
+  }
+
+  let advancing = false;
+
+  function ribbonHTML(centerISO, activeISO) {
+    const active = activeISO || E.todayISO(state);
+    const events = E.calendarEvents(state);
+    const byDate = {};
+    events.forEach(e => {
+      if (!byDate[e.date]) byDate[e.date] = [];
+      byDate[e.date].push(e);
+    });
+    const weekdays = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
+    let html = '';
+    for (let i = -3; i <= 3; i += 1) {
+      const iso = E.addDays(centerISO, i);
+      const date = E.parseISO(iso);
+      const list = byDate[iso] || [];
+      const dots = list.slice(0, 3).map(e => '<i class="ribbon-dot ribbon-dot--' + e.type + '"></i>').join('');
+      html += '<div class="ribbon-day' + (iso === active ? ' is-today' : '') + '">' +
+        '<span class="ribbon-wd">' + weekdays[date.getUTCDay()] + '</span>' +
+        '<span class="ribbon-num">' + date.getUTCDate() + '</span>' +
+        '<span class="ribbon-dots">' + dots + '</span>' +
+      '</div>';
+    }
+    return html;
+  }
+
+  function continueTime() {
+    if (advancing) return;
+    if (E.leagueDue(state)) {
+      toast('Un match vous attend : jouez-le avant d\'avancer.', 'warn');
+      return;
+    }
+    const target = E.nextStopDate(state);
+    if (!target) {
+      toast('Aucun événement à venir.', 'warn');
+      return;
+    }
+    const start = E.todayISO(state);
+    const total = E.daysBetween(start, target);
+    if (total <= 1) {
+      E.advanceTo(state, target);
+      E.save(state);
+      renderCurrent();
+      toast('Nous sommes le ' + E.fmtDateLong(target) + '.', 'success');
+      return;
+    }
+
+    advancing = true;
+    const steps = Math.min(total, 22);
+    const delay = Math.max(20, Math.min(50, Math.round(760 / steps)));
+    let step = 0;
+    document.querySelectorAll('[data-action="continue-time"]').forEach(btn => { btn.disabled = true; });
+
+    const timer = setInterval(() => {
+      step += 1;
+      const iso = E.addDays(start, Math.round(total * step / steps));
+      const ribbon = document.getElementById('date-ribbon');
+      if (ribbon) ribbon.innerHTML = ribbonHTML(iso, iso);
+      const label = document.getElementById('ribbon-date');
+      if (label) label.textContent = E.fmtDateLong(iso);
+      const gameDate = document.getElementById('gameDate');
+      if (gameDate) gameDate.textContent = E.fmtDateLong(iso);
+
+      if (step >= steps) {
+        clearInterval(timer);
+        advancing = false;
+        E.advanceTo(state, target);
+        E.save(state);
+        renderCurrent();
+        toast('Nous sommes le ' + E.fmtDateLong(target) + '.', 'success');
+      }
+    }, delay);
   }
 
   function heroStat(label, value, sub) {
@@ -1458,6 +1545,7 @@ let matchLiveHalfTimer = null;
         '<span class="chip-stat ' + (mercato.open ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-700') + '">' + (mercato.open ? 'Mercato ouvert · ferme le ' + E.fmtDateShort(mercato.closeDate) : 'Mercato fermé · ouvre le ' + E.fmtDateShort(mercato.openDate)) + '</span>' +
         (next ? '<span class="chip-stat bg-slate-100 text-slate-600">Prochaine échéance : ' + E.fmtDateShort(next.date) + ' · ' + esc(next.label) + '</span>' : '') +
       '</div><div class="flex items-center gap-1">' +
+        '<button type="button" data-action="continue-time" class="cal-nav px-2.5" title="Avancer au prochain événement">Continuer</button>' +
         '<button type="button" data-action="cal-prev" class="cal-nav" title="Mois précédent"><i data-lucide="chevron-left" class="w-3.5 h-3.5"></i></button>' +
         '<button type="button" data-action="cal-today" class="cal-nav px-2.5">Aujourd\'hui</button>' +
         '<button type="button" data-action="cal-next" class="cal-nav" title="Mois suivant"><i data-lucide="chevron-right" class="w-3.5 h-3.5"></i></button>' +
@@ -2084,6 +2172,7 @@ let matchLiveHalfTimer = null;
         const action = actionEl.dataset.action;
         switch (action) {
           case 'nav': showView(actionEl.dataset.view); return;
+          case 'continue-time': continueTime(); return;
           case 'market-filter': marketFilter = actionEl.dataset.tab; renderCurrent(); return;
           case 'open-offer': openOffer(actionEl.dataset.pid); return;
           case 'submit-offer': submitOffer(); return;

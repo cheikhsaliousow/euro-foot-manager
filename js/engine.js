@@ -476,6 +476,10 @@
       return { bye: true, round: roundNo };
     }
     if (fixture.played) return { error: 'Ce match est déjà joué.' };
+    const roundDate = ensureCalendar(state).league[roundNo];
+    if (roundDate && todayISO(state) < roundDate) {
+      return { error: 'Ce match est prévu le ' + fmtDateLong(roundDate) + '. Utilisez Continuer pour avancer.' };
+    }
 
     applyCallups(state);
     const userHome = fixture.home === state.clubId;
@@ -2437,6 +2441,57 @@
     return events.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   }
 
+  function leagueDue(state) {
+    if (!state || state.seasonOver) return false;
+    const roundDate = ensureCalendar(state).league[state.round + 1];
+    return !roundDate || todayISO(state) >= roundDate;
+  }
+
+  function nextStopDate(state) {
+    const today = todayISO(state);
+    const cal = ensureCalendar(state);
+    const dates = [];
+
+    if (!state.seasonOver && state.round + 1 <= roundsOf(state)) {
+      dates.push(cal.league[state.round + 1]);
+    }
+
+    const cups = state.cups ? Object.values(state.cups) : (state.cup ? [state.cup] : []);
+    cups.forEach(cup => {
+      if (!cup.manual || cup.winner || cup.userOut) return;
+      const date = (cup.dates || cal.cup)[cup.roundIndex];
+      if (date) dates.push(date);
+    });
+
+    [['ucl', state.europe], ['uel', state.europa]].forEach(pair => {
+      const kind = pair[0];
+      const comp = pair[1];
+      if (!comp || comp.stage === 'done' || comp.userOut) return;
+      if (comp.teams.indexOf(state.clubId) < 0) return;
+      if (comp.stage === 'league') {
+        dates.push(cal.europe[kind].md[comp.matchday]);
+      } else if (comp.knockout) {
+        const keys = { playoff: 'playoff2', r16: 'r16b', qf: 'qfb', sf: 'sfb', final: 'final' };
+        const key = keys[comp.knockout.stage];
+        if (key) dates.push(cal.europe[kind].ko[key]);
+      }
+    });
+
+    cal.windows.forEach(w => {
+      dates.push(w.open);
+      dates.push(w.close);
+    });
+
+    const future = dates.filter(d => d && d > today).sort();
+    return future[0] || null;
+  }
+
+  function advanceTo(state, iso) {
+    if (!iso) return;
+    touchDate(state, iso);
+    state.updatedAt = Date.now();
+  }
+
   function nextEvent(state) {
     const today = todayISO(state);
     return calendarEvents(state).find(e => !e.played && e.date >= today && e.type !== 'mercato' && e.type !== 'break' && e.mine !== false) || null;
@@ -2447,6 +2502,7 @@
     ROUNDS, roundsFor, roundsOf, SAVE_KEY, TRAINING_FOCUS, FACILITIES,
     newGame, seasonLabel, objectiveFor, computeAwards, applyCallups, createAllCups, cupMetaFor, cupUserTieFor, simulateCups,
     ensureCalendar, todayISO, fmtDateLong, fmtDateShort, parseISO, isoOf, addDays, daysBetween,
+    leagueDue, nextStopDate, advanceTo,
     calendarEvents, nextEvent, mercatoInfo, isMercatoOpen, touchDate, createNations, ensureNations, createEuro, createWorldCup, euroGroupTable, wcGroupTable, euroMeta, worldCupMeta, playEuroRound, playWorldCupRound, createCup, cupCurrentMeta, cupUserTie, playCupRound, createEurope, createEuropa, europeTable, europeMeta, europeUserMatch, playEuropeRound, europaTable, europaMeta, europaUserMatch, playEuropaRound, superCupInfo, playSuperCup,
     playerById, squadOf, clubOf, lineupPlayers, autoLineup, formationOf,
     strengthFor, tableView, userRow, nextFixture, userFixtureForRound, formOf,
