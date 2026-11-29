@@ -441,6 +441,7 @@
 .cal-dot--supercup { background: #7c3aed; }
 .cal-dot--mercato { background: #e11d48; }
 .cal-dot--break { background: #0891b2; }
+.cal-dot--offer { background: #059669; }
 
 .cal-legend {
   display: flex;
@@ -484,10 +485,37 @@
 .cal-event--uel .cal-event__tag { background: #eef2ff; color: #4338ca; }
 .cal-event--mercato .cal-event__tag { background: #fff1f2; color: #be123c; }
 .cal-event--break .cal-event__tag { background: #ecfeff; color: #0e7490; }
+.cal-event--offer .cal-event__tag { background: #ecfdf5; color: #047857; }
 
 .cal-event__main { font-size: 10px; font-weight: 600; color: #0f172a; }
 .cal-event__sub { font-size: 8.5px; color: #64748b; }
 .cal-event__state { flex-shrink: 0; font-size: 8px; font-weight: 700; color: #94a3b8; }
+
+.cal-venue {
+  flex-shrink: 0;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 6.5px;
+  font-weight: 800;
+  letter-spacing: .03em;
+}
+
+.cal-venue--home { background: #d1fae5; color: #047857; }
+.cal-venue--away { background: #dbeafe; color: #1d4ed8; }
+
+.cal-offer-btn {
+  flex-shrink: 0;
+  padding: 3px 6px;
+  border: 1px solid #d1fae5;
+  border-radius: 6px;
+  background: #ecfdf5;
+  color: #047857;
+  font-size: 7.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.cal-offer-btn:hover { background: #d1fae5; }
 
 
 /* Ruban de calendrier */
@@ -545,6 +573,37 @@
 .ribbon-type--supercup { background: #ede9fe; color: #6d28d9; }
 .ribbon-type--mercato { background: #ffe4e6; color: #be123c; }
 .ribbon-type--break { background: #cffafe; color: #0e7490; }
+.ribbon-type--offer { background: #d1fae5; color: #047857; }
+
+.ribbon-tags {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  max-width: 100%;
+}
+
+.ribbon-venue {
+  padding: 1px 3px;
+  border-radius: 3px;
+  font-size: 5.5px;
+  font-weight: 800;
+  letter-spacing: .03em;
+  white-space: nowrap;
+}
+
+.ribbon-venue--home { background: #d1fae5; color: #047857; }
+.ribbon-venue--away { background: #dbeafe; color: #1d4ed8; }
+
+.ribbon-day.is-win { border-left: 3px solid #10b981; }
+.ribbon-day.is-draw { border-left: 3px solid #f59e0b; }
+.ribbon-day.is-loss { border-left: 3px solid #ef4444; }
+.ribbon-day.is-offer { border-left: 3px solid #059669; }
+.ribbon-day.is-today .ribbon-type,
+.ribbon-day.is-today .ribbon-venue {
+  background: rgba(255, 255, 255, .16);
+  color: #e2e8f0;
+}
 .ribbon-detail {
   max-width: 100%;
   overflow: hidden;

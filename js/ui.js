@@ -441,22 +441,32 @@ let matchLiveHalfTimer = null;
 
   function ribbonEventInfo(list) {
     if (!list.length) return null;
-    const order = { league: 0, ucl: 1, uel: 2, cup: 3, supercup: 4, mercato: 5, break: 6 };
+    const order = { league: 0, ucl: 1, uel: 2, cup: 3, offer: 4, supercup: 5, mercato: 6, break: 7 };
     const sorted = list.slice().sort((a, b) => (order[a.type] == null ? 9 : order[a.type]) - (order[b.type] == null ? 9 : order[b.type]));
     const main = sorted[0];
-    const typeLabels = { league: 'CHAMP.', cup: 'COUPE', ucl: 'LDC', uel: 'UEL', supercup: 'SUPERC.', mercato: 'MERCATO', break: 'TRÊVE' };
+    const typeLabels = { league: 'CHAMP.', cup: 'COUPE', ucl: 'LDC', uel: 'UEL', supercup: 'SUPERC.', mercato: 'MERCATO', break: 'TRÊVE', offer: 'OFFRE' };
     let detail = main.detail || main.label || '';
+    let venue = null;
+    let venueTone = '';
+    let result = null;
     if (main.type === 'league') {
       const fx = state.fixtures.find(f => f.round === main.round && (f.home === state.clubId || f.away === state.clubId));
-      if (fx && fx.played) {
+      if (fx) {
         const userHome = fx.home === state.clubId;
-        const gf = userHome ? fx.hg : fx.ag;
-        const ga = userHome ? fx.ag : fx.hg;
-        detail = gf + '-' + ga + ' ' + detail;
+        venue = userHome ? 'DOM.' : 'EXT.';
+        venueTone = userHome ? 'home' : 'away';
+        if (fx.played) {
+          const gf = userHome ? fx.hg : fx.ag;
+          const ga = userHome ? fx.ag : fx.hg;
+          result = gf > ga ? 'win' : gf === ga ? 'draw' : 'loss';
+          detail = gf + '-' + ga + ' ' + detail;
+        }
       }
       if (!fx && main.detail) detail = main.detail;
-    } else if (main.type === 'ucl' || main.type === 'uel') {
+    } else if (main.type === 'ucl' || main.type === 'uel' || main.type === 'cup') {
       detail = detail.replace('Phase de ligue · ', '').replace('Phase de ligue', 'Ligue');
+      if (/aller/i.test(detail)) { venue = 'ALLER'; venueTone = 'home'; }
+      else if (/retour/i.test(detail)) { venue = 'RETOUR'; venueTone = 'away'; }
     } else if (main.type === 'mercato') {
       detail = detail.indexOf('Ouverture') === 0 ? 'Ouverture' : detail.indexOf('Fermeture') === 0 ? 'Fermeture' : detail;
     } else if (main.type === 'break') {
@@ -467,6 +477,9 @@ let matchLiveHalfTimer = null;
       typeLabel: typeLabels[main.type] || 'INFO',
       detail,
       extra: sorted.length - 1,
+      venue,
+      venueTone,
+      result,
       title: main.label + (main.detail ? ' · ' + main.detail : '')
     };
   }
@@ -486,11 +499,13 @@ let matchLiveHalfTimer = null;
       const date = E.parseISO(iso);
       const list = byDate[iso] || [];
       const info = ribbonEventInfo(list);
-      html += '<button type="button" class="ribbon-day' + (iso === active ? ' is-today' : '') + (info ? ' has-event' : '') + '" data-action="open-cal-day" data-date="' + iso + '" title="' + esc(info ? info.title : E.fmtDateLong(iso)) + '">' +
+      html += '<button type="button" class="ribbon-day' + (iso === active ? ' is-today' : '') + (info ? ' has-event' : '') + (info && info.result ? ' is-' + info.result : '') + (info && info.type === 'offer' ? ' is-offer' : '') + '" data-action="open-cal-day" data-date="' + iso + '" title="' + esc(info ? info.title : E.fmtDateLong(iso)) + '">' +
         '<span class="ribbon-wd">' + weekdays[date.getUTCDay()] + '</span>' +
         '<span class="ribbon-num">' + date.getUTCDate() + '</span>' +
         (info
-          ? '<span class="ribbon-info"><span class="ribbon-type ribbon-type--' + info.type + '">' + esc(info.typeLabel) + '</span><span class="ribbon-detail">' + esc(info.detail) + (info.extra > 0 ? ' <b>+' + info.extra + '</b>' : '') + '</span></span>'
+          ? '<span class="ribbon-info"><span class="ribbon-tags"><span class="ribbon-type ribbon-type--' + info.type + '">' + esc(info.typeLabel) + '</span>' +
+              (info.venue ? '<span class="ribbon-venue ribbon-venue--' + info.venueTone + '">' + esc(info.venue) + '</span>' : '') +
+            '</span><span class="ribbon-detail">' + esc(info.detail) + (info.extra > 0 ? ' <b>+' + info.extra + '</b>' : '') + '</span></span>'
           : '<span class="ribbon-none">Libre</span>') +
       '</button>';
     }
@@ -1214,6 +1229,34 @@ let matchLiveHalfTimer = null;
     renderCurrent();
   }
 
+  function openIncomingOffer(id) {
+    const offer = (state.offers || []).find(o => o.id === id && o.status === 'pending');
+    if (!offer) { toast('Offre introuvable.', 'warn'); return; }
+    const p = E.playerById(state, offer.pid);
+    const buyer = clubOf(offer.clubId);
+    const mercato = E.mercatoInfo(state);
+    const today = E.todayISO(state);
+    const canAccept = mercato.open && today >= offer.date && today <= offer.expire;
+    const reason = !mercato.open ? 'Mercato fermé.' : today < offer.date ? 'Offre prévue le ' + E.fmtDateShort(offer.date) + '.' : today > offer.expire ? 'Offre expirée.' : '';
+    $('#sale-modal-card').innerHTML =
+      '<div class="p-5 border-b border-slate-100 flex items-start gap-3">' +
+        '<div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 grid place-items-center"><i data-lucide="mail" class="w-4 h-4"></i></div>' +
+        '<div class="flex-1"><p class="text-[9px] font-bold uppercase tracking-[.16em] text-emerald-700">Offre reçue</p><p class="text-[13px] font-semibold text-slate-900">' + (buyer ? esc(buyer.name) : 'Un club') + ' veut ' + (p ? esc(p.name) : 'votre joueur') + '</p><p class="text-[10px] text-slate-500">' + (p ? D.ROLE_NAMES[p.pos] + ' · ' + p.age + ' ans · ' + p.overall + ' OVR' : '') + '</p></div>' +
+        '<button type="button" data-action="sale-close" class="w-8 h-8 rounded-full grid place-items-center hover:bg-slate-100" aria-label="Fermer"><i data-lucide="x" class="w-4 h-4 text-slate-500"></i></button>' +
+      '</div>' +
+      '<div class="p-5 space-y-3">' +
+        '<div class="grid grid-cols-2 gap-2"><div class="rounded-lg bg-slate-50 p-3"><p class="text-[8px] uppercase tracking-wider text-slate-500">Indemnité</p><p class="text-[18px] font-bold text-slate-900 mt-0.5">' + money(offer.fee) + '</p></div><div class="rounded-lg bg-slate-50 p-3"><p class="text-[8px] uppercase tracking-wider text-slate-500">Réponse avant</p><p class="text-[13px] font-bold text-slate-900 mt-0.5">' + E.fmtDateShort(offer.expire) + '</p></div></div>' +
+        '<p class="text-[10px] text-slate-500">' + (p ? p.name : 'Le joueur') + ' quitterait le club immédiatement. Vérifiez votre effectif avant d\'accepter.</p>' +
+        (reason ? '<p class="text-[10px] font-semibold text-rose-600">' + esc(reason) + '</p>' : '') +
+        '<div class="flex flex-wrap gap-2 pt-1">' +
+          '<button type="button" data-action="accept-incoming-offer" data-id="' + offer.id + '" class="rounded-lg bg-emerald-600 hover:bg-emerald-700 px-4 py-2.5 text-[10.5px] font-bold text-white ' + (canAccept ? '' : 'opacity-50 cursor-not-allowed') + '" ' + (canAccept ? '' : 'disabled') + '>Accepter la vente</button>' +
+          '<button type="button" data-action="reject-incoming-offer" data-id="' + offer.id + '" class="rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-4 py-2.5 text-[10.5px] font-semibold text-slate-700">Refuser</button>' +
+        '</div>' +
+      '</div>';
+    showModal('sale-modal');
+    refreshIcons();
+  }
+
   function renderTransferts() {
     const mercato = E.mercatoInfo(state);
     const all = E.marketList(state).sort((a, b) => b.player.overall - a.player.overall);
@@ -1274,6 +1317,27 @@ let matchLiveHalfTimer = null;
       '<div class="min-w-0 flex-1"><p class="text-[12px] font-semibold text-slate-900">' + (mercato.open ? 'Mercato ouvert' : 'Mercato fermé') + '</p><p class="text-[10px] text-slate-600">' + (mercato.open ? 'Fermeture le ' + E.fmtDateLong(mercato.closeDate) + ' · encore ' + mercato.days + ' jour' + (mercato.days > 1 ? 's' : '') : 'Ouverture le ' + E.fmtDateLong(mercato.openDate) + ' · dans ' + mercato.days + ' jour' + (mercato.days > 1 ? 's' : '') + ' · les agents libres restent signables.') + '</p></div>' +
       '<button type="button" data-action="nav" data-view="calendrier" class="text-[10px] font-semibold text-slate-500 hover:text-slate-900">Voir le calendrier</button>' +
       '</div></div>';
+
+    const incomingOffers = (state.offers || []).filter(o => o.status === 'pending').sort((a, b) => a.date.localeCompare(b.date));
+    const todayIso = E.todayISO(state);
+    const offersPanel = '<div class="panel mb-3"><div class="panel-head"><div><p class="panel-title">Offres reçues</p><p class="panel-sub">' +
+        (incomingOffers.length
+          ? incomingOffers.filter(o => o.date <= todayIso).length + ' active(s) · ' + incomingOffers.filter(o => o.date > todayIso).length + ' à venir'
+          : 'Aucune offre pour le moment') +
+        '</p></div><span class="chip-stat ' + (incomingOffers.length ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600') + '">' + incomingOffers.length + '</span></div><div class="p-2">' +
+        (incomingOffers.length ? incomingOffers.slice(0, 6).map(o => {
+          const p = E.playerById(state, o.pid);
+          const buyer = clubOf(o.clubId);
+          const active = o.date <= todayIso && o.expire >= todayIso;
+          const when = o.date > todayIso ? 'Prévue le ' + E.fmtDateShort(o.date) : active ? 'Expire le ' + E.fmtDateShort(o.expire) : 'Expirée';
+          return '<div class="flex items-center gap-2 py-1.5 border-b border-slate-100 last:border-0">' +
+            '<span class="w-1.5 h-6 rounded-full ' + (active ? 'bg-emerald-500' : 'bg-amber-400') + '"></span>' +
+            (p ? ovrBadge(p.overall) + '<div class="min-w-0 flex-1"><p class="text-[10.5px] font-semibold text-slate-800 truncate">' + esc(p.name) + '</p><p class="text-[8.5px] text-slate-500">' + esc(buyer ? buyer.name : 'Club') + ' · ' + when + '</p></div>' : '<div class="min-w-0 flex-1 text-[10px] text-slate-500">Joueur introuvable</div>') +
+            '<span class="text-[10.5px] font-bold text-slate-900 tabular-nums">' + money(o.fee) + '</span>' +
+            '<button type="button" data-action="open-incoming-offer" data-id="' + o.id + '" class="rounded-lg bg-slate-900 hover:bg-slate-800 px-2.5 py-1.5 text-[8.5px] font-bold text-white">Voir</button>' +
+          '</div>';
+        }).join('') : '<p class="p-2 text-[10px] text-slate-500">Les clubs peuvent faire des offres pour vos joueurs pendant le mercato.</p>') +
+        '</div></div>';
 
     const tabs = [['all', 'Tous', all.length], ['transfer', 'Transferts', counts.transfer], ['loan', 'Prêts', counts.loan], ['free', 'Agents libres', counts.free]];
     const filterBar = '<div class="euro-tabs mb-3">' + tabs.map(t =>
@@ -1381,6 +1445,7 @@ let matchLiveHalfTimer = null;
       '<td class="ctr"><button type="button" data-action="open-sale" data-pid="' + p.id + '" class="efm-outline px-2 py-1 text-[8px] ' + (mercato.open ? '' : 'opacity-50 cursor-not-allowed') + '" ' + (mercato.open ? '' : 'disabled') + '>Vendre</button></td></tr>').join('');
 
     $('#view-transferts').innerHTML = mercatoBanner +
+      offersPanel +
       '<div class="page-bar"><div class="flex flex-wrap items-center gap-2">' +
         '<span class="chip-stat bg-emerald-50 text-emerald-800"><i data-lucide="wallet" class="w-3.5 h-3.5"></i> Transferts : ' + money(state.budget) + '</span>' +
         '<span class="chip-stat bg-slate-100 text-slate-600">Salaires : ' + money(wageBill) + ' / ' + money(wageBudget) + ' / sem</span>' +
@@ -2049,7 +2114,7 @@ let matchLiveHalfTimer = null;
   function calTypeLabel(type) {
     return {
       league: 'Championnat', cup: 'Coupe', ucl: 'LDC', uel: 'Europa',
-      supercup: 'Supercoupe', mercato: 'Mercato', break: 'Trêve'
+      supercup: 'Supercoupe', mercato: 'Mercato', break: 'Trêve', offer: 'Offre'
     }[type] || 'Match';
   }
 
@@ -2087,12 +2152,26 @@ let matchLiveHalfTimer = null;
     const next = E.nextEvent(state);
     const mercato = E.mercatoInfo(state);
 
-    const eventRow = e => '<div class="cal-event cal-event--' + e.type + (e.played ? ' is-done' : '') + '">' +
-      '<span class="cal-event__date">' + E.fmtDateShort(e.date) + '</span>' +
-      '<span class="cal-event__tag">' + calTypeLabel(e.type) + '</span>' +
-      '<div class="min-w-0 flex-1"><p class="cal-event__main">' + esc(e.label) + '</p><p class="cal-event__sub">' + esc(e.detail) + '</p></div>' +
-      '<span class="cal-event__state">' + (e.played ? 'Joué' : e.date < today ? 'En attente' : (e.date === today ? 'Aujourd\'hui' : 'À venir')) + '</span>' +
+    const venueOf = (e) => {
+      if (e.type === 'league') {
+        if (String(e.detail || '').indexOf('vs ') === 0) return ['DOM.', 'home'];
+        if (String(e.detail || '').indexOf('@ ') === 0) return ['EXT.', 'away'];
+      }
+      if (/aller/i.test(e.detail || '')) return ['ALLER', 'home'];
+      if (/retour/i.test(e.detail || '')) return ['RETOUR', 'away'];
+      return null;
+    };
+    const eventRow = e => {
+      const venue = venueOf(e);
+      return '<div class="cal-event cal-event--' + e.type + (e.played ? ' is-done' : '') + '">' +
+        '<span class="cal-event__date">' + E.fmtDateShort(e.date) + '</span>' +
+        '<span class="cal-event__tag">' + calTypeLabel(e.type) + '</span>' +
+        (venue ? '<span class="cal-venue cal-venue--' + venue[1] + '">' + venue[0] + '</span>' : '') +
+        '<div class="min-w-0 flex-1"><p class="cal-event__main">' + esc(e.label) + '</p><p class="cal-event__sub">' + esc(e.detail) + '</p></div>' +
+        (e.offerId ? '<button type="button" data-action="open-incoming-offer" data-id="' + e.offerId + '" class="cal-offer-btn">Voir</button>' : '') +
+        '<span class="cal-event__state">' + (e.played ? 'Joué' : e.date < today ? 'En attente' : (e.date === today ? 'Aujourd\'hui' : 'À venir')) + '</span>' +
       '</div>';
+    };
 
     const dayPanel = selectedEvents
       ? '<div class="panel mb-4"><div class="panel-head"><div><p class="panel-title">' + E.fmtDateLong(calSelected) + '</p><p class="panel-sub">' + (selectedEvents.length ? selectedEvents.length + ' échéance' + (selectedEvents.length > 1 ? 's' : '') : 'Aucune échéance') + '</p></div><button type="button" data-action="cal-clear" class="ml-auto text-[10px] font-semibold text-slate-500 hover:text-slate-900">Fermer</button></div><div class="px-4 py-1">' +
@@ -2116,7 +2195,7 @@ let matchLiveHalfTimer = null;
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">' + monthName + ' ' + year + '</p><p class="panel-sub">' + monthEvents.length + ' échéance' + (monthEvents.length > 1 ? 's' : '') + ' ce mois</p></div></div>' +
           '<div class="cal-weekdays"><span>L</span><span>M</span><span>M</span><span>J</span><span>V</span><span>S</span><span>D</span></div>' +
           '<div class="cal-grid">' + cells.join('') + '</div>' +
-          '<div class="cal-legend"><span><i class="cal-dot cal-dot--league"></i>Championnat</span><span><i class="cal-dot cal-dot--cup"></i>Coupe</span><span><i class="cal-dot cal-dot--ucl"></i>LDC</span><span><i class="cal-dot cal-dot--uel"></i>Europa</span><span><i class="cal-dot cal-dot--mercato"></i>Mercato</span><span><i class="cal-dot cal-dot--break"></i>Trêve</span></div>' +
+          '<div class="cal-legend"><span><i class="cal-dot cal-dot--league"></i>Championnat</span><span><i class="cal-dot cal-dot--cup"></i>Coupe</span><span><i class="cal-dot cal-dot--ucl"></i>LDC</span><span><i class="cal-dot cal-dot--uel"></i>Europa</span><span><i class="cal-dot cal-dot--offer"></i>Offre</span><span><i class="cal-dot cal-dot--mercato"></i>Mercato</span><span><i class="cal-dot cal-dot--break"></i>Trêve</span></div>' +
         '</div>' +
         '<div class="space-y-4">' +
           '<div class="panel"><div class="panel-head"><div><p class="panel-title">Prochaines échéances</p><p class="panel-sub">Les rendez-vous à venir</p></div></div><div class="px-4 py-1">' +
@@ -3556,6 +3635,19 @@ let matchLiveHalfTimer = null;
           case 'open-sale': openSale(actionEl.dataset.pid); return;
           case 'accept-sale': acceptSale(Number(actionEl.dataset.index)); return;
           case 'sale-close': hideModal('sale-modal'); return;
+          case 'open-incoming-offer': openIncomingOffer(actionEl.dataset.id); return;
+          case 'accept-incoming-offer': {
+            const res = E.acceptIncomingOffer(state, actionEl.dataset.id);
+            if (res.error) toast(res.error, 'warn');
+            else { save(); hideModal('sale-modal'); renderCurrent(); toast('Vente acceptée : ' + res.player.name + ' · ' + money(res.offer.fee)); }
+            return;
+          }
+          case 'reject-incoming-offer': {
+            const res = E.rejectIncomingOffer(state, actionEl.dataset.id);
+            if (res.error) toast(res.error, 'warn');
+            else { save(); hideModal('sale-modal'); renderCurrent(); toast('Offre refusée.'); }
+            return;
+          }
           case 'open-cal-day':
             calMonth = actionEl.dataset.date.slice(0, 7);
             calSelected = actionEl.dataset.date;
