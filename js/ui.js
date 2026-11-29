@@ -11,6 +11,7 @@
   let currentView = 'accueil';
   let selectedClubId = null;
   let showAllCalendar = false;
+  let matchRound = null;
 let matchLiveTimer = null;
 let matchLiveHalfTimer = null;
   let squadFilter = 'all';
@@ -191,6 +192,7 @@ let matchLiveHalfTimer = null;
       calMonth = null;
       calSelected = null;
     }
+    if (name === 'matchs') matchRound = null;
     document.body.dataset.background = MORE_VIEWS.includes(name) ? 'plus' : (PAGE_BACKGROUNDS[name] || '');
     document.querySelectorAll('.view').forEach(v => v.classList.toggle('hidden', v.dataset.viewName !== name));
     document.querySelectorAll('.nav-item[data-view]').forEach(btn => btn.classList.toggle('active', btn.dataset.view === name));
@@ -752,42 +754,59 @@ let matchLiveHalfTimer = null;
   /* ── Matchs ─────────────────────────────────────────────── */
   function renderMatchs() {
     const table = E.userRow(state);
-    const from = showAllCalendar ? 1 : Math.max(1, state.round - 1);
-    const to = showAllCalendar ? E.roundsOf(state) : Math.min(E.roundsOf(state), state.round + 2);
+    const rounds = E.roundsOf(state);
+    if (!matchRound) matchRound = state.seasonOver ? rounds : Math.min(rounds, state.round + 1);
+    const round = Math.max(1, Math.min(rounds, matchRound));
+    const roundDate = E.ensureCalendar(state).league[round];
+    const fixtures = state.fixtures.filter(f => f.round === round);
+    const playedCount = fixtures.filter(f => f.played).length;
 
-    let roundsHtml = '';
-    for (let r = from; r <= to; r++) {
-      const fixtures = state.fixtures.filter(f => f.round === r);
-      const isNext = r === state.round + 1 && !state.seasonOver;
-      roundsHtml += '<div class="border-b border-slate-100 last:border-0">' +
-        '<div class="flex items-center gap-2 px-4 py-2 ' + (isNext ? 'bg-amber-50/60' : 'bg-slate-50/60') + '"><span class="text-[9px] font-bold uppercase tracking-wider text-slate-500">Journée ' + r + '</span><span class="text-[8.5px] text-slate-400">' + (E.ensureCalendar(state).league[r] ? E.fmtDateShort(E.ensureCalendar(state).league[r]) : '') + '</span>' + (isNext ? '<span class="text-[8px] font-bold text-amber-700 bg-amber-100 border border-amber-200 rounded-full px-1.5 py-0.5">À VENIR</span>' : '') + '<span class="ml-auto text-[8.5px] text-slate-400">' + fixtures.filter(f => f.played).length + '/' + fixtures.length + ' joués</span></div>' +
-        fixtures.map(f => {
-          const home = clubOf(f.home), away = clubOf(f.away);
-          const mine = f.home === state.clubId || f.away === state.clubId;
-          return '<div class="flex items-center gap-2 px-4 py-1.5 border-t border-slate-50 ' + (mine ? 'bg-amber-50/40' : '') + '">' +
-            '<div class="flex items-center gap-1.5 flex-1 min-w-0 justify-end text-right">' + (mine && f.home === state.clubId ? '<i data-lucide="chevron-right" class="w-3 h-3 text-amber-500"></i>' : '') + '<span class="text-[10px] font-semibold text-slate-700 truncate">' + esc(home.name) + '</span>' + crest(home, 'xs') + '</div>' +
-            '<div class="w-[52px] text-center shrink-0"><span class="text-[10px] font-bold text-slate-900 tabular-nums">' + (f.played ? f.hg + ' - ' + f.ag : '—') + '</span></div>' +
-            '<div class="flex items-center gap-1.5 flex-1 min-w-0">' + crest(away, 'xs') + '<span class="text-[10px] font-semibold text-slate-700 truncate">' + esc(away.name) + '</span>' + (mine && f.away === state.clubId ? '<i data-lucide="chevron-left" class="w-3 h-3 text-amber-500"></i>' : '') + '</div>' +
-          '</div>';
-        }).join('') +
+    const rows = fixtures.map(f => {
+      const home = clubOf(f.home), away = clubOf(f.away);
+      const mine = f.home === state.clubId || f.away === state.clubId;
+      const ug = f.home === state.clubId ? f.hg : f.ag;
+      const og = f.home === state.clubId ? f.ag : f.hg;
+      const tone = !f.played || !mine ? 'text-slate-900' : ug > og ? 'text-emerald-600' : ug < og ? 'text-rose-600' : 'text-slate-500';
+      return '<div class="flex items-center gap-2 px-4 py-1.5 border-t border-slate-50 ' + (mine ? 'bg-amber-50/40' : '') + '">' +
+        '<div class="flex items-center gap-1.5 flex-1 min-w-0 justify-end text-right">' + (mine && f.home === state.clubId ? '<i data-lucide="chevron-right" class="w-3 h-3 text-amber-500"></i>' : '') + '<span class="text-[10px] font-semibold text-slate-700 truncate">' + esc(home.name) + '</span>' + crest(home, 'xs') + '</div>' +
+        '<div class="w-[52px] text-center shrink-0"><span class="text-[10px] font-bold tabular-nums ' + tone + '">' + (f.played ? f.hg + ' - ' + f.ag : '—') + '</span></div>' +
+        '<div class="flex items-center gap-1.5 flex-1 min-w-0">' + crest(away, 'xs') + '<span class="text-[10px] font-semibold text-slate-700 truncate">' + esc(away.name) + '</span>' + (mine && f.away === state.clubId ? '<i data-lucide="chevron-left" class="w-3 h-3 text-amber-500"></i>' : '') + '</div>' +
       '</div>';
-    }
+    }).join('');
+
+    const calendarPanel =
+      '<div class="panel overflow-hidden"><div class="panel-head"><div><p class="panel-title">Calendrier</p><p class="panel-sub">Journée ' + round + (roundDate ? ' · ' + E.fmtDateLong(roundDate) : '') + ' · ' + playedCount + '/' + fixtures.length + ' joués</p></div>' +
+        '<div class="ml-auto flex items-center gap-1">' +
+          '<button type="button" data-action="match-round" data-dir="-1" class="cal-nav" ' + (round <= 1 ? 'disabled' : '') + ' aria-label="Journée précédente"><i data-lucide="chevron-left" class="w-3.5 h-3.5"></i></button>' +
+          '<button type="button" data-action="match-round-current" class="cal-nav px-2">Actuelle</button>' +
+          '<button type="button" data-action="match-round" data-dir="1" class="cal-nav" ' + (round >= rounds ? 'disabled' : '') + ' aria-label="Journée suivante"><i data-lucide="chevron-right" class="w-3.5 h-3.5"></i></button>' +
+        '</div></div>' + rows + '</div>';
+
+    const statTile = (label, value, sub, icon, tone) => '<div class="panel p-3"><div class="flex items-start gap-2.5"><span class="w-7 h-7 rounded-lg grid place-items-center shrink-0 ' + tone + '"><i data-lucide="' + icon + '" class="w-3.5 h-3.5"></i></span><div class="min-w-0"><p class="text-[7.5px] font-semibold uppercase tracking-wider text-slate-500">' + label + '</p><p class="text-[14px] font-bold text-slate-900 tabular-nums truncate">' + value + '</p><p class="text-[8px] text-slate-400 truncate">' + sub + '</p></div></div></div>';
+    const formText = state.stats.wins + 'V ' + state.stats.draws + 'N ' + state.stats.losses + 'D';
+    const objectiveOk = table.pos <= state.objective.target;
+
+    const tiles =
+      statTile('Classement', ord(table.pos), table.pts + ' pts', 'trophy', 'bg-amber-50 text-amber-700') +
+      statTile('Points', table.pts, table.mp + ' matchs joués', 'star', 'bg-blue-50 text-blue-700') +
+      statTile('Forme', formText, 'Cette saison', 'activity', 'bg-emerald-50 text-emerald-700') +
+      statTile('Buts', table.gf + ' - ' + table.ga, 'Diff ' + (table.gd > 0 ? '+' : '') + table.gd, 'swords', 'bg-rose-50 text-rose-600') +
+      statTile('Objectif', state.objective.label, ord(state.objective.target) + ' minimum', 'target', 'bg-violet-50 text-violet-700');
+
+    const objectivePanel =
+      '<div class="panel"><div class="panel-head"><div><p class="panel-title">Objectif</p><p class="panel-sub">' + state.objective.label + '</p></div><span class="chip-stat ' + (objectiveOk ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700') + '">' + (objectiveOk ? 'Dans les temps' : 'En retard') + '</span></div>' +
+        '<div class="p-4"><div class="flex items-end justify-between"><p class="text-[22px] font-bold text-slate-900 leading-none">' + ord(table.pos) + '</p><p class="text-[9px] text-slate-500">cible : ' + ord(state.objective.target) + '</p></div>' +
+        '<div class="mt-2">' + bar(Math.max(0, 100 - Math.abs(table.pos - state.objective.target) * 18), objectiveOk ? 'bar--emerald' : 'bar--amber') + '</div>' +
+        '<p class="text-[9px] text-slate-500 mt-2 leading-relaxed">' + state.objective.text + '</p></div></div>';
 
     $('#view-matchs').innerHTML =
-      '<div class="grid grid-cols-1 xl:grid-cols-3 gap-4">' +
-        '<div class="xl:col-span-2 space-y-4">' + nextMatchCard() +
-          '<div class="panel overflow-hidden"><div class="panel-head"><div><p class="panel-title">Calendrier</p><p class="panel-sub">' + leagueNameOf(state) + ' · ' + E.roundsOf(state) + ' journées</p></div><button type="button" data-action="toggle-calendar" class="ml-auto text-[10px] font-semibold text-slate-600 hover:text-slate-900">' + (showAllCalendar ? 'Réduire' : 'Tout afficher') + '</button></div>' + roundsHtml + '</div>' +
-        '</div>' +
+      '<div class="grid grid-cols-2 md:grid-cols-5 gap-2.5 mb-4">' + tiles + '</div>' +
+      '<div class="grid grid-cols-1 md:grid-cols-3 gap-4">' +
+        '<div class="md:col-span-2 space-y-4">' + nextMatchCard() + calendarPanel + '</div>' +
         '<div class="space-y-4">' +
-          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Votre saison</p><p class="panel-sub">Bilan en cours</p></div></div><div class="p-3">' +
-            '<div class="grid grid-cols-2 gap-2">' +
-              miniStat('Position', ord(table.pos)) + miniStat('Points', table.pts) + miniStat('Buts marqués', table.gf) + miniStat('Buts encaissés', table.ga) + miniStat('Différence', (table.gd > 0 ? '+' : '') + table.gd) + miniStat('Matchs joués', table.mp) +
-            '</div>' +
-            '<div class="mt-3 flex items-center justify-between text-[9px] font-semibold text-slate-500"><span>Objectif : ' + state.objective.label + '</span><span>' + (table.pos <= state.objective.target ? 'Dans les temps' : 'En retard') + '</span></div>' +
-            '<div class="mt-1.5">' + bar(Math.max(0, 100 - Math.abs(table.pos - state.objective.target) * 18), table.pos <= state.objective.target ? 'bar--emerald' : 'bar--amber') + '</div>' +
-          '</div></div>' +
-          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Résultats récents</p></div></div><div class="px-4 py-2">' + userResults(5) + '</div></div>' +
-          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Classement</p></div><button type="button" data-action="nav" data-view="classement" class="ml-auto text-[10px] font-semibold text-slate-500 hover:text-slate-900">Détail</button></div><div class="px-3 py-2">' + miniTable() + '</div></div>' +
+          objectivePanel +
+          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Résultats récents</p><p class="panel-sub">Vos cinq dernières rencontres</p></div></div><div class="px-4 py-2">' + userResults(5) + '</div></div>' +
+          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Classement</p><p class="panel-sub">Top 6</p></div><button type="button" data-action="nav" data-view="classement" class="ml-auto text-[10px] font-semibold text-slate-500 hover:text-slate-900">Détail</button></div><div class="px-3 py-2">' + miniTable() + '</div></div>' +
         '</div>' +
       '</div>';
   }
@@ -2363,7 +2382,12 @@ let matchLiveHalfTimer = null;
           case 'set-mentality':
             state.tactics.mentality = actionEl.dataset.mentality; save(); renderCurrent(); return;
           case 'squad-filter': squadFilter = actionEl.dataset.filter; renderCurrent(); return;
-          case 'toggle-calendar': showAllCalendar = !showAllCalendar; renderCurrent(); return;
+          case 'match-round': {
+            const base = matchRound || (state.seasonOver ? E.roundsOf(state) : Math.min(E.roundsOf(state), state.round + 1));
+            matchRound = Math.max(1, Math.min(E.roundsOf(state), base + Number(actionEl.dataset.dir)));
+            renderCurrent(); return;
+          }
+          case 'match-round-current': matchRound = state.seasonOver ? E.roundsOf(state) : Math.min(E.roundsOf(state), state.round + 1); renderCurrent(); return;
           case 'play-match': playMatch(); return;
           case 'play-cup': playCupRoundAction(actionEl.dataset.id); return;
           case 'play-europe': playEuropeRoundAction(); return;
