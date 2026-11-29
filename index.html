@@ -174,6 +174,20 @@
   </div>
 </header>
 
+<div id="calendar-bar" class="hidden sticky top-16 z-20">
+  <div class="max-w-[1400px] mx-auto px-3 sm:px-4 md:px-8">
+    <div class="flex items-center gap-2 sm:gap-3 rounded-xl border border-slate-200 bg-white/95 backdrop-blur px-2.5 sm:px-3 py-1.5 shadow-sm">
+      <div class="hidden sm:flex flex-col leading-none shrink-0">
+        <span class="text-[7px] font-bold uppercase tracking-[.14em] text-slate-400">Calendrier</span>
+        <span id="bar-date" class="text-[9.5px] font-bold text-slate-900 mt-0.5 whitespace-nowrap">sam. 1er sept. 2029</span>
+      </div>
+      <div id="bar-ribbon" class="hidden md:flex flex-1 ribbon-track"></div>
+      <div class="flex-1 md:hidden"></div>
+      <button type="button" id="bar-continue" data-action="continue-time" class="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-2 text-[9.5px] font-bold text-white transition hover:bg-slate-800 shrink-0">Continuer</button>
+    </div>
+  </div>
+</div>
+
 <!-- ══════════════ CONTENU ══════════════ -->
 <main id="mainContent" class="max-w-[1400px] mx-auto px-4 md:px-8 py-6 pb-24 md:pb-8">
 
