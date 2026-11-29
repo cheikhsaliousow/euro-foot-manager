@@ -1564,8 +1564,9 @@ let matchHalfTimer = null;
       const pressure = nearestOf(carrier, carrier.side === 'home' ? 'away' : 'home');
       if (pressure.d < 1.9 && pressure.entry && Math.random() < dt * 1.5) {
         if (Math.random() < 0.3) {
-          startRestart('freekick', carrier.side, carrier.x, carrier.y, 0.8);
-          ticker('Faute sur ' + carrier.dot.dataset.name + ' ! Coup franc.');
+          const fouled = carrier;
+          startRestart('freekick', fouled.side, fouled.x, fouled.y, 0.8);
+          ticker('Faute sur ' + fouled.dot.dataset.name + ' ! Coup franc.');
         } else {
           looseBall(carrier.x, carrier.y, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14);
           ticker(pressure.entry.dot.dataset.name + ' tacle et récupère !');
