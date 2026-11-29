@@ -134,9 +134,13 @@ body { background: #fafafa; }
   justify-content: center;
   flex: none;
   overflow: hidden;
-  background: #fff;
-  border: 1px solid #e2e8f0;
+  background: rgba(255, 255, 255, .38);
+  border: 1px solid rgba(255, 255, 255, .62);
   border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, .08);
+  -webkit-backdrop-filter: blur(16px) saturate(1.05);
+  backdrop-filter: blur(16px) saturate(1.05);
+  text-shadow: 0 1px 1px rgba(255, 255, 255, .28);
 }
 .sponsor-logo img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .sponsor-logo--sm { width: 76px; height: 44px; border-radius: 8px; }
