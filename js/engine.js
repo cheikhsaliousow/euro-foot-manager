@@ -135,6 +135,7 @@
       state.players.push(...D.buildSquad(otherClub, (2026 * 313 + index * 977 + otherClub.id.length) >>> 0, usedNames));
     });
 
+    repairGenericNationalities(state);
     state.lineup = autoLineup(state, clubId);
     state.market = generateMarket(state);
     ensureWageBudget(state);
@@ -701,6 +702,7 @@
     state.season += 1;
     processLoans(state);
     repairNationFreeAgents(state);
+    repairGenericNationalities(state);
     state.round = 0;
     state.seasonOver = false;
     state.lastResult = null;
@@ -775,6 +777,20 @@
       if (p.clubId !== '__free__') return;
       const match = /^nt-([A-Z]+)-\d+$/.exec(p.id || '');
       if (match) p.clubId = 'nt-' + match[1];
+    });
+  }
+
+  const GENERIC_NATS = [['MA', 'Maroc'], ['SN', 'Sénégal'], ['NG', 'Nigeria'], ['EG', 'Égypte'], ['DZ', 'Algérie'], ['TN', 'Tunisie']];
+
+  function repairGenericNationalities(state) {
+    state.players.forEach(p => {
+      if (p.nat !== 'AF') return;
+      let hash = 0;
+      const id = String(p.id || '');
+      for (let i = 0; i < id.length; i += 1) hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
+      const nation = GENERIC_NATS[hash % GENERIC_NATS.length];
+      p.nat = nation[0];
+      p.nationality = nation[1];
     });
   }
 
@@ -1190,6 +1206,7 @@
       if (!s.euro) s.euro = createEuro(s);
       if (!s.worldCup) s.worldCup = createWorldCup(s);
       repairNationFreeAgents(s);
+      repairGenericNationalities(s);
       ensureCalendar(s);
       if (!s.date) {
         s.date = (s.round || 0) >= roundsOf(s) ? s.calendar.end : (s.calendar.league[(s.round || 0) + 1] || s.calendar.start);

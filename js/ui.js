@@ -65,9 +65,23 @@ let matchLiveHalfTimer = null;
     const cat = D.posCategory(pos);
     return '<span class="pos-badge pos-' + cat + '">' + pos + '</span>';
   }
+  const FLAG_CODES = {
+    FR: 'fr', ES: 'es', IT: 'it', DE: 'de', PT: 'pt', NL: 'nl', BE: 'be', DK: 'dk',
+    PL: 'pl', GR: 'gr', RS: 'rs', ENG: 'gb-eng', BR: 'br', TR: 'tr', HR: 'hr', CH: 'ch',
+    AT: 'at', SCO: 'gb-sct', UA: 'ua', CZ: 'cz', SE: 'se', NO: 'no', HU: 'hu', RO: 'ro',
+    IE: 'ie', AR: 'ar', UY: 'uy', CO: 'co', EC: 'ec', PY: 'py', US: 'us', MX: 'mx',
+    CA: 'ca', CR: 'cr', PA: 'pa', MA: 'ma', SN: 'sn', NG: 'ng', EG: 'eg', DZ: 'dz',
+    TN: 'tn', JP: 'jp', KR: 'kr', IR: 'ir', AU: 'au', SA: 'sa', QA: 'qa', NZ: 'nz'
+  };
+
+  function flagHTML(nat) {
+    const code = FLAG_CODES[nat];
+    if (!code) return '<span class="flag-icon flag-icon--int">🌍</span>';
+    return '<img src="assets/flags/' + code + '.png" alt="' + esc(nat) + '" class="flag-icon" loading="lazy">';
+  }
+
   function natLabel(nat) {
-    const flag = D.NAT_FLAGS[nat] || '🏳️';
-    return flag + ' ' + (nat === 'AF' ? 'INT' : nat);
+    return flagHTML(nat) + ' <span>' + (nat === 'AF' ? 'INT' : esc(nat)) + '</span>';
   }
   function shortName(p) {
     return (p.first ? p.first.charAt(0) + '. ' : '') + p.last;
@@ -546,7 +560,16 @@ let matchLiveHalfTimer = null;
     const starters = new Set(state.lineup.filter(Boolean));
     const avg = squad.length ? Math.round(squad.reduce((a, p) => a + p.overall, 0) / squad.length) : 0;
     const avgAge = squad.length ? (squad.reduce((a, p) => a + p.age, 0) / squad.length).toFixed(1) : '—';
-    const wage = squad.reduce((a, p) => a + p.wage, 0);
+    const totalValue = squad.reduce((a, p) => a + p.value, 0);
+    const wage = E.wageBill(state);
+    const wageBudget = E.ensureWageBudget(state);
+    const injuries = squad.filter(p => p.injury > 0).length;
+    const called = squad.filter(p => p.called > 0).length;
+    const loans = E.loanCount(state);
+    const avgForm = squad.length ? Math.round(squad.reduce((a, p) => a + p.form, 0) / squad.length) : 0;
+    const avgFitness = squad.length ? Math.round(squad.reduce((a, p) => a + p.fitness, 0) / squad.length) : 0;
+
+    const statTile = (label, value, sub, icon, tone) => '<div class="panel p-3"><div class="flex items-start gap-2.5"><span class="w-7 h-7 rounded-lg grid place-items-center shrink-0 ' + tone + '"><i data-lucide="' + icon + '" class="w-3.5 h-3.5"></i></span><div class="min-w-0"><p class="text-[7.5px] font-semibold uppercase tracking-wider text-slate-500">' + label + '</p><p class="text-[14px] font-bold text-slate-900 tabular-nums truncate">' + value + '</p><p class="text-[8px] text-slate-400 truncate">' + sub + '</p></div></div></div>';
 
     const filters = [
       ['all', 'Tous', squad.length],
@@ -559,29 +582,61 @@ let matchLiveHalfTimer = null;
     const rows = filtered.map(p => {
       const isStarter = starters.has(p.id);
       return '<tr class="row-btn" data-action="open-player" data-pid="' + p.id + '" data-context="squad">' +
-        '<td><div class="flex items-center gap-2"><span class="w-5 text-[9px] font-bold text-slate-400 tabular-nums text-right">' + p.shirt + '</span><div><p class="text-[11px] font-semibold text-slate-900">' + esc(p.name) + (p.injury ? ' <i data-lucide="cross" class="inline w-3 h-3 text-rose-500"></i>' : '') + (p.called ? ' <span class="sel-tag">Sél.</span>' : '') + '</p><p class="text-[8.5px] text-slate-400">' + natLabel(p.nat) + ' · ' + D.ROLE_NAMES[p.pos] + '</p></div></div></td>' +
+        '<td><div class="flex items-center gap-2"><span class="w-5 text-[9px] font-bold text-slate-400 tabular-nums text-right">' + p.shirt + '</span><div><p class="text-[11px] font-semibold text-slate-900">' + esc(p.name) + (p.injury ? ' <i data-lucide="cross" class="inline w-3 h-3 text-rose-500"></i>' : '') + (p.called ? ' <span class="sel-tag">Sél.</span>' : '') + (p.loanFrom ? ' <span class="sel-tag">Prêt</span>' : '') + '</p><p class="text-[8.5px] text-slate-400 flex items-center gap-1">' + natLabel(p.nat) + '<span>·</span><span>' + D.ROLE_NAMES[p.pos] + '</span></p></div></div></td>' +
         '<td>' + posBadge(p.pos) + '</td>' +
         '<td class="num">' + p.age + '</td>' +
         '<td class="ctr">' + ovrBadge(p.overall) + '</td>' +
         '<td class="ctr"><span class="text-[10px] font-semibold ' + (p.form >= 70 ? 'text-emerald-600' : p.form >= 50 ? 'text-slate-700' : 'text-rose-600') + '">' + Math.round(p.form) + '</span></td>' +
         '<td class="ctr">' + bar(p.fitness, p.fitness >= 75 ? 'bar--emerald' : p.fitness >= 55 ? 'bar--amber' : 'bar--rose') + '</td>' +
         '<td class="num whitespace-nowrap">' + money(p.value) + '</td>' +
-        '<td class="num whitespace-nowrap text-[9.5px] text-slate-500">' + money(p.wage) + '/sem</td>' +
-        '<td class="ctr">' + (p.injury ? '<span class="text-[8px] font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-full px-1.5 py-0.5">BLESSÉ</span>' : isStarter ? '<span class="text-[8px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-1.5 py-0.5">TITULAIRE</span>' : '<span class="text-[8px] font-bold text-slate-500 bg-slate-100 border border-slate-200 rounded-full px-1.5 py-0.5">BANC</span>') + '</td>' +
+        '<td class="num whitespace-nowrap text-[9.5px] text-slate-500">' + money(p.wage) + '/sem<div class="text-[8px] text-slate-400">contrat ' + p.contract + ' an' + (p.contract > 1 ? 's' : '') + '</div></td>' +
+        '<td class="ctr">' + (p.injury ? '<span class="text-[8px] font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-full px-1.5 py-0.5">BLESSÉ</span>' : p.called ? '<span class="text-[8px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-full px-1.5 py-0.5">SÉLECTION</span>' : isStarter ? '<span class="text-[8px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-1.5 py-0.5">TITULAIRE</span>' : '<span class="text-[8px] font-bold text-slate-500 bg-slate-100 border border-slate-200 rounded-full px-1.5 py-0.5">BANC</span>') + '</td>' +
       '</tr>';
     }).join('');
 
+    const total = Math.max(1, squad.length);
+    const distribution = [['GK', 'Gardiens', 'bar--amber'], ['DEF', 'Défense', 'bar--blue'], ['MIL', 'Milieu', 'bar--emerald'], ['ATT', 'Attaque', 'bar--rose']].map(item => {
+      const count = squad.filter(p => p.posCat === item[0]).length;
+      return '<div class="flex items-center gap-2 py-1.5"><span class="w-16 text-[9px] font-semibold text-slate-600">' + item[1] + '</span><div class="flex-1">' + bar(count / total * 100, item[2]) + '</div><span class="w-5 text-right text-[9px] font-bold text-slate-800 tabular-nums">' + count + '</span></div>';
+    }).join('');
+
+    const expiring = squad.filter(p => p.contract <= 1).sort((a, b) => b.overall - a.overall);
+    const contractChips = [1, 2, 3].map(years => {
+      const count = years === 3 ? squad.filter(p => p.contract >= 3).length : squad.filter(p => p.contract === years).length;
+      return '<div class="flex-1 rounded-lg bg-slate-50 py-2 text-center"><p class="text-[13px] font-bold text-slate-900">' + count + '</p><p class="text-[7.5px] font-semibold uppercase tracking-wider text-slate-400">' + (years === 3 ? '3 ans et +' : years + ' an' + (years > 1 ? 's' : '')) + '</p></div>';
+    }).join('');
+    const expiringRows = expiring.slice(0, 3).map(p => '<div class="flex items-center gap-2 py-1.5 border-b border-slate-100 last:border-0"><span class="w-12 text-[8px] font-bold text-slate-400">' + p.pos + '</span><div class="min-w-0 flex-1"><p class="text-[10px] font-semibold text-slate-800 truncate">' + esc(p.name) + '</p><p class="text-[8px] text-slate-400">' + p.age + ' ans · ' + p.overall + ' OVR</p></div><span class="text-[8px] font-bold text-amber-600">fin de contrat</span></div>').join('');
+
+    const stateLine = (label, value, tone) => '<div class="flex items-center justify-between py-1.5 border-b border-slate-100 last:border-0"><span class="text-[9px] text-slate-500">' + label + '</span><span class="text-[10px] font-bold ' + (tone || 'text-slate-800') + '">' + value + '</span></div>';
+
     $('#view-effectif').innerHTML =
+      '<div class="grid grid-cols-2 lg:grid-cols-5 gap-2.5 mb-4">' +
+        statTile('Effectif', squad.length + ' / 25', filters[1][2] + ' gardiens · ' + filters[2][2] + ' défenseurs', 'users', 'bg-emerald-50 text-emerald-700') +
+        statTile('Note moyenne', avg, 'OVR du groupe', 'bar-chart-3', 'bg-blue-50 text-blue-700') +
+        statTile('Âge moyen', avgAge + ' ans', 'Expérience', 'calendar', 'bg-violet-50 text-violet-700') +
+        statTile('Valeur', money(totalValue), 'Effectif sous contrat', 'trending-up', 'bg-amber-50 text-amber-700') +
+        statTile('Salaires', money(wage) + ' / sem', 'sur ' + money(wageBudget), 'wallet', 'bg-slate-100 text-slate-600') +
+      '</div>' +
       '<div class="page-bar">' +
         '<div class="seg">' + filters.map(f => '<button type="button" data-action="squad-filter" data-filter="' + f[0] + '" class="' + (squadFilter === f[0] ? 'is-on' : '') + '">' + f[1] + ' <span class="text-[8px] text-slate-400">' + f[2] + '</span></button>').join('') + '</div>' +
-        '<div class="flex items-center gap-2 text-[10px] text-slate-500"><i data-lucide="users" class="w-3.5 h-3.5"></i>' + squad.length + ' joueurs · ' + avg + ' OVR moy. · ' + avgAge + ' ans · ' + money(wage) + '/sem</div>' +
+        '<div class="flex items-center gap-2 text-[10px] text-slate-500"><i data-lucide="users" class="w-3.5 h-3.5"></i>' + filtered.length + ' affiché' + (filtered.length > 1 ? 's' : '') + ' · ' + squad.length + ' au total</div>' +
       '</div>' +
-      '<div class="panel overflow-hidden"><div class="overflow-x-auto"><table class="data-table min-w-[760px]"><thead><tr>' +
+      '<div class="panel overflow-hidden"><div class="overflow-x-auto"><table class="data-table min-w-[780px]"><thead><tr>' +
         '<th>Joueur</th><th>Poste</th><th class="num">Âge</th><th class="ctr">Note</th><th class="ctr">Forme</th><th class="ctr">Condition</th><th class="num">Valeur</th><th class="num">Salaire</th><th class="ctr">Statut</th>' +
       '</tr></thead><tbody>' + (rows || '<tr><td colspan="9" class="text-center text-slate-500 py-8">Aucun joueur dans ce secteur.</td></tr>') + '</tbody></table></div></div>' +
-      '<p class="mt-2 text-[10px] text-slate-500">Cliquez sur un joueur pour voir sa fiche, ses attributs et le vendre.</p>';
+      '<div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Répartition</p><p class="panel-sub">Par secteur de jeu</p></div></div><div class="px-4 py-2">' + distribution + '</div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Contrats</p><p class="panel-sub">' + expiring.length + ' fin' + (expiring.length > 1 ? 's' : '') + ' de contrat</p></div></div><div class="p-3"><div class="flex gap-1.5">' + contractChips + '</div><div class="mt-2">' + (expiringRows || '<p class="py-2 text-[10px] text-slate-500">Aucun contrat à échéance.</p>') + '</div></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">État du groupe</p><p class="panel-sub">Disponibilité</p></div></div><div class="px-4 py-2">' +
+          stateLine('Forme moyenne', avgForm, avgForm >= 70 ? 'text-emerald-600' : avgForm >= 50 ? 'text-slate-800' : 'text-rose-600') +
+          stateLine('Condition moyenne', avgFitness + ' %', avgFitness >= 75 ? 'text-emerald-600' : avgFitness >= 55 ? 'text-amber-600' : 'text-rose-600') +
+          stateLine('Blessés', injuries, injuries ? 'text-rose-600' : 'text-slate-800') +
+          stateLine('Sélectionnés', called, called ? 'text-indigo-600' : 'text-slate-800') +
+          stateLine('Prêts en cours', loans + ' / 3', loans ? 'text-blue-600' : 'text-slate-800') +
+        '</div></div>' +
+      '</div>' +
+      '<p class="mt-3 text-[10px] text-slate-500">Cliquez sur un joueur pour voir sa fiche, ses attributs et le vendre.</p>';
   }
-
   /* ── Tactique ───────────────────────────────────────────── */
   function renderTactique() {
     const formation = E.formationOf(state);
@@ -1698,7 +1753,7 @@ let matchLiveHalfTimer = null;
           '<div>' +
             '<p class="efm-profile__num">#' + p.shirt + ' · ' + (p.detail || p.pos) + '</p>' +
             '<h2 class="efm-profile__name">' + esc(p.name) + '</h2>' +
-            '<p class="efm-profile__meta">' + p.age + ' ans · ' + esc(p.nationality || natLabel(p.nat)) + ' · ' + p.height + ' cm · ' + p.weight + ' kg · pied ' + esc(p.foot || 'Droit') + ' · contrat ' + p.contract + ' an' + (p.contract > 1 ? 's' : '') + ' · ' + money(p.wage) + ' / sem' + (p.loanFrom ? ' · prêt' : '') + '</p>' +
+            '<p class="efm-profile__meta">' + p.age + ' ans · ' + flagHTML(p.nat) + ' ' + esc(p.nationality || (p.nat === 'AF' ? 'International' : p.nat)) + ' · ' + p.height + ' cm · ' + p.weight + ' kg · pied ' + esc(p.foot || 'Droit') + ' · contrat ' + p.contract + ' an' + (p.contract > 1 ? 's' : '') + ' · ' + money(p.wage) + ' / sem' + (p.loanFrom ? ' · prêt' : '') + '</p>' +
           '</div>' +
           '<div class="efm-profile__ovr"><b>' + p.overall + '</b><span>POT ' + p.potential + '</span></div>' +
         '</div>' +

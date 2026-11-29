@@ -517,3 +517,21 @@
 .ribbon-dot--supercup { background: #7c3aed; }
 .ribbon-dot--mercato { background: #e11d48; }
 .ribbon-dot--break { background: #0891b2; }
+
+/* Drapeaux des nationalités */
+.flag-icon {
+  display: inline-block;
+  width: 16px;
+  height: 12px;
+  object-fit: cover;
+  border-radius: 2px;
+  border: 1px solid #e2e8f0;
+  vertical-align: -1px;
+}
+.flag-icon--int {
+  width: auto;
+  height: auto;
+  border: 0;
+  font-size: 11px;
+  line-height: 1;
+}

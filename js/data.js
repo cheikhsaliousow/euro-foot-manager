@@ -137,7 +137,7 @@ window.EFM = window.EFM || {};
     AF: { first: ['Ibrahim','Moussa','Amadou','Youssef','Karim','Ismaël','Cheikh','Adama','Souleymane','Ousmane'], last: ['Diallo','Traoré','Koné','Camara','Touré','Keita','Diop','Ndiaye','Cissé','Coulibaly'] }
   };
 
-  const FOREIGN_POOL = ['BR', 'AF', 'ENG', 'ES', 'PT', 'FR', 'DE', 'NL', 'IT'];
+  const FOREIGN_POOL = ['BR', 'MA', 'SN', 'NG', 'ENG', 'ES', 'PT', 'FR', 'DE', 'NL', 'IT'];
 
   /* ── Postes ─────────────────────────────────────────────── */
   const POSITIONS = ['GK','DC','DD','DG','MDF','MC','MOC','AD','AG','BU'];

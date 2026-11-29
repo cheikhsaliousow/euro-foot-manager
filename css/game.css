@@ -338,3 +338,5 @@ input[type="range"].efm-range::-moz-range-thumb {
   .slot-name { font-size: 7.5px; }
   .score-digits { font-size: 24px; }
 }
+
+.bar--blue > span { background: #3b82f6; }
