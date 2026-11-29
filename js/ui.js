@@ -29,7 +29,7 @@ let matchLiveHalfTimer = null;
     coupes: ['Coupes', 'Votre parcours dans la coupe nationale'],
     europe: ['Europe', 'La Ligue des champions, journée après journée'],
     recompenses: ['Récompenses', 'Le palmarès de la saison'],
-    selections: ['Sélections', 'L\'Euro des nations'],
+    selections: ['Sélections', 'L\'Euro et la Coupe du monde des nations'],
     parametres: ['Paramètres', 'Sauvegarde et préférences']
   };
   const MORE_VIEWS = ['plus', 'transferts', 'classement', 'finances', 'entrainement', 'club', 'coupes', 'europe', 'selections', 'recompenses', 'parametres'];
@@ -553,7 +553,7 @@ let matchLiveHalfTimer = null;
       ['club', 'shield', 'indigo', 'Mon club', 'Infrastructures, objectif du président et historique.', 'Stade niveau ' + state.facilities.stade],
       ['coupes', 'trophy', 'amber', 'Coupes', 'Le parcours de votre club dans la coupe nationale.', state.cup ? state.cup.name : 'Coupe nationale'],
       ['europe', 'globe', 'blue', 'Europe', 'La Ligue des champions : phase de ligue et phase finale.', state.europe ? (state.europe.stage === 'league' ? 'Journée ' + (state.europe.matchday + 1) + ' / 8' : state.europe.stage === 'done' ? 'Terminée' : 'Phase finale') : 'Ligue des champions'],
-      ['selections', 'flag', 'blue', 'Sélections', 'L\'Euro des nations : groupes et phase finale.', state.euro ? (state.euro.stage === 'done' ? 'Terminé' : state.euro.stage === 'groups' ? 'Journée ' + (state.euro.matchday + 1) + ' / 3' : 'Phase finale') : 'Euro'],
+      ['selections', 'flag', 'blue', 'Sélections', 'L\'Euro et la Coupe du monde : groupes et phase finale.', state.worldCup && state.worldCup.stage !== 'done' ? 'Mondial · ' + (state.worldCup.stage === 'groups' ? 'J' + (state.worldCup.matchday + 1) + ' / 3' : 'Phase finale') : state.euro ? (state.euro.stage === 'done' ? 'Terminé' : state.euro.stage === 'groups' ? 'Euro · J' + (state.euro.matchday + 1) + ' / 3' : 'Euro · phase finale') : 'Euro'],
       ['recompenses', 'award', 'amber', 'Récompenses', 'Ballon d\'Or, Golden Boy, Golden Glove et équipe-type.', state.awards && state.awards.length ? 'Saison ' + state.awards[state.awards.length - 1].season : 'Fin de saison'],
       ['parametres', 'settings', 'slate', 'Paramètres', 'Sauvegarde, export et nouvelle carrière.', 'Sauvegarde automatique']
     ];
@@ -920,7 +920,7 @@ let matchLiveHalfTimer = null;
 
     let bracket = '';
     if (comp.knockout && comp.knockout.ties) {
-      bracket = '<div class="panel mt-4"><div class="panel-head"><div><p class="panel-title">' + esc(comp.knockout.label) + '</p><p class="panel-sub">' + comp.knockout.ties.length + ' affiches</p></div></div><div class="px-4 py-2">' +
+      bracket = '<div class="panel mt-4"><div class="panel-head"><div><p class="panel-title">' + esc(comp.knockout.label) + '</p><p class="panel-sub">' + comp.knockout.ties.length + ' affiche' + (comp.knockout.ties.length > 1 ? 's' : '') + '</p></div></div><div class="px-4 py-2">' +
         comp.knockout.ties.map(tie => {
           const a = clubOf(tie.a);
           const b = clubOf(tie.b);
@@ -1033,25 +1033,36 @@ let matchLiveHalfTimer = null;
       '</div>';
   }
 
-  /* ── Sélections : Euro ─────────────────────────────────── */
+  /* ── Sélections : Euro & Coupe du monde ─────────────────── */
   function nationName(code) {
     const nation = state.nations && state.nations[code];
     return nation ? nation.name : code;
   }
 
-  function renderSelections() {
-    const euro = state.euro;
-    if (!euro) {
-      $('#view-selections').innerHTML = '<div class="panel"><div class="p-5 text-[11px] text-slate-600">Aucun tournoi international.</div></div>';
-      return;
+  let selectionsTab = 'euro';
+
+  function selTabs() {
+    const tabs = [
+      ['euro', 'Euro'],
+      ['wc', 'Coupe du monde']
+    ];
+    return '<div class="euro-tabs mb-4">' + tabs.map(tab =>
+      '<button type="button" data-action="sel-tab" data-tab="' + tab[0] + '" class="euro-tab ' + (selectionsTab === tab[0] ? 'is-on' : '') + '">' + tab[1] + '</button>'
+    ).join('') + '</div>';
+  }
+
+  function renderTournament(comp, kind) {
+    if (!comp) {
+      return '<div class="panel"><div class="p-5 text-[11px] text-slate-600">Aucun tournoi international.</div></div>';
     }
 
-    const meta = E.euroMeta(state);
-    const canPlay = euro.stage !== 'done';
-    const winner = euro.winner ? nationName(euro.winner) : null;
+    const isWc = kind === 'wc';
+    const meta = isWc ? E.worldCupMeta(state) : E.euroMeta(state);
+    const canPlay = comp.stage !== 'done';
+    const winner = comp.winner ? nationName(comp.winner) : null;
 
-    const groups = euro.groups.map((group, index) => {
-      const table = E.euroGroupTable(state, index);
+    const groups = comp.groups.map((group, index) => {
+      const table = isWc ? E.wcGroupTable(state, index) : E.euroGroupTable(state, index);
       const rows = table.map(row =>
         '<div class="euro-row ' + (row.pos <= 2 ? 'is-top' : row.pos === 3 ? 'is-mid' : 'is-out') + '">' +
           '<span class="euro-row__pos">' + row.pos + '</span>' +
@@ -1066,33 +1077,40 @@ let matchLiveHalfTimer = null;
         '<div>' + rows + '</div></div>';
     }).join('');
 
-    const bracket = euro.knockout
-      ? '<div class="panel mt-4"><div class="panel-head"><div><p class="panel-title">' + esc(euro.knockout.label) + '</p><p class="panel-sub">' + euro.knockout.ties.length + ' affiches</p></div></div><div class="px-4 py-2">' +
-        euro.knockout.ties.map(tie =>
+    const bracket = comp.knockout
+      ? '<div class="panel mt-4"><div class="panel-head"><div><p class="panel-title">' + esc(comp.knockout.label) + '</p><p class="panel-sub">' + comp.knockout.ties.length + ' affiche' + (comp.knockout.ties.length > 1 ? 's' : '') + '</p></div></div><div class="px-4 py-2">' +
+        comp.knockout.ties.map(tie =>
           '<div class="cup-fixture">' +
             '<span class="cup-fixture__team cup-fixture__team--home">' + esc(nationName(tie.a)) + '</span>' +
-            '<span class="cup-fixture__vs">' + (tie.hg != null ? tie.hg + ' - ' + tie.ag : 'vs') + '</span>' +
+            '<span class="cup-fixture__vs">' + (tie.hg != null ? tie.hg + ' - ' + tie.ag + (tie.pens ? ' (tab)' : '') : 'vs') + '</span>' +
             '<span class="cup-fixture__team">' + esc(nationName(tie.b)) + '</span>' +
           '</div>'
         ).join('') + '</div></div>'
       : '';
 
-    $('#view-selections').innerHTML =
-      '<div class="panel mb-4"><div class="p-5"><div class="flex flex-wrap items-start justify-between gap-3">' +
-        '<div><p class="text-[9px] font-bold uppercase tracking-[.18em] text-emerald-700">UEFA · Sélections</p>' +
-          '<h3 class="text-[22px] font-bold mt-1 text-slate-900">Euro ' + euro.season + '</h3>' +
-          '<p class="text-[11px] text-slate-600 mt-1">' + (meta ? esc(meta.label) : 'Terminé') + '</p>' +
+    const columns = isWc ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4' : 'grid grid-cols-1 lg:grid-cols-2 gap-4';
+
+    return '<div class="panel mb-4"><div class="p-5"><div class="flex flex-wrap items-start justify-between gap-3">' +
+        '<div><p class="text-[9px] font-bold uppercase tracking-[.18em] text-emerald-700">' + (isWc ? 'FIFA · Coupe du monde' : 'UEFA · Euro') + '</p>' +
+          '<h3 class="text-[22px] font-bold mt-1 text-slate-900">' + (isWc ? 'Coupe du monde ' + comp.year : 'Euro ' + comp.season) + '</h3>' +
+          '<p class="text-[11px] text-slate-600 mt-1">' + (meta ? esc(meta.label) : 'Terminé') + ' · ' + comp.groups.length + ' groupes de 4</p>' +
           (winner ? '<p class="text-[11px] font-semibold text-slate-900 mt-2">Vainqueur : ' + esc(winner) + '</p>' : '') +
         '</div>' +
-        '<div class="text-right"><span class="chip-stat bg-slate-100 text-slate-700">' + (euro.stage === 'done' ? 'Terminé' : 'En cours') + '</span>' +
-          '<div class="mt-3"><button type="button" data-action="play-euro" class="rounded-lg px-4 py-2.5 text-[11px] font-bold transition ' + (canPlay ? 'bg-slate-900 text-white hover:bg-slate-800' : 'bg-slate-100 text-slate-400 cursor-not-allowed') + '" ' + (canPlay ? '' : 'disabled') + '>Jouer ' + (euro.stage === 'groups' ? 'la journée' : 'le tour') + '</button></div>' +
+        '<div class="text-right"><span class="chip-stat bg-slate-100 text-slate-700">' + (comp.stage === 'done' ? 'Terminé' : 'En cours') + '</span>' +
+          '<div class="mt-3"><button type="button" data-action="' + (isWc ? 'play-wc' : 'play-euro') + '" class="rounded-lg px-4 py-2.5 text-[11px] font-bold transition ' + (canPlay ? 'bg-slate-900 text-white hover:bg-slate-800' : 'bg-slate-100 text-slate-400 cursor-not-allowed') + '" ' + (canPlay ? '' : 'disabled') + '>Jouer ' + (comp.stage === 'groups' ? 'la journée' : 'le tour') + '</button></div>' +
         '</div>' +
       '</div></div></div>' +
-      '<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">' + groups + '</div>' + bracket;
+      '<div class="' + columns + '">' + groups + '</div>' + bracket;
   }
 
-  function playEuroRoundAction() {
-    const out = E.playEuroRound(state);
+  function renderSelections() {
+    const isWc = selectionsTab === 'wc';
+    const comp = isWc ? state.worldCup : state.euro;
+    $('#view-selections').innerHTML = selTabs() + renderTournament(comp, isWc ? 'wc' : 'euro');
+  }
+
+  function playTournamentAction(kind) {
+    const out = kind === 'wc' ? E.playWorldCupRound(state) : E.playEuroRound(state);
     if (out.error) { toast(out.error, 'warn'); return; }
     E.save(state);
     toast(out.meta ? out.meta.label : 'Tournoi joué.');
@@ -1710,7 +1728,9 @@ let matchLiveHalfTimer = null;
           case 'play-europa': playEuropaRoundAction(); return;
           case 'play-supercup': playSuperCupAction(); return;
           case 'euro-tab': euroTab = actionEl.dataset.tab; renderCurrent(); return;
-          case 'play-euro': playEuroRoundAction(); return;
+          case 'sel-tab': selectionsTab = actionEl.dataset.tab; renderCurrent(); return;
+          case 'play-euro': playTournamentAction('euro'); return;
+          case 'play-wc': playTournamentAction('wc'); return;
           case 'buy-player': {
             const res = E.buyPlayer(state, actionEl.dataset.pid);
             if (res.error) toast(res.error, 'error');

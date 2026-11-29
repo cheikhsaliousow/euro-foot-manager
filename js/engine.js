@@ -141,6 +141,7 @@
     state.europa = createEuropa(state);
     state.nations = createNations(state);
     state.euro = createEuro(state);
+    state.worldCup = createWorldCup(state);
 
     addNews(state, 'Bienvenue sur le banc !',
       'Les clés du club vous sont confiées pour la saison ' + seasonLabel(state) + '. Votre objectif : ' + state.objective.text.toLowerCase(), 'info');
@@ -821,7 +822,9 @@
       if (!s.europe) s.europe = createEurope(s);
       if (!s.europa) s.europa = createEuropa(s);
       if (!s.nations) s.nations = createNations(s);
+      else ensureNations(s);
       if (!s.euro) s.euro = createEuro(s);
+      if (!s.worldCup) s.worldCup = createWorldCup(s);
       return s;
     } catch (err) {
       console.warn('Chargement impossible', err);
@@ -991,12 +994,12 @@
   }
 
   /* ── Sélections nationales ──────────────────────────────── */
-  function createNations(state) {
-    if (!window.EFM.nations) return {};
-    const list = window.EFM.nations.LIST;
+  function ensureNations(state) {
+    if (!window.EFM.nations) return state.nations || {};
+    state.nations = state.nations || {};
     const used = new Set(state.players.map(p => p.name));
-    const nations = {};
-    list.forEach((nation, index) => {
+    window.EFM.nations.LIST.forEach((nation, index) => {
+      if (state.nations[nation.code]) return;
       const club = {
         id: 'nt-' + nation.code,
         name: nation.name,
@@ -1010,53 +1013,102 @@
       };
       const squad = D.buildSquad(club, (2026 * 733 + index * 997) >>> 0, used);
       state.players.push(...squad);
-      nations[nation.code] = {
+      state.nations[nation.code] = {
         code: nation.code,
         name: nation.name,
+        conf: nation.conf,
         strength: nation.strength,
         clubId: club.id,
         players: squad.map(p => p.id)
       };
     });
-    return nations;
+    return state.nations;
   }
 
-  function createEuro(state) {
-    if (!window.EFM.nations) return null;
-    const codes = window.EFM.nations.LIST.map(n => n.code);
-    const rng = D.makeRng(((state.season || 2026) * 3571 + 29) >>> 0);
+  function createNations(state) {
+    return ensureNations(state);
+  }
+
+  function shuffleCodes(codes, seed) {
+    const rng = D.makeRng(seed >>> 0);
     for (let i = codes.length - 1; i > 0; i -= 1) {
       const j = Math.floor(rng() * (i + 1));
       const t = codes[i]; codes[i] = codes[j]; codes[j] = t;
     }
-    const groups = [];
-    for (let i = 0; i < 6; i += 1) groups.push(codes.slice(i * 4, i * 4 + 4));
-    const fixtures = groups.map(g => ([
+    return codes;
+  }
+
+  function groupFixtures(groups) {
+    return groups.map(g => ([
       [{ home: g[0], away: g[1] }, { home: g[2], away: g[3] }],
       [{ home: g[0], away: g[2] }, { home: g[1], away: g[3] }],
       [{ home: g[0], away: g[3] }, { home: g[1], away: g[2] }]
     ]));
+  }
+
+  function createEuro(state) {
+    if (!window.EFM.nations) return null;
+    const codes = shuffleCodes(
+      window.EFM.nations.LIST.filter(n => n.conf === 'UEFA').map(n => n.code),
+      (state.season || 2026) * 3571 + 29
+    );
+    const groups = [];
+    for (let i = 0; i < 6; i += 1) groups.push(codes.slice(i * 4, i * 4 + 4));
     return {
       name: 'Euro',
       season: state.season,
       groups,
-      fixtures,
+      fixtures: groupFixtures(groups),
       results: [[], [], []],
       matchday: 0,
       stage: 'groups',
       knockout: null,
       winner: null,
+      thirdCount: 4,
+      firstStage: 'r16',
+      labels: { r16: '8es de finale', qf: 'Quarts de finale', sf: 'Demi-finales', final: 'Finale' },
+      newsTitle: 'Euro : vainqueur',
+      winText: 'remporte l\'Euro',
       history: []
     };
   }
 
-  function euroGroupTable(state, groupIndex) {
-    const euro = state.euro;
-    const group = euro.groups[groupIndex];
+  function createWorldCup(state) {
+    if (!window.EFM.nations) return null;
+    const season = state.season || 2026;
+    const edition = 2026 + 4 * Math.ceil(Math.max(0, season - 2026) / 4);
+    const codes = shuffleCodes(
+      window.EFM.nations.LIST.map(n => n.code),
+      season * 7919 + 13
+    );
+    const groups = [];
+    for (let i = 0; i < 12; i += 1) groups.push(codes.slice(i * 4, i * 4 + 4));
+    return {
+      name: 'Coupe du monde',
+      season: state.season,
+      year: edition,
+      groups,
+      fixtures: groupFixtures(groups),
+      results: [[], [], []],
+      matchday: 0,
+      stage: 'groups',
+      knockout: null,
+      winner: null,
+      thirdCount: 8,
+      firstStage: 'r32',
+      labels: { r32: '16es de finale', r16: '8es de finale', qf: 'Quarts de finale', sf: 'Demi-finales', final: 'Finale' },
+      newsTitle: 'Coupe du monde : vainqueur',
+      winText: 'remporte la Coupe du monde',
+      history: []
+    };
+  }
+
+  function groupTable(comp, groupIndex) {
+    const group = comp.groups[groupIndex];
     const rows = group.map(code => ({ code, mp: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, gd: 0, pts: 0 }));
     const byCode = {};
     rows.forEach(row => { byCode[row.code] = row; });
-    euro.results.forEach(day => {
+    comp.results.forEach(day => {
       day.forEach(match => {
         if (match.group !== groupIndex) return;
         const home = byCode[match.home];
@@ -1076,47 +1128,68 @@
     return rows;
   }
 
-  function euroMeta(state) {
-    const euro = state.euro;
-    if (!euro) return null;
-    if (euro.stage === 'groups') {
-      return { label: 'Phase de groupes · Journée ' + (euro.matchday + 1) + ' / 3', due: true };
-    }
-    if (euro.stage === 'done') return null;
-    return { label: euro.knockout ? euro.knockout.label : 'Phase finale', due: true };
+  function euroGroupTable(state, groupIndex) {
+    return groupTable(state.euro, groupIndex);
   }
 
-  function buildEuroKnockout(state) {
-    const euro = state.euro;
-    const qualified = [];
-    for (let g = 0; g < 6; g += 1) {
-      const table = euroGroupTable(state, g);
-      qualified.push({ code: table[0].code, rank: 1, group: g, pts: table[0].pts, gd: table[0].gd, gf: table[0].gf });
-      qualified.push({ code: table[1].code, rank: 2, group: g, pts: table[1].pts, gd: table[1].gd, gf: table[1].gf });
-      qualified.push({ code: table[2].code, rank: 3, group: g, pts: table[2].pts, gd: table[2].gd, gf: table[2].gf });
+  function wcGroupTable(state, groupIndex) {
+    return groupTable(state.worldCup, groupIndex);
+  }
+
+  function tournamentMeta(comp) {
+    if (!comp) return null;
+    if (comp.stage === 'groups') {
+      return { label: 'Phase de groupes · Journée ' + (comp.matchday + 1) + ' / 3', due: true };
     }
-    const thirds = qualified.filter(t => t.rank === 3).sort((a, b) => b.pts - a.pts || b.gd - a.gd || b.gf - a.gf).slice(0, 4);
+    if (comp.stage === 'done') return null;
+    return { label: comp.knockout ? comp.knockout.label : 'Phase finale', due: true };
+  }
+
+  function euroMeta(state) {
+    return tournamentMeta(state.euro);
+  }
+
+  function worldCupMeta(state) {
+    return tournamentMeta(state.worldCup);
+  }
+
+  function buildKnockout(state, comp) {
+    const groupCount = comp.groups.length;
+    const qualified = [];
+    for (let g = 0; g < groupCount; g += 1) {
+      const table = groupTable(comp, g);
+      for (let r = 0; r < 3; r += 1) {
+        const row = table[r];
+        qualified.push({ code: row.code, rank: r + 1, group: g, pts: row.pts, gd: row.gd, gf: row.gf });
+      }
+    }
+    const thirds = qualified
+      .filter(t => t.rank === 3)
+      .sort((a, b) => b.pts - a.pts || b.gd - a.gd || b.gf - a.gf)
+      .slice(0, comp.thirdCount);
     const top = qualified.filter(t => t.rank !== 3).concat(thirds);
-    top.sort((a, b) => (a.rank - b.rank) || (b.pts - a.pts));
+    top.sort((a, b) => (a.rank - b.rank) || (b.pts - a.pts) || (b.gd - a.gd) || (b.gf - a.gf));
     const ties = [];
-    for (let i = 0; i < 8; i += 1) {
+    const half = top.length / 2;
+    for (let i = 0; i < half; i += 1) {
       ties.push({ a: top[i].code, b: top[top.length - 1 - i].code });
     }
-    euro.knockout = { stage: 'r16', label: '8es de finale', ties };
-    euro.stage = 'r16';
+    comp.knockout = { stage: comp.firstStage, label: comp.labels[comp.firstStage], ties };
+    comp.stage = comp.firstStage;
   }
 
-  function nextEuroStage(state) {
-    const euro = state.euro;
-    const k = euro.knockout;
+  const NEXT_STAGE = { r32: 'r16', r16: 'qf', qf: 'sf', sf: 'final' };
+
+  function advanceTournament(state, comp) {
+    const k = comp.knockout;
     const winners = k.ties.map(t => t.winner);
     if (k.stage === 'final') {
-      euro.winner = winners[0];
-      euro.stage = 'done';
+      comp.winner = winners[0];
+      comp.stage = 'done';
       if (window.EFM.data) {
-        const nation = state.nations ? state.nations[euro.winner] : null;
-        addNews(state, 'Euro : vainqueur', (nation ? nation.name : euro.winner) + ' remporte l\'Euro.', 'info');
-        state.history.push({ season: state.season, cup: 'Euro', pos: 1, prize: 0 });
+        const nation = state.nations ? state.nations[comp.winner] : null;
+        addNews(state, comp.newsTitle, (nation ? nation.name : comp.winner) + ' ' + comp.winText + '.', 'info');
+        state.history.push({ season: state.season, cup: comp.name, pos: 1, prize: 0 });
       }
       return;
     }
@@ -1124,30 +1197,29 @@
     for (let i = 0; i < winners.length; i += 2) {
       ties.push({ a: winners[i], b: winners[i + 1] });
     }
-    const labels = { r16: 'Quarts de finale', qf: 'Demi-finales', sf: 'Finale' };
-    euro.knockout = { stage: k.stage === 'r16' ? 'qf' : k.stage === 'qf' ? 'sf' : 'final', label: labels[k.stage], ties };
-    euro.stage = euro.knockout.stage;
+    const next = NEXT_STAGE[k.stage];
+    comp.knockout = { stage: next, label: comp.labels[next], ties };
+    comp.stage = next;
   }
 
-  function playEuroRound(state) {
-    const euro = state.euro;
-    if (!euro) return { error: 'Pas de tournoi.' };
-    if (euro.stage === 'done') return { error: 'Le tournoi est terminé.' };
+  function playTournamentRound(state, comp) {
+    if (!comp) return { error: 'Pas de tournoi.' };
+    if (comp.stage === 'done') return { error: 'Le tournoi est terminé.' };
 
-    if (euro.stage === 'groups') {
-      const day = euro.fixtures.map((groupDays, g) => groupDays[euro.matchday].map(pair => {
+    if (comp.stage === 'groups') {
+      const day = comp.fixtures.map((groupDays, g) => groupDays[comp.matchday].map(pair => {
         const res = simulateMatch(state, 'nt-' + pair.home, 'nt-' + pair.away);
         return { group: g, home: pair.home, away: pair.away, hg: res.hg, ag: res.ag };
       })).flat();
-      euro.results[euro.matchday] = day;
-      const played = euro.matchday + 1;
-      euro.matchday += 1;
-      if (euro.matchday >= 3) buildEuroKnockout(state);
+      comp.results[comp.matchday] = day;
+      const played = comp.matchday + 1;
+      comp.matchday += 1;
+      if (comp.matchday >= 3) buildKnockout(state, comp);
       state.updatedAt = Date.now();
       return { meta: { label: 'Phase de groupes · Journée ' + played + ' / 3' }, results: day };
     }
 
-    const k = euro.knockout;
+    const k = comp.knockout;
     k.ties.forEach(tie => {
       const res = simulateMatch(state, 'nt-' + tie.a, 'nt-' + tie.b);
       tie.hg = res.hg; tie.ag = res.ag;
@@ -1156,9 +1228,17 @@
       else { tie.winner = Math.random() < 0.5 ? tie.a : tie.b; tie.pens = true; }
     });
     const result = { meta: { label: k.label }, ties: k.ties };
-    nextEuroStage(state);
+    advanceTournament(state, comp);
     state.updatedAt = Date.now();
     return result;
+  }
+
+  function playEuroRound(state) {
+    return playTournamentRound(state, state.euro);
+  }
+
+  function playWorldCupRound(state) {
+    return playTournamentRound(state, state.worldCup);
   }
 
   /* ── Compétitions européennes (36 clubs, 8 journées) ────── */
@@ -1484,7 +1564,7 @@
   /* ── Export ─────────────────────────────────────────────── */
   window.EFM.engine = {
     ROUNDS, roundsFor, roundsOf, SAVE_KEY, TRAINING_FOCUS, FACILITIES,
-    newGame, seasonLabel, objectiveFor, computeAwards, applyCallups, createNations, createEuro, euroGroupTable, euroMeta, playEuroRound, createCup, cupCurrentMeta, cupUserTie, playCupRound, createEurope, createEuropa, europeTable, europeMeta, europeUserMatch, playEuropeRound, europaTable, europaMeta, europaUserMatch, playEuropaRound, superCupInfo, playSuperCup,
+    newGame, seasonLabel, objectiveFor, computeAwards, applyCallups, createNations, ensureNations, createEuro, createWorldCup, euroGroupTable, wcGroupTable, euroMeta, worldCupMeta, playEuroRound, playWorldCupRound, createCup, cupCurrentMeta, cupUserTie, playCupRound, createEurope, createEuropa, europeTable, europeMeta, europeUserMatch, playEuropeRound, europaTable, europaMeta, europaUserMatch, playEuropaRound, superCupInfo, playSuperCup,
     playerById, squadOf, clubOf, lineupPlayers, autoLineup, formationOf,
     strengthFor, tableView, userRow, nextFixture, userFixtureForRound, formOf,
     playRound, simulateMatch, newSeason,
