@@ -147,6 +147,30 @@ body { background: #fafafa; }
 .sponsor-logo--md { width: 104px; height: 60px; border-radius: 10px; }
 .sponsor-logo--lg { width: 132px; height: 76px; border-radius: 12px; }
 .sponsor-logo--text { background: #0f172a; color: #fff; font-size: 10px; font-weight: 800; border-color: #0f172a; }
+
+.sponsor-offer {
+  padding: 14px;
+  border: 1px solid rgba(255, 255, 255, .62);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, .38);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, .08);
+  -webkit-backdrop-filter: blur(16px) saturate(1.05);
+  backdrop-filter: blur(16px) saturate(1.05);
+  transition: background .15s ease, border-color .15s ease;
+}
+
+.sponsor-offer:hover {
+  background: rgba(255, 255, 255, .48);
+  border-color: rgba(255, 255, 255, .80);
+}
+
+.sponsor-offer .sponsor-logo {
+  background: rgba(255, 255, 255, .22);
+  border-color: rgba(255, 255, 255, .42);
+  box-shadow: none;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
 .club-crest--lg { width: 68px; height: 68px; border-radius: 18px; font-size: 19px; }
 .club-crest--xl { width: 84px; height: 84px; border-radius: 22px; font-size: 23px; }
 

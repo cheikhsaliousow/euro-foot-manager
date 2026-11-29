@@ -1495,11 +1495,26 @@ let matchLiveHalfTimer = null;
       '</div>';
     }).join('') : '<p class="text-[11px] text-slate-500 py-3">Aucune opération pour le moment. Jouez un match pour générer des revenus.</p>';
 
-    const sponsorPanel = state.sponsor
-      ? '<div class="panel"><div class="panel-head"><div><p class="panel-title">Sponsor principal</p><p class="panel-sub">' + esc(state.sponsor.sector || 'Partenaire') + ' · jusqu\'en ' + (state.sponsor.until || state.season + 1) + '</p></div><span class="chip-stat bg-emerald-50 text-emerald-700">Actif</span></div><div class="p-4"><div class="flex items-center gap-3">' + sponsorLogo(state.sponsor, 'md') + '<div class="min-w-0"><p class="text-[13px] font-semibold text-slate-900 truncate">' + esc(state.sponsor.name) + '</p><p class="text-[9px] text-slate-500">' + money(state.sponsor.match) + ' par match · prime ' + money(state.sponsor.signing) + '</p></div></div><p class="text-[9px] text-slate-500 mt-3 leading-relaxed">' + esc(state.sponsor.desc || '') + '</p></div></div>'
-      : '<div class="panel"><div class="panel-head"><div><p class="panel-title">Sponsor principal</p><p class="panel-sub">Choisissez un partenaire</p></div><span class="chip-stat bg-amber-50 text-amber-700">3 offres</span></div><div class="p-3 space-y-2">' +
-          (state.sponsorOffers || []).map(offer => '<div class="rounded-xl border border-slate-200 p-3"><div class="flex items-start gap-3">' + sponsorLogo(offer, 'sm') + '<div class="min-w-0 flex-1"><p class="text-[11px] font-bold text-slate-900">' + esc(offer.name) + '</p><p class="text-[8.5px] text-slate-500">' + esc(offer.sector || '') + '</p><p class="text-[8px] text-slate-400 italic mt-0.5">' + esc(offer.tagline || '') + '</p></div><button type="button" data-action="sign-sponsor" data-id="' + offer.id + '" class="rounded-lg bg-slate-900 hover:bg-slate-800 px-2.5 py-1.5 text-[8.5px] font-bold text-white">Signer</button></div><div class="mt-2 flex gap-3 text-[8.5px] text-slate-500"><span>Prime <b class="text-slate-800">' + money(offer.signing) + '</b></span><span>Par match <b class="text-emerald-600">+' + money(offer.match) + '</b></span></div></div>').join('') +
+    const sponsorSection = (() => {
+      if (state.sponsor) {
+        return '<div class="mb-4"><div class="flex items-center justify-between gap-2 mb-2"><p class="text-[10px] font-bold uppercase tracking-[.14em] text-slate-700">Sponsor principal</p><span class="chip-stat bg-white/70 text-slate-700">Actif jusqu\'en ' + (state.sponsor.until || state.season + 1) + '</span></div>' +
+          '<div class="sponsor-offer flex flex-wrap items-center gap-4">' +
+            sponsorLogo(state.sponsor, 'lg') +
+            '<div class="min-w-0 flex-1"><p class="text-[18px] font-bold text-slate-900">' + esc(state.sponsor.name) + '</p><p class="text-[10px] text-slate-600">' + esc(state.sponsor.sector || '') + ' · ' + esc(state.sponsor.tagline || '') + '</p><p class="text-[10px] text-slate-600 mt-1">' + money(state.sponsor.match) + ' / match · prime ' + money(state.sponsor.signing) + '</p></div>' +
+            '<span class="chip-stat bg-emerald-50 text-emerald-700">Contrat actif</span>' +
+          '</div></div>';
+      }
+      const offers = state.sponsorOffers || [];
+      return '<div class="mb-4"><div class="flex items-center justify-between gap-2 mb-2"><p class="text-[10px] font-bold uppercase tracking-[.14em] text-slate-700">Sponsor principal</p><span class="chip-stat bg-white/70 text-slate-700">' + offers.length + ' offres</span></div>' +
+        '<div class="grid grid-cols-1 md:grid-cols-3 gap-3">' +
+          offers.map(offer => '<div class="sponsor-offer">' +
+            '<div class="flex items-center gap-3">' + sponsorLogo(offer, 'sm') + '<div class="min-w-0"><p class="text-[12px] font-bold text-slate-900">' + esc(offer.name) + '</p><p class="text-[8.5px] text-slate-600">' + esc(offer.sector || '') + '</p></div></div>' +
+            '<p class="text-[8px] italic text-slate-500 mt-2">' + esc(offer.tagline || '') + '</p>' +
+            '<div class="mt-2 flex items-end justify-between gap-2"><div><p class="text-[8px] uppercase tracking-wider text-slate-500">Prime</p><p class="text-[13px] font-bold text-slate-900">' + money(offer.signing) + '</p><p class="text-[8px] text-emerald-700">+' + money(offer.match) + ' / match</p></div>' +
+              '<button type="button" data-action="sign-sponsor" data-id="' + offer.id + '" class="rounded-lg bg-slate-900 hover:bg-slate-800 px-2.5 py-1.5 text-[8.5px] font-bold text-white">Signer</button></div>' +
+          '</div>').join('') +
         '</div></div>';
+    })();
 
     const ticketPanel = '<div class="panel"><div class="panel-head"><div><p class="panel-title">Prix des billets</p><p class="panel-sub">Ajustez le tarif et la fréquentation</p></div><span class="chip-stat bg-slate-100 text-slate-600">' + ticketPrice + ' €</span></div><div class="p-4">' +
       '<div class="flex items-center gap-2"><input id="ticket-price-input" type="number" min="5" max="200" step="1" value="' + ticketPrice + '" class="w-24 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[12px] font-bold text-slate-900 outline-none focus:border-slate-400"><span class="text-[10px] text-slate-500">€ / place</span><button type="button" data-action="set-ticket-price" class="ml-auto rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-2 text-[9.5px] font-bold text-white">Appliquer</button></div>' +
@@ -1513,11 +1528,11 @@ let matchLiveHalfTimer = null;
         financeTile('Valeur de l\'effectif', money(value), squad.length + ' joueurs sous contrat', 'trending-up', 'blue') +
         financeTile('Recette domicile', money(gate), attend.toLocaleString('fr-FR') + ' spectateurs', 'ticket', 'violet') +
       '</div>' +
+      sponsorSection +
       '<div class="grid grid-cols-1 xl:grid-cols-3 gap-4">' +
         '<div class="xl:col-span-2 panel overflow-hidden"><div class="panel-head"><div><p class="panel-title">Compte de résultat</p><p class="panel-sub">Les dernières opérations du club</p></div><span class="ml-auto chip-stat bg-slate-100 text-slate-600">' + state.transactions.length + ' écritures</span></div><div class="px-4 py-2 max-h-[520px] overflow-y-auto">' + txRows + '</div></div>' +
         '<div class="space-y-4">' +
           '<div class="panel"><div class="panel-head"><div><p class="panel-title">Budget transferts</p></div></div><div class="p-4"><p class="text-[26px] font-bold text-slate-900 leading-none">' + money(state.budget) + '</p><p class="text-[9.5px] text-slate-500 mt-1">Disponible immédiatement</p><div class="mt-3">' + bar(Math.min(100, state.budget / 20000000 * 100), 'bar--emerald') + '</div><div class="mt-3 space-y-1.5 text-[9.5px] text-slate-500"><div class="flex justify-between"><span>Salaires / semaine</span><span class="font-semibold text-slate-800">' + money(wages) + ' / ' + money(wageBudget) + '</span></div><div class="flex justify-between"><span>Sponsors / match</span><span class="font-semibold text-emerald-600">+' + money(105000 + club.rating * 2600 + sponsorIncome) + '</span></div><div class="flex justify-between"><span>Billetterie / match</span><span class="font-semibold text-emerald-600">+' + money(gate) + '</span></div></div></div></div>' +
-          sponsorPanel +
           ticketPanel +
           '<div class="panel p-4"><div class="flex items-center gap-2"><i data-lucide="info" class="w-4 h-4 text-slate-400"></i><p class="text-[10px] font-semibold text-slate-700">Comment gagner de l\'argent ?</p></div><p class="text-[9.5px] text-slate-500 mt-1.5 leading-relaxed">Les matchs à domicile rapportent la billetterie. Les sponsors versent une somme à chaque journée. Vendez des joueurs ou montez au classement pour décrocher de grosses primes de fin de saison.</p></div>' +
         '</div>' +
@@ -1618,13 +1633,13 @@ let matchLiveHalfTimer = null;
     const history = state.history.length ? state.history.slice().reverse().map(h => '<div class="flex items-center gap-2 py-2 border-b border-slate-100 last:border-0"><span class="text-[10px] font-bold text-slate-400 tabular-nums w-12">' + h.season + '</span><span class="text-[10px] font-semibold text-slate-800 flex-1">' + ordPlace(h.pos) + ' place</span><span class="text-[9px] text-slate-500">' + ptsLabel(h.pts) + '</span><span class="text-[9px] text-slate-400">' + money(h.prize) + '</span></div>').join('') : '<p class="text-[10px] text-slate-500 py-2">Votre première saison est en cours.</p>';
 
     const sponsor = state.sponsor;
-    const sponsorCard = '<div class="panel"><div class="panel-head"><div><p class="panel-title">Sponsor principal</p><p class="panel-sub">Partenaire du club</p></div></div><div class="p-4">' +
+    const sponsorCard = '<div class="sponsor-offer"><p class="text-[9px] font-bold uppercase tracking-[.14em] text-slate-600 mb-2">Sponsor principal</p>' +
       (sponsor
         ? '<div class="flex items-center gap-3">' + sponsorLogo(sponsor, 'md') + '<div class="min-w-0"><p class="text-[13px] font-semibold text-slate-900 truncate">' + esc(sponsor.name) + '</p><p class="text-[9px] text-slate-500">' + esc(sponsor.sector || '') + '</p></div></div>' +
           '<div class="mt-3 flex justify-between text-[9px]"><span class="text-slate-500">Par match</span><b class="text-emerald-600">+' + money(sponsor.match) + '</b></div>' +
           '<div class="mt-1 flex justify-between text-[9px]"><span class="text-slate-500">Contrat</span><b class="text-slate-800">jusqu\'en ' + (sponsor.until || state.season + 1) + '</b></div>'
         : '<p class="text-[10px] text-slate-500">Aucun sponsor principal.</p><button type="button" data-action="nav" data-view="finances" class="mt-2 rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-2 text-[9px] font-bold text-white">Voir les offres</button>') +
-      '</div></div>';
+      '</div>';
 
     $('#view-club').innerHTML =
       '<div class="hero p-5 mb-4"><div class="relative z-[1] flex flex-wrap items-center gap-4">' + crest(club, 'xl') + '<div class="flex-1 min-w-[200px]"><p class="text-[9px] font-bold uppercase tracking-[.2em] text-amber-300">' + club.country + ' · ' + leagueNameOf(state) + '</p><h3 class="text-[22px] font-bold mt-1">' + esc(club.name) + '</h3><p class="text-[11px] text-slate-300 mt-1">Manager : ' + esc(state.manager) + ' · Réputation ' + state.reputation + ' · ' + ptsLabel(row.pts) + ' cette saison</p></div><div class="grid grid-cols-2 gap-2 w-full lg:w-auto"><div class="hero-stat"><p class="hero-stat__label">Objectif</p><p class="hero-stat__value">' + state.objective.label + '</p><p class="hero-stat__sub">' + ord(state.objective.target) + ' minimum</p></div><div class="hero-stat"><p class="hero-stat__label">Conseil</p><p class="hero-stat__value">' + state.board + ' %</p><p class="hero-stat__sub">confiance</p></div></div></div></div>' +
