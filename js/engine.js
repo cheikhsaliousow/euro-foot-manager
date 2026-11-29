@@ -103,7 +103,7 @@
       season: 2026,
       round: 0,
       date: '2026-07-01',
-      marketVersion: 2,
+      marketVersion: 3,
       seasonOver: false,
       budget: club.budget,
       morale: 72,
@@ -912,13 +912,15 @@
   }
 
   function ensureFreeAgents(state) {
+    const TARGET = 60;
+    const CAP = 96;
     let frees = state.players.filter(p => p.clubId === '__free__' && String(p.id).indexOf('nt-') !== 0);
     const trim = () => {
-      if (frees.length <= 44) return;
+      if (frees.length <= CAP) return;
       const drop = new Set(
         frees.slice()
           .sort((a, b) => (a.overall - b.overall) || (b.age - a.age))
-          .slice(0, frees.length - 44)
+          .slice(0, frees.length - CAP)
           .map(p => p.id)
       );
       state.players = state.players.filter(p => !drop.has(p.id));
@@ -926,32 +928,34 @@
     };
     frees.forEach(p => { p.contract = 0; });
     trim();
-    if (frees.length >= 24) return;
 
-    const used = new Set(state.players.map(p => p.name));
-    const seed = (((state.season || 2026) * 3571 + state.players.length + frees.length * 17) >>> 0);
     const userClub = clubOf(state);
-    const fake = {
-      id: '__free' + seed,
-      name: 'Agents libres',
-      short: 'FREE',
-      country: userClub ? userClub.country : 'France',
-      flag: userClub ? userClub.flag : '🇫🇷',
-      nat: userClub ? userClub.nat : null,
-      c1: '#0f172a',
-      c2: '#ffffff',
-      rating: 76
-    };
-    const squad = D.buildSquad(fake, seed, used).slice(0, 24);
-    squad.forEach(p => {
-      p.clubId = '__free__';
-      p.contract = 0;
-      p.value = D.playerValue(p);
-      p.wage = D.playerWage(p);
-    });
-    state.players.push(...squad);
-    frees = frees.concat(squad);
-    trim();
+    let guard = 0;
+    while (frees.length < TARGET && guard++ < 6) {
+      const used = new Set(state.players.map(p => p.name));
+      const seed = (((state.season || 2026) * 3571 + state.players.length + frees.length * 17 + guard * 7919) >>> 0);
+      const fake = {
+        id: '__free' + seed,
+        name: 'Agents libres',
+        short: 'FREE',
+        country: userClub ? userClub.country : 'France',
+        flag: userClub ? userClub.flag : '🇫🇷',
+        nat: userClub ? userClub.nat : null,
+        c1: '#0f172a',
+        c2: '#ffffff',
+        rating: 76
+      };
+      const squad = D.buildSquad(fake, seed, used).slice(0, 24);
+      squad.forEach(p => {
+        p.clubId = '__free__';
+        p.contract = 0;
+        p.value = D.playerValue(p);
+        p.wage = D.playerWage(p);
+      });
+      state.players.push(...squad);
+      frees = frees.concat(squad);
+      trim();
+    }
   }
 
   function processLoans(state) {
@@ -965,17 +969,19 @@
     });
   }
 
-  /* Structure du marché : ~66 joueurs, répartis par poste et par type.
+  /* Structure du marché : 240 joueurs, répartis par poste et par type.
      Le marché se renouvelle tout seul à l'ouverture des fenêtres. */
   const MARKET_SLOTS = {
-    transfer: [['GK', 4], ['DC', 6], ['DD', 4], ['DG', 4], ['MDF', 4], ['MC', 6], ['MOC', 4], ['AD', 4], ['AG', 3], ['BU', 3]],
-    loan: [['DC', 2], ['DD', 1], ['DG', 1], ['MDF', 1], ['MC', 2], ['MOC', 1], ['AD', 1], ['AG', 1], ['BU', 2]],
-    free: [['GK', 1], ['DC', 2], ['DD', 1], ['DG', 1], ['MDF', 1], ['MC', 2], ['MOC', 1], ['AD', 1], ['AG', 1], ['BU', 1]]
+    transfer: [['GK', 10], ['DC', 22], ['DD', 14], ['DG', 14], ['MDF', 14], ['MC', 24], ['MOC', 14], ['AD', 14], ['AG', 12], ['BU', 12]],
+    loan: [['GK', 2], ['DC', 6], ['DD', 4], ['DG', 4], ['MDF', 4], ['MC', 8], ['MOC', 4], ['AD', 4], ['AG', 4], ['BU', 5]],
+    free: [['GK', 3], ['DC', 7], ['DD', 4], ['DG', 4], ['MDF', 4], ['MC', 7], ['MOC', 4], ['AD', 4], ['AG', 4], ['BU', 4]]
   };
   let marketPlayerSeq = 0;
 
   function randomForeignClub(state, r) {
-    const leagues = D.LEAGUES.filter(l => l.id !== state.leagueId);
+    const userClub = clubOf(state);
+    const country = userClub ? userClub.country : null;
+    const leagues = D.LEAGUES.filter(l => l.id !== state.leagueId && (!country || l.country !== country));
     if (!leagues.length) return null;
     const league = D.pick(r, leagues);
     return D.pick(r, league.clubs);
@@ -1446,9 +1452,9 @@
       processLoans(s);
       s.market = (s.market || []).map(m => Object.assign({ kind: 'transfer' }, m));
       /* Marché élargi : les sauvegardes existantes sont migrées une seule fois. */
-      if ((s.marketVersion || 1) < 2) {
+      if ((s.marketVersion || 1) < 3) {
         s.market = generateMarket(s);
-        s.marketVersion = 2;
+        s.marketVersion = 3;
         save(s);
       }
       ensureWageBudget(s);

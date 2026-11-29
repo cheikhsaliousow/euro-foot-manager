@@ -883,7 +883,14 @@ let matchLiveHalfTimer = null;
   /* ── Transferts : marché, négociations, ventes ─────────── */
   let marketFilter = 'all';
   let marketPage = 0;
-  const MARKET_PER_PAGE = 18;
+  let marketPos = 'all';
+  let marketAge = 'all';
+  let marketOvr = 'all';
+  let marketPot = 'all';
+  let marketContract = 'all';
+  let marketNat = 'all';
+  let marketSort = 'ovr';
+  const MARKET_PER_PAGE = 24;
   let offerPid = null;
   let salePid = null;
 
@@ -1040,7 +1047,44 @@ let matchLiveHalfTimer = null;
       loan: all.filter(m => m.kind === 'loan').length,
       free: all.filter(m => m.kind === 'free').length
     };
-    const market = marketFilter === 'all' ? all : all.filter(m => (m.kind || 'transfer') === marketFilter);
+    const natCounts = {};
+    all.forEach(m => { natCounts[m.player.nat] = (natCounts[m.player.nat] || 0) + 1; });
+    if (marketNat !== 'all' && !natCounts[marketNat]) marketNat = 'all';
+
+    let market = marketFilter === 'all' ? all.slice() : all.filter(m => (m.kind || 'transfer') === marketFilter);
+    if (marketPos !== 'all') market = market.filter(m => m.player.pos === marketPos);
+    if (marketAge !== 'all') {
+      market = market.filter(m => {
+        const age = m.player.age;
+        if (marketAge === 'u21') return age <= 20;
+        if (marketAge === '21-24') return age >= 21 && age <= 24;
+        if (marketAge === '25-28') return age >= 25 && age <= 28;
+        if (marketAge === '29-32') return age >= 29 && age <= 32;
+        return age >= 33;
+      });
+    }
+    if (marketOvr !== 'all') {
+      const min = Number(marketOvr) || 0;
+      market = market.filter(m => m.player.overall >= min);
+    }
+    if (marketPot !== 'all') {
+      const min = Number(marketPot) || 0;
+      market = market.filter(m => (m.player.potential || 0) >= min);
+    }
+    if (marketContract === 'expiring') market = market.filter(m => m.kind !== 'free' && (m.player.contract || 0) <= 1);
+    if (marketContract === 'long') market = market.filter(m => (m.player.contract || 0) >= 3);
+    if (marketNat !== 'all') market = market.filter(m => m.player.nat === marketNat);
+
+    market.sort((a, b) => {
+      const pa = a.player, pb = b.player;
+      if (marketSort === 'potential') return (pb.potential || 0) - (pa.potential || 0) || pb.overall - pa.overall;
+      if (marketSort === 'price-asc') return (a.price || 0) - (b.price || 0) || pb.overall - pa.overall;
+      if (marketSort === 'price-desc') return (b.price || 0) - (a.price || 0) || pb.overall - pa.overall;
+      if (marketSort === 'age-asc') return pa.age - pb.age || pb.overall - pa.overall;
+      if (marketSort === 'value-asc') return (pa.value || 0) - (pb.value || 0);
+      return pb.overall - pa.overall || (pb.potential || 0) - (pa.potential || 0);
+    });
+
     const pageCount = Math.max(1, Math.ceil(market.length / MARKET_PER_PAGE));
     if (marketPage > pageCount - 1) marketPage = pageCount - 1;
     if (marketPage < 0) marketPage = 0;
@@ -1060,6 +1104,62 @@ let matchLiveHalfTimer = null;
     const filterBar = '<div class="euro-tabs mb-3">' + tabs.map(t =>
       '<button type="button" data-action="market-filter" data-tab="' + t[0] + '" class="euro-tab ' + (marketFilter === t[0] ? 'is-on' : '') + '">' + t[1] + ' · ' + t[2] + '</button>'
     ).join('') + '</div>';
+
+    const posOptions = [
+      ['all', 'Tous les postes'], ['GK', 'Gardien'], ['DC', 'Défenseur central'],
+      ['DD', 'Latéral droit'], ['DG', 'Latéral gauche'], ['MDF', 'Milieu défensif'],
+      ['MC', 'Milieu central'], ['MOC', 'Meneur de jeu'], ['AD', 'Ailier droit'],
+      ['AG', 'Ailier gauche'], ['BU', 'Buteur']
+    ];
+    const ageOptions = [
+      ['all', 'Tous les âges'], ['u21', '20 ans et moins'], ['21-24', '21-24 ans'],
+      ['25-28', '25-28 ans'], ['29-32', '29-32 ans'], ['33+', '33 ans et plus']
+    ];
+    const ovrOptions = [
+      ['all', 'Toutes les notes'], ['80', '80 et +'], ['75', '75 et +'],
+      ['70', '70 et +'], ['65', '65 et +'], ['60', '60 et +']
+    ];
+    const potOptions = [
+      ['all', 'Tous les potentiels'], ['90', '90 et +'], ['85', '85 et +'],
+      ['80', '80 et +'], ['75', '75 et +']
+    ];
+    const contractOptions = [
+      ['all', 'Tous les contrats'], ['expiring', 'Fin de contrat (≤ 1 an)'], ['long', '3 ans et plus']
+    ];
+    const natOptions = [['all', 'Toutes nationalités']].concat(
+      Object.keys(natCounts)
+        .sort((a, b) => natCounts[b] - natCounts[a] || String(a).localeCompare(String(b)))
+        .map(nat => [nat, D.NAT_NAMES[nat] || nat])
+    );
+    const sortOptions = [
+      ['ovr', 'Note'], ['potential', 'Potentiel'], ['price-asc', 'Prix croissant'],
+      ['price-desc', 'Prix décroissant'], ['age-asc', 'Âge croissant'], ['value-asc', 'Valeur croissante']
+    ];
+    const activeFilters = [marketPos, marketAge, marketOvr, marketPot, marketContract, marketNat].filter(v => v !== 'all').length;
+
+    const selectField = (key, value, options, label) =>
+      '<label class="block"><span class="block text-[8px] uppercase tracking-wider text-slate-400 font-semibold mb-1">' + label + '</span>' +
+        '<select data-market-param="' + key + '" class="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[10px] font-semibold text-slate-800 outline-none focus:border-slate-400">' +
+          options.map(o => '<option value="' + o[0] + '"' + (value === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') +
+        '</select></label>';
+
+    const filterPanel = '<div class="panel p-3 mb-3">' +
+      '<div class="grid grid-cols-2 md:grid-cols-3 gap-2.5">' +
+        selectField('pos', marketPos, posOptions, 'Poste') +
+        selectField('age', marketAge, ageOptions, 'Âge') +
+        selectField('ovr', marketOvr, ovrOptions, 'Note minimum') +
+        selectField('pot', marketPot, potOptions, 'Potentiel minimum') +
+        selectField('contract', marketContract, contractOptions, 'Contrat') +
+        selectField('nat', marketNat, natOptions, 'Nationalité') +
+        selectField('sort', marketSort, sortOptions, 'Trier par') +
+      '</div>' +
+      '<div class="flex flex-wrap items-center gap-2 mt-2.5">' +
+        '<span class="text-[9.5px] font-semibold text-slate-600">' + market.length + ' résultat' + (market.length > 1 ? 's' : '') + '</span>' +
+        '<span class="text-[9px] text-slate-400">sur ' + all.length + ' joueurs suivis</span>' +
+        (activeFilters ? '<span class="chip-stat bg-emerald-50 text-emerald-700">' + activeFilters + ' filtre' + (activeFilters > 1 ? 's' : '') + ' actif' + (activeFilters > 1 ? 's' : '') + '</span>' : '') +
+        (activeFilters ? '<button type="button" data-action="market-reset-filters" class="ml-auto text-[9.5px] font-semibold text-slate-500 hover:text-slate-900">Réinitialiser les filtres</button>' : '') +
+      '</div>' +
+    '</div>';
 
     const pager = pageCount > 1
       ? '<div class="flex items-center justify-between gap-2 mb-3">' +
@@ -1114,8 +1214,9 @@ let matchLiveHalfTimer = null;
         '<span class="chip-stat bg-slate-100 text-slate-600">Prêts : ' + E.loanCount(state) + ' / 3</span>' +
       '</div><span class="chip-stat bg-slate-100 text-slate-600"><i data-lucide="users" class="w-3.5 h-3.5"></i> ' + all.length + ' joueurs suivis</span></div>' +
       filterBar +
+      filterPanel +
       pager +
-      '<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">' + (cards || '<p class="text-[11px] text-slate-500">Aucun joueur dans cette catégorie.</p>') + '</div>' +
+      '<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">' + (cards || '<p class="text-[11px] text-slate-500">Aucun joueur ne correspond à ces filtres.</p>') + '</div>' +
       '<div class="panel mt-5 overflow-hidden"><div class="panel-head"><div><p class="panel-title">Vendre un joueur</p><p class="panel-sub">Les clubs font des offres · valeur et contrat pris en compte</p></div><span class="ml-auto text-[9px] text-slate-400">Minimum 17 joueurs</span></div>' +
         '<div class="overflow-x-auto"><table class="data-table min-w-[760px]"><thead><tr><th>Joueur</th><th>Poste</th><th class="ctr">Note</th><th class="num">Âge</th><th class="num">Valeur</th><th class="num">Salaire</th><th class="num">Contrat</th><th class="ctr">Statut</th><th class="ctr">Action</th></tr></thead><tbody>' + sellRows + '</tbody></table></div></div>';
   }
@@ -2396,6 +2497,10 @@ let matchLiveHalfTimer = null;
           case 'stop-time': stopAdvance(); return;
           case 'market-filter': marketFilter = actionEl.dataset.tab; marketPage = 0; renderCurrent(); return;
           case 'market-page': marketPage = Number(actionEl.dataset.page) || 0; renderCurrent(); return;
+          case 'market-reset-filters':
+            marketFilter = 'all'; marketPos = 'all'; marketAge = 'all'; marketOvr = 'all'; marketPot = 'all';
+            marketContract = 'all'; marketNat = 'all'; marketSort = 'ovr'; marketPage = 0;
+            renderCurrent(); return;
           case 'open-offer': openOffer(actionEl.dataset.pid); return;
           case 'submit-offer': submitOffer(); return;
           case 'offer-close': hideModal('offer-modal'); return;
@@ -2488,6 +2593,21 @@ let matchLiveHalfTimer = null;
 
       const viewBtn = e.target.closest('[data-view]');
       if (viewBtn && !actionEl) { showView(viewBtn.dataset.view); }
+    });
+
+    document.addEventListener('change', (e) => {
+      const sel = e.target.closest('[data-market-param]');
+      if (!sel) return;
+      const key = sel.dataset.marketParam;
+      if (key === 'pos') marketPos = sel.value;
+      else if (key === 'age') marketAge = sel.value;
+      else if (key === 'ovr') marketOvr = sel.value;
+      else if (key === 'pot') marketPot = sel.value;
+      else if (key === 'contract') marketContract = sel.value;
+      else if (key === 'nat') marketNat = sel.value;
+      else if (key === 'sort') marketSort = sel.value;
+      marketPage = 0;
+      renderCurrent();
     });
 
     document.addEventListener('keydown', (e) => {
