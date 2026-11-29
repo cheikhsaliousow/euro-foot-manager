@@ -176,7 +176,6 @@ let matchLiveHalfTimer = null;
     badge.classList.toggle('hidden', unread === 0);
     const gift = document.getElementById('gift-btn');
     if (gift) gift.classList.toggle('hidden', !(state.seasonOver || (state.awards && state.awards.length)));
-    renderHeaderContinue();
   }
 
   /* ── Navigation ─────────────────────────────────────────── */
@@ -363,9 +362,11 @@ let matchLiveHalfTimer = null;
       '<div class="quick-actions">' +
         (state.seasonOver
           ? '<button type="button" data-action="new-season" class="qa qa--primary"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>Nouvelle saison</button>'
-          : E.leagueDue(state)
-            ? '<button type="button" data-action="play-match" class="qa qa--primary"><i data-lucide="play" class="w-3.5 h-3.5"></i>Jouer la journée</button>'
-            : '<button type="button" data-action="continue-time" class="qa qa--primary"><i data-lucide="fast-forward" class="w-3.5 h-3.5"></i>Continuer</button>') +
+          : advancing
+            ? '<button type="button" data-action="stop-time" class="qa qa--primary" style="background:#e11d48;color:#fff"><i data-lucide="square" class="w-3.5 h-3.5"></i>Stop</button>'
+            : E.leagueDue(state)
+              ? '<button type="button" data-action="play-match" class="qa qa--primary"><i data-lucide="play" class="w-3.5 h-3.5"></i>Jouer la journée</button>'
+              : '<button type="button" data-action="continue-time" class="qa qa--primary"><i data-lucide="fast-forward" class="w-3.5 h-3.5"></i>Continuer</button>') +
         '<button type="button" data-action="nav" data-view="entrainement" class="qa"><i data-lucide="dumbbell" class="w-3.5 h-3.5"></i>Entraînement</button>' +
         '<button type="button" data-action="nav" data-view="transferts" class="qa"><i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i>Transferts</button>' +
         '<button type="button" data-action="nav" data-view="effectif" class="qa"><i data-lucide="users" class="w-3.5 h-3.5"></i>Effectif</button>' +
@@ -455,34 +456,22 @@ let matchLiveHalfTimer = null;
     return html;
   }
 
-  function renderHeaderContinue() {
-    const btn = document.getElementById('header-continue');
-    if (!btn) return;
-    const base = 'inline-flex items-center gap-1 rounded-lg px-3 py-2 text-[10px] font-bold transition shrink-0 ';
-    if (advancing) {
-      btn.disabled = false;
-      btn.dataset.action = 'stop-time';
-      btn.className = base + 'bg-rose-600 hover:bg-rose-500 text-white';
-      btn.textContent = 'Stop';
-      return;
-    }
-    if (state.seasonOver) {
-      btn.disabled = true;
-      btn.dataset.action = '';
-      btn.className = base + 'bg-slate-100 text-slate-400 cursor-not-allowed';
-      btn.textContent = 'Saison terminée';
-      return;
-    }
-    btn.disabled = false;
-    if (E.leagueDue(state)) {
-      btn.dataset.action = 'play-match';
-      btn.className = base + 'bg-slate-900 hover:bg-slate-800 text-white';
-      btn.textContent = 'Jouer';
-    } else {
-      btn.dataset.action = 'continue-time';
-      btn.className = base + 'bg-slate-900 hover:bg-slate-800 text-white';
-      btn.textContent = 'Continuer';
-    }
+  function setAdvanceButton(stop) {
+    document.querySelectorAll('[data-action="continue-time"], [data-action="stop-time"]').forEach(btn => {
+      if (stop) {
+        btn.dataset.action = 'stop-time';
+        btn.style.background = '#e11d48';
+        btn.style.color = '#fff';
+        btn.style.borderColor = '#e11d48';
+        btn.innerHTML = '<i data-lucide="square" class="w-3.5 h-3.5"></i>Stop';
+      } else {
+        btn.dataset.action = 'continue-time';
+        btn.style.background = '';
+        btn.style.color = '';
+        btn.style.borderColor = '';
+      }
+    });
+    refreshIcons();
   }
 
   function paintAdvance(iso) {
@@ -529,7 +518,7 @@ let matchLiveHalfTimer = null;
 
     advancing = true;
     advanceIso = start;
-    renderHeaderContinue();
+    setAdvanceButton(true);
     paintAdvance(start);
 
     advanceTimer = setInterval(() => {
