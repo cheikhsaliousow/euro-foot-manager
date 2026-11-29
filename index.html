@@ -142,33 +142,31 @@
 
     <span id="mobile-view-title" class="md:hidden text-[12px] font-semibold text-slate-900 truncate">Accueil</span>
 
-    <div class="ml-auto flex items-center gap-1.5 sm:gap-2">
-      <button type="button" id="gift-btn" data-view="recompenses" class="relative w-10 h-10 rounded-full border-2 border-amber-300 bg-amber-100 hover:bg-amber-200 transition grid place-items-center shrink-0" aria-label="Récompenses" title="Récompenses">
-        <i data-lucide="gift" class="w-[18px] h-[18px] text-amber-700"></i>
-        <span class="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-rose-600 ring-2 ring-white"></span>
-      </button>
-
-      <button type="button" data-action="news-open" class="relative hidden sm:flex items-center justify-center w-10 h-10 rounded-full border border-slate-200 bg-white/80 hover:bg-slate-50 transition shrink-0" aria-label="Actualités" title="Actualités">
-        <i data-lucide="newspaper" class="w-[18px] h-[18px] text-slate-700"></i>
-        <span id="news-badge" class="count-badge hidden"></span>
-      </button>
-
-      <div class="hidden lg:flex items-center gap-1.5 rounded-full border border-slate-200 bg-white/80 px-2.5 py-1.5 shrink-0" title="Journée en cours">
-        <i data-lucide="calendar-check" class="w-3.5 h-3.5 text-slate-500"></i>
-        <span id="topRound" class="text-[11px] font-semibold text-slate-700 whitespace-nowrap">Journée 1 / 34</span>
-      </div>
-
-      <button type="button" id="top-clock" data-action="nav" data-view="calendrier" class="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white/80 hover:bg-white px-2.5 py-1 shrink-0 transition" title="Ouvrir le calendrier">
-        <i data-lucide="calendar-days" class="hidden sm:block w-3.5 h-3.5 text-slate-500"></i>
-        <div class="flex flex-col items-start leading-none">
-          <span id="gameDate" class="hidden sm:block text-[8px] font-semibold text-slate-500 whitespace-nowrap">sam. 22 août 2026</span>
-          <span id="gameClock" class="text-[13px] font-semibold text-slate-900 tabular-nums">J1</span>
-        </div>
-      </button>
-
-      <div class="flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 shrink-0">
-        <i data-lucide="banknote" class="w-3.5 h-3.5 text-emerald-700"></i>
-        <span id="budgetAmount" class="text-[12.5px] font-semibold text-emerald-800 tabular-nums">0 €</span>
+    <div class="ml-auto flex items-center gap-2">
+      <div class="flex items-center rounded-xl border border-slate-200 bg-white/85 backdrop-blur shadow-sm overflow-hidden shrink-0">
+        <button type="button" id="top-clock" data-action="nav" data-view="calendrier" class="flex items-center gap-2 px-2.5 sm:px-3 py-1.5 hover:bg-slate-50 transition" title="Ouvrir le calendrier">
+          <i data-lucide="calendar-days" class="w-3.5 h-3.5 text-slate-500"></i>
+          <div class="flex flex-col items-start leading-none">
+            <span id="gameClock" class="text-[7.5px] font-bold uppercase tracking-wider text-slate-400">J1</span>
+            <span id="gameDate" class="hidden sm:block text-[9.5px] font-semibold text-slate-800 whitespace-nowrap">sam. 22 août 2026</span>
+          </div>
+        </button>
+        <span class="w-px h-7 bg-slate-200"></span>
+        <button type="button" data-action="nav" data-view="finances" class="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 hover:bg-slate-50 transition" title="Finances du club">
+          <i data-lucide="wallet" class="w-3.5 h-3.5 text-emerald-600"></i>
+          <div class="flex flex-col items-start leading-none">
+            <span class="text-[7px] font-bold uppercase tracking-wider text-slate-400">Budget</span>
+            <span id="budgetAmount" class="text-[10.5px] font-bold text-emerald-700 tabular-nums">0 €</span>
+          </div>
+        </button>
+        <span class="w-px h-7 bg-slate-200"></span>
+        <button type="button" data-action="news-open" class="relative w-9 h-9 grid place-items-center hover:bg-slate-50 transition" aria-label="Actualités" title="Actualités">
+          <i data-lucide="newspaper" class="w-4 h-4 text-slate-600"></i>
+          <span id="news-badge" class="count-badge hidden"></span>
+        </button>
+        <button type="button" id="gift-btn" data-view="recompenses" class="relative w-9 h-9 grid place-items-center hover:bg-slate-50 transition" aria-label="Récompenses" title="Récompenses">
+          <i data-lucide="gift" class="w-4 h-4 text-amber-600"></i>
+        </button>
       </div>
     </div>
   </div>
