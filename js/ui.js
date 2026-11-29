@@ -607,7 +607,6 @@ let matchLiveHalfTimer = null;
         '</div>' +
       '</div>';
   }
-  /* ── Transferts ─────────────────────────────────────────── */
   /* ── Transferts : marché, négociations, ventes ─────────── */
   let marketFilter = 'all';
   let offerPid = null;
@@ -2116,22 +2115,6 @@ let matchLiveHalfTimer = null;
           case 'sel-tab': selectionsTab = actionEl.dataset.tab; renderCurrent(); return;
           case 'play-euro': playTournamentAction('euro'); return;
           case 'play-wc': playTournamentAction('wc'); return;
-          case 'buy-player': {
-            const res = E.buyPlayer(state, actionEl.dataset.pid);
-            if (res.error) toast(res.error, 'error');
-            else { hideModal('player-modal'); renderCurrent(); toast(res.player.name + ' rejoint le club pour ' + money(res.price) + '.'); }
-            return;
-          }
-          case 'sell-player': {
-            const p = E.playerById(state, actionEl.dataset.pid);
-            if (!p) return;
-            const price = Math.round(p.value * 0.78 / 10000) * 10000;
-            if (!window.confirm('Vendre ' + p.name + ' pour ' + money(price) + ' ?')) return;
-            const res = E.sellPlayer(state, p.id);
-            if (res.error) toast(res.error, 'error');
-            else { hideModal('player-modal'); renderCurrent(); toast('Vente de ' + p.name + ' : ' + money(res.price) + '.'); }
-            return;
-          }
           case 'refresh-market':
             state.market = E.generateMarket(state); save(); renderCurrent(); toast('Le marché a été actualisé.'); return;
           case 'train': {

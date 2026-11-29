@@ -1057,30 +1057,6 @@
     return { ok: true, player: p, fee: offer.fee, clubId: offer.clubId };
   }
 
-  /* Compatibilité avec l'ancienne interface */
-  function buyPlayer(state, pid) {
-    const entry = marketEntryFor(state, pid);
-    if (!entry) return { error: 'Joueur introuvable.' };
-    const p = playerById(state, pid);
-    if (!p) return { error: 'Joueur introuvable.' };
-    const offer = {
-      fee: entry.price,
-      wage: wageDemandFor(state, p),
-      years: p.age >= 30 ? 2 : 3,
-      bonus: 0
-    };
-    if (entry.kind === 'loan') return makeLoanOffer(state, pid, { fee: entry.price, share: 100 });
-    if (entry.kind === 'free') return signFreeAgent(state, pid, offer);
-    return makeTransferOffer(state, pid, offer);
-  }
-
-  function sellPlayer(state, pid) {
-    const res = generateSaleOffers(state, pid);
-    if (res.error) return res;
-    if (!res.offers.length) return { error: 'Aucune offre reçue.' };
-    return acceptSaleOffer(state, pid, 0);
-  }
-
   /* ── Entraînement ───────────────────────────────────────── */
   const TRAINING_FOCUS = {
     attaque: { label: 'Attaque', desc: 'Finition, dribble et mouvements offensifs.', attrs: ['shoot', 'dribble', 'pace'], icon: 'target' },
@@ -2476,7 +2452,7 @@
     strengthFor, tableView, userRow, nextFixture, userFixtureForRound, formOf,
     playRound, simulateMatch, newSeason,
     leagueZone, leagueLegend,
-    marketList, generateMarket, marketEntryFor, buyPlayer, sellPlayer,
+    marketList, generateMarket, marketEntryFor,
     transferValueFor, wageDemandFor, wageBill, ensureWageBudget, loanCount,
     makeTransferOffer, makeLoanOffer, signFreeAgent, generateSaleOffers, acceptSaleOffer, processLoans,
     doTraining, facilityCost, upgradeFacility,
