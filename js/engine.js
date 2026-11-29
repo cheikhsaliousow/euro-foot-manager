@@ -103,6 +103,7 @@
       season: 2026,
       round: 0,
       date: '2026-07-01',
+      marketVersion: 2,
       seasonOver: false,
       budget: club.budget,
       morale: 72,
@@ -911,10 +912,24 @@
   }
 
   function ensureFreeAgents(state) {
-    const frees = state.players.filter(p => p.clubId === '__free__' && String(p.id).indexOf('nt-') !== 0);
-    if (frees.length >= 10) return;
+    let frees = state.players.filter(p => p.clubId === '__free__' && String(p.id).indexOf('nt-') !== 0);
+    const trim = () => {
+      if (frees.length <= 44) return;
+      const drop = new Set(
+        frees.slice()
+          .sort((a, b) => (a.overall - b.overall) || (b.age - a.age))
+          .slice(0, frees.length - 44)
+          .map(p => p.id)
+      );
+      state.players = state.players.filter(p => !drop.has(p.id));
+      frees = frees.filter(p => !drop.has(p.id));
+    };
+    frees.forEach(p => { p.contract = 0; });
+    trim();
+    if (frees.length >= 24) return;
+
     const used = new Set(state.players.map(p => p.name));
-    const seed = ((state.season || 2026) * 3571 + state.players.length) >>> 0;
+    const seed = (((state.season || 2026) * 3571 + state.players.length + frees.length * 17) >>> 0);
     const userClub = clubOf(state);
     const fake = {
       id: '__free' + seed,
@@ -925,11 +940,18 @@
       nat: userClub ? userClub.nat : null,
       c1: '#0f172a',
       c2: '#ffffff',
-      rating: 74
+      rating: 76
     };
-    const squad = D.buildSquad(fake, seed, used).slice(0, 12);
-    squad.forEach(p => { p.clubId = '__free__'; });
+    const squad = D.buildSquad(fake, seed, used).slice(0, 24);
+    squad.forEach(p => {
+      p.clubId = '__free__';
+      p.contract = 0;
+      p.value = D.playerValue(p);
+      p.wage = D.playerWage(p);
+    });
     state.players.push(...squad);
+    frees = frees.concat(squad);
+    trim();
   }
 
   function processLoans(state) {
@@ -943,40 +965,133 @@
     });
   }
 
+  /* Structure du marché : ~66 joueurs, répartis par poste et par type.
+     Le marché se renouvelle tout seul à l'ouverture des fenêtres. */
+  const MARKET_SLOTS = {
+    transfer: [['GK', 4], ['DC', 6], ['DD', 4], ['DG', 4], ['MDF', 4], ['MC', 6], ['MOC', 4], ['AD', 4], ['AG', 3], ['BU', 3]],
+    loan: [['DC', 2], ['DD', 1], ['DG', 1], ['MDF', 1], ['MC', 2], ['MOC', 1], ['AD', 1], ['AG', 1], ['BU', 2]],
+    free: [['GK', 1], ['DC', 2], ['DD', 1], ['DG', 1], ['MDF', 1], ['MC', 2], ['MOC', 1], ['AD', 1], ['AG', 1], ['BU', 1]]
+  };
+  let marketPlayerSeq = 0;
+
+  function randomForeignClub(state, r) {
+    const leagues = D.LEAGUES.filter(l => l.id !== state.leagueId);
+    if (!leagues.length) return null;
+    const league = D.pick(r, leagues);
+    return D.pick(r, league.clubs);
+  }
+
+  function buildForeignMarketPlayer(state, pos, overall, age, r, usedNames) {
+    const club = randomForeignClub(state, r);
+    if (!club) return null;
+    marketPlayerSeq += 1;
+    let index = 50000 + marketPlayerSeq;
+    while (state.players.some(x => x.id === club.id + '-' + index)) {
+      marketPlayerSeq += 1;
+      index = 50000 + marketPlayerSeq;
+    }
+    const potential = age <= 21
+      ? clamp(overall + D.rnd(r, 5, 16), overall, 93)
+      : clamp(overall + D.rnd(r, 0, 4), overall, 93);
+    const player = D.buildPlayer(r, club, index, pos, clamp(overall, 48, 90), usedNames, {
+      age,
+      potential,
+      youth: false,
+      foreignChance: 0.3
+    });
+    player.marketOnly = true;
+    player.value = D.playerValue(player);
+    player.wage = D.playerWage(player);
+    state.players.push(player);
+    return player;
+  }
+
   function generateMarket(state) {
+    /* Les joueurs "vitrine" du marché précédent qui n'ont pas été recrutés disparaissent. */
+    if (state.players.some(p => p.marketOnly)) {
+      state.players = state.players.filter(p => !(p.marketOnly && p.clubId !== state.clubId));
+    }
     ensureFreeAgents(state);
-    const pool = state.players.filter(p => p.clubId !== state.clubId && p.clubId !== '__free__' && String(p.clubId).indexOf('nt-') !== 0 && p.overall >= 58 && p.overall <= 87);
-    const frees = state.players.filter(p => p.clubId === '__free__' && String(p.id).indexOf('nt-') !== 0 && p.overall >= 55 && p.overall <= 87);
+
+    const usedNames = new Set(state.players.map(p => p.name));
+    const usedIds = new Set();
     const picked = [];
-    const used = new Set();
+    const r = Math.random;
+
+    const pool = state.players.filter(p =>
+      p.clubId !== state.clubId &&
+      p.clubId !== '__free__' &&
+      String(p.clubId).indexOf('nt-') !== 0 &&
+      !p.marketOnly &&
+      p.overall >= 54
+    );
+    const frees = state.players.filter(p =>
+      p.clubId === '__free__' &&
+      String(p.id).indexOf('nt-') !== 0
+    );
+
     const add = (p, kind, extra) => {
-      used.add(p.id);
+      usedIds.add(p.id);
       picked.push(Object.assign({ pid: p.id, kind }, extra));
     };
 
-    let guard = 0;
-    let transfers = 0;
-    while (transfers < 16 && guard++ < 1200) {
-      const p = pool[Math.floor(Math.random() * pool.length)];
-      if (!p || used.has(p.id)) continue;
-      const value = transferValueFor(p);
-      add(p, 'transfer', { price: Math.round(value * (1 + Math.random() * 0.35) / 10000) * 10000 });
-      transfers += 1;
-    }
+    const takeFrom = (list, pos, kind) => {
+      let cands = list.filter(p => !usedIds.has(p.id) && (!pos || p.pos === pos));
+      if (kind === 'loan') {
+        const young = cands.filter(p => p.age <= 24 && p.overall <= 82);
+        if (young.length) cands = young;
+      }
+      if (!cands.length) cands = list.filter(p => !usedIds.has(p.id));
+      if (!cands.length) return null;
+      /* De temps en temps, on met en avant une pointure du marché. */
+      if (kind === 'transfer' && r() < 0.22) {
+        const top = cands.slice().sort((a, b) => b.overall - a.overall)
+          .slice(0, Math.max(1, Math.ceil(cands.length * 0.12)));
+        return top[Math.floor(r() * top.length)];
+      }
+      return cands[Math.floor(r() * cands.length)];
+    };
 
-    guard = 0;
-    let loans = 0;
-    while (loans < 4 && guard++ < 1200) {
-      const p = pool[Math.floor(Math.random() * pool.length)];
-      if (!p || used.has(p.id) || p.age > 24 || p.overall < 58 || p.overall > 82) continue;
-      add(p, 'loan', {
-        price: Math.max(10000, Math.round(p.value * (0.02 + Math.random() * 0.03) / 10000) * 10000),
-        wageShare: [50, 75, 100][Math.floor(Math.random() * 3)]
+    Object.keys(MARKET_SLOTS).forEach(kind => {
+      MARKET_SLOTS[kind].forEach(slot => {
+        const pos = slot[0];
+        for (let i = 0; i < slot[1]; i += 1) {
+          let p = null;
+
+          /* Une partie du marché vient de clubs étrangers, comme dans FM. */
+          const foreignChance = kind === 'transfer' ? 0.4 : kind === 'loan' ? 0.45 : 0;
+          if (kind !== 'free' && r() < foreignChance) {
+            const club = randomForeignClub(state, r);
+            if (club) {
+              let overall;
+              if (kind === 'loan') overall = clamp(club.rating - D.rnd(r, 4, 13), 55, 80);
+              else overall = clamp(club.rating + D.rnd(r, -7, 3), 55, 90);
+              if (kind === 'transfer' && r() < 0.12) overall = clamp(overall + D.rnd(r, 2, 5), 55, 91);
+              const age = kind === 'loan'
+                ? D.rnd(r, 18, 23)
+                : D.rnd(r, 18, 33);
+              p = buildForeignMarketPlayer(state, pos, overall, age, r, usedNames);
+            }
+          }
+
+          if (!p) p = takeFrom(kind === 'free' ? frees : pool, pos, kind);
+          if (!p) return;
+
+          if (kind === 'transfer') {
+            add(p, kind, {
+              price: Math.max(50000, Math.round(transferValueFor(p) * (0.95 + r() * 0.45) / 10000) * 10000)
+            });
+          } else if (kind === 'loan') {
+            add(p, kind, {
+              price: Math.max(10000, Math.round(p.value * (0.02 + r() * 0.05) / 10000) * 10000),
+              wageShare: D.pick(r, [50, 75, 100])
+            });
+          } else {
+            add(p, kind, { price: 0 });
+          }
+        }
       });
-      loans += 1;
-    }
-
-    frees.sort(() => Math.random() - 0.5).slice(0, 4).forEach(p => add(p, 'free', { price: 0 }));
+    });
 
     picked.sort((a, b) => playerById(state, b.pid).overall - playerById(state, a.pid).overall);
     return picked;
@@ -1051,6 +1166,7 @@
     }
 
     state.budget -= fee + bonus + agent;
+    delete p.marketOnly;
     p.clubId = state.clubId;
     p.contract = years;
     p.wage = wage;
@@ -1329,6 +1445,12 @@
       }
       processLoans(s);
       s.market = (s.market || []).map(m => Object.assign({ kind: 'transfer' }, m));
+      /* Marché élargi : les sauvegardes existantes sont migrées une seule fois. */
+      if ((s.marketVersion || 1) < 2) {
+        s.market = generateMarket(s);
+        s.marketVersion = 2;
+        save(s);
+      }
       ensureWageBudget(s);
       if (!s.saleOffers) s.saleOffers = {};
       if (!hadCups && (s.round || 0) >= roundsOf(s)) {
