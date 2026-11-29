@@ -123,8 +123,20 @@
       stats: { played: 0, wins: 0, draws: 0, losses: 0, gf: 0, ga: 0, points: 0 }
     };
 
+    /* Effectifs de l'autre division du pays pour la coupe nationale */
+    const countryName = club.country;
+    const otherClubs = [];
+    D.LEAGUES.forEach(l => {
+      if (l.country === countryName && l.id !== league.id) otherClubs.push(...l.clubs);
+    });
+    const usedNames = new Set(state.players.map(p => p.name));
+    otherClubs.forEach((otherClub, index) => {
+      state.players.push(...D.buildSquad(otherClub, (2026 * 313 + index * 977 + otherClub.id.length) >>> 0, usedNames));
+    });
+
     state.lineup = autoLineup(state, clubId);
     state.market = generateMarket(state);
+    state.cup = createCup(state);
 
     addNews(state, 'Bienvenue sur le banc !',
       'Les clés du club vous sont confiées pour la saison ' + seasonLabel(state) + '. Votre objectif : ' + state.objective.text.toLowerCase(), 'info');
@@ -141,7 +153,7 @@
   /* ── Accès aux données ──────────────────────────────────── */
   function playerById(state, id) { return state.players.find(p => p.id === id) || null; }
   function squadOf(state, clubId) { return state.players.filter(p => p.clubId === (clubId || state.clubId)); }
-  function clubOf(state) { return D.CLUB_BY_ID[state.clubId]; }
+  function clubOf(state) { return (D.findClub ? D.findClub(state.clubId) : D.CLUB_BY_ID[state.clubId]); }
 
   function addNews(state, title, body, tone) {
     state.news.unshift({ id: uid(), round: state.round, season: state.season, title, body, tone: tone || 'info', read: false });
@@ -199,7 +211,7 @@
   function strengthFor(state, clubId, isUser) {
     const formation = isUser ? formationOf(state) : D.FORMATIONS['4-3-3'];
     const ids = isUser ? state.lineup : autoLineupFor(state, clubId, '4-3-3');
-    const club = D.CLUB_BY_ID[clubId];
+    const club = D.findClub ? D.findClub(clubId) : D.CLUB_BY_ID[clubId];
     const players = ids.map(id => playerById(state, id)).filter(p => p && p.clubId === clubId);
 
     if (!players.length) return { attack: 55, defense: 55, overall: 55, fit: 1 };
@@ -432,7 +444,7 @@
     const ga = userHome ? result.ag : result.hg;
     const win = gf > ga, draw = gf === ga;
     const opponentId = userHome ? result.awayId : result.homeId;
-    const opponent = D.CLUB_BY_ID[opponentId];
+    const opponent = D.findClub ? D.findClub(opponentId) : D.CLUB_BY_ID[opponentId];
 
     state.stats.played++;
     state.stats.gf += gf;
@@ -721,8 +733,9 @@
         s.leagueId = found ? found.league.id : 'fr';
       }
       D.setActiveLeague(s.leagueId);
-      if (!D.CLUB_BY_ID[s.clubId]) return null;
+      if (!(D.findClub ? D.findClub(s.clubId) : D.CLUB_BY_ID[s.clubId])) return null;
       if (!s.rounds) s.rounds = roundsFor(D.CLUBS.length);
+      if (!s.cup) s.cup = createCup(s);
       return s;
     } catch (err) {
       console.warn('Chargement impossible', err);
@@ -731,10 +744,170 @@
   }
   function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} }
 
+  /* ── Coupe nationale ────────────────────────────────────── */
+  function cupCountryClubs(country) {
+    const list = [];
+    D.LEAGUES.forEach(league => {
+      if (league.country === country) list.push(...league.clubs);
+    });
+    return list;
+  }
+
+  function createCup(state) {
+    const club = clubOf(state);
+    if (!club) return null;
+    const cupDef = window.EFM.cups ? window.EFM.cups.forCountry(club.country) : null;
+    if (!cupDef) return null;
+
+    const ids = cupCountryClubs(club.country).map(c => c.id);
+    const rng = D.makeRng(((state.season || 2026) * 7919 + ids.length) >>> 0);
+    for (let i = ids.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(rng() * (i + 1));
+      const tmp = ids[i]; ids[i] = ids[j]; ids[j] = tmp;
+    }
+
+    const totalRounds = Math.ceil(Math.log2(Math.max(2, ids.length)));
+    const leagueRounds = roundsOf(state) || 34;
+    const start = 3;
+    const step = Math.max(2, Math.floor((leagueRounds - start - 2) / Math.max(1, totalRounds)));
+    const schedule = [];
+    for (let i = 0; i < totalRounds; i += 1) schedule.push(start + i * step);
+
+    return {
+      id: cupDef.id,
+      name: cupDef.name,
+      country: club.country,
+      twoLegged: cupDef.twoLegged || [],
+      pool: ids,
+      roundIndex: 0,
+      schedule,
+      history: [],
+      winner: null,
+      userOut: false
+    };
+  }
+
+  function pow2floor(n) {
+    let p = 1;
+    while (p * 2 <= n) p *= 2;
+    return p;
+  }
+
+  function cupCurrentMeta(state) {
+    const cup = state.cup;
+    if (!cup || cup.winner) return null;
+    const n = cup.pool.length;
+    if (n < 2) return null;
+    const next = pow2floor(n - 1);
+    const matchCount = n - next;
+    const fixtures = [];
+    for (let i = 0; i < matchCount; i += 1) {
+      fixtures.push({ home: cup.pool[i * 2], away: cup.pool[i * 2 + 1] });
+    }
+    const byes = cup.pool.slice(matchCount * 2);
+    const isPowerOfTwo = (n & (n - 1)) === 0;
+    const label = isPowerOfTwo
+      ? (window.EFM.cups ? window.EFM.cups.labelFor(n) : ('Tour à ' + n))
+      : 'Tour préliminaire';
+    const twoLegged = n === 4 && cup.twoLegged.indexOf('sf') >= 0;
+    const due = (state.round || 0) >= (cup.schedule[cup.roundIndex] || 0);
+    return { label, next, fixtures, byes, twoLegged, due, roundNo: cup.roundIndex, scheduled: cup.schedule[cup.roundIndex] || 0 };
+  }
+
+  function cupUserTie(state) {
+    const meta = cupCurrentMeta(state);
+    if (!meta) return null;
+    const tie = meta.fixtures.find(f => f.home === state.clubId || f.away === state.clubId);
+    if (tie) return { type: 'match', home: tie.home, away: tie.away };
+    if (meta.byes.indexOf(state.clubId) >= 0) return { type: 'bye' };
+    return null;
+  }
+
+  function penaltyWinner(homeId, awayId) {
+    const a = D.findClub ? D.findClub(homeId) : null;
+    const b = D.findClub ? D.findClub(awayId) : null;
+    const diff = ((a ? a.rating : 70) - (b ? b.rating : 70)) * 0.012;
+    return Math.random() < 0.5 + diff ? homeId : awayId;
+  }
+
+  function simulateCupTie(state, homeId, awayId, twoLegged) {
+    const first = simulateMatch(state, homeId, awayId);
+    let hg = first.hg;
+    let ag = first.ag;
+    let legs = null;
+    let result = first;
+
+    if (twoLegged) {
+      const second = simulateMatch(state, awayId, homeId);
+      legs = [
+        { home: homeId, away: awayId, hg: first.hg, ag: first.ag },
+        { home: awayId, away: homeId, hg: second.hg, ag: second.ag }
+      ];
+      hg = first.hg + second.ag;
+      ag = first.ag + second.hg;
+      result = second;
+    }
+
+    let winner = null;
+    let pens = false;
+    if (hg > ag) winner = homeId;
+    else if (ag > hg) winner = awayId;
+    else { winner = penaltyWinner(homeId, awayId); pens = true; }
+
+    return { homeId, awayId, hg, ag, winner, pens, legs, result };
+  }
+
+  function playCupRound(state) {
+    if (!state.cup) return { error: 'Aucune coupe cette saison.' };
+    if (state.cup.winner) return { error: 'La coupe est déjà terminée.' };
+    const meta = cupCurrentMeta(state);
+    if (!meta) return { error: 'Aucun tour disponible.' };
+    if (!meta.due) return { error: 'Ce tour se joue après la journée ' + meta.scheduled + '.' };
+
+    const results = [];
+    const winners = [];
+    meta.fixtures.forEach(tie => {
+      const sim = simulateCupTie(state, tie.home, tie.away, meta.twoLegged);
+      results.push(sim);
+      winners.push(sim.winner);
+    });
+
+    const userResult = results.find(r => r.homeId === state.clubId || r.awayId === state.clubId) || null;
+    if (userResult && userResult.winner !== state.clubId) state.cup.userOut = true;
+
+    state.cup.history.push({
+      label: meta.label,
+      results: results.map(r => ({
+        home: r.homeId, away: r.awayId, hg: r.hg, ag: r.ag,
+        winner: r.winner, pens: r.pens, legs: r.legs
+      }))
+    });
+
+    state.cup.pool = winners.concat(meta.byes);
+    state.cup.roundIndex += 1;
+
+    if (state.cup.pool.length === 1) {
+      state.cup.winner = state.cup.pool[0];
+      const winnerClub = D.findClub ? D.findClub(state.cup.winner) : null;
+      addNews(state, state.cup.name + ' : vainqueur', (winnerClub ? winnerClub.name : 'Le vainqueur') + ' remporte la ' + state.cup.name + '.', state.cup.winner === state.clubId ? 'good' : 'info');
+      if (state.cup.winner === state.clubId) {
+        state.budget += 3000000;
+        addTx(state, 'Prime de vainqueur · ' + state.cup.name, 3000000, 'trophy');
+        state.history.push({ season: state.season, cup: state.cup.name, pos: 1, prize: 3000000 });
+        addNews(state, 'Coupe remportée !', 'Votre club soulève la ' + state.cup.name + '. Le président est ravi.', 'good');
+      }
+    } else if (userResult && userResult.winner === state.clubId) {
+      addNews(state, meta.label + ' de ' + state.cup.name, 'Votre équipe se qualifie pour le tour suivant.', 'good');
+    }
+
+    state.updatedAt = Date.now();
+    return { meta, results, userResult, cup: state.cup };
+  }
+
   /* ── Export ─────────────────────────────────────────────── */
   window.EFM.engine = {
     ROUNDS, roundsFor, roundsOf, SAVE_KEY, TRAINING_FOCUS, FACILITIES,
-    newGame, seasonLabel, objectiveFor,
+    newGame, seasonLabel, objectiveFor, createCup, cupCurrentMeta, cupUserTie, playCupRound,
     playerById, squadOf, clubOf, lineupPlayers, autoLineup, formationOf,
     strengthFor, tableView, userRow, nextFixture, userFixtureForRound, formOf,
     playRound, simulateMatch, newSeason,

@@ -26,14 +26,15 @@ let matchLiveHalfTimer = null;
     finances: ['Finances', 'Budget, salaires et résultats'],
     entrainement: ['Entraînement', 'Faites progresser votre groupe'],
     club: ['Mon club', 'Infrastructures, objectif et histoire'],
+    coupes: ['Coupes', 'Votre parcours dans la coupe nationale'],
     parametres: ['Paramètres', 'Sauvegarde et préférences']
   };
-  const MORE_VIEWS = ['plus', 'transferts', 'classement', 'finances', 'entrainement', 'club', 'parametres'];
+  const MORE_VIEWS = ['plus', 'transferts', 'classement', 'finances', 'entrainement', 'club', 'coupes', 'parametres'];
 
   /* ── Petits helpers ─────────────────────────────────────── */
   const $ = (sel) => document.querySelector(sel);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const clubOf = (id) => D.CLUB_BY_ID[id];
+  const clubOf = (id) => (D.findClub ? D.findClub(id) : D.CLUB_BY_ID[id]);
   let selectedLeagueId = (D.LEAGUES.find(l => l.id === 'fr') || D.LEAGUES[0] || {}).id || 'fr';
   const leagueOf = (s) => (s && D.LEAGUE_BY_ID[s.leagueId]) || D.LEAGUE_BY_ID[selectedLeagueId] || D.LEAGUES[0] || { name: 'Championnat', clubs: D.CLUBS, country: '' };
   const leagueNameOf = (s) => leagueOf(s).name;
@@ -199,6 +200,7 @@ let matchLiveHalfTimer = null;
       case 'finances': renderFinances(); break;
       case 'entrainement': renderEntrainement(); break;
       case 'club': renderClub(); break;
+      case 'coupes': renderCoupes(); break;
       case 'parametres': renderParametres(); break;
     }
   }
@@ -539,6 +541,7 @@ let matchLiveHalfTimer = null;
       ['finances', 'landmark', 'blue', 'Finances', 'Budget, masse salariale et compte de résultat.', money(state.budget) + ' en caisse'],
       ['entrainement', 'dumbbell', 'violet', 'Entraînement', 'Une séance par journée pour faire progresser le groupe.', state.training.usedRound === state.round ? 'Séance déjà effectuée' : 'Séance disponible'],
       ['club', 'shield', 'indigo', 'Mon club', 'Infrastructures, objectif du président et historique.', 'Stade niveau ' + state.facilities.stade],
+      ['coupes', 'trophy', 'amber', 'Coupes', 'Le parcours de votre club dans la coupe nationale.', state.cup ? state.cup.name : 'Coupe nationale'],
       ['parametres', 'settings', 'slate', 'Paramètres', 'Sauvegarde, export et nouvelle carrière.', 'Sauvegarde automatique']
     ];
     const colorMap = {
@@ -715,6 +718,111 @@ let matchLiveHalfTimer = null;
         '<div class="space-y-4"><div class="panel"><div class="panel-head"><div><p class="panel-title">Palmarès du club</p><p class="panel-sub">Vos saisons</p></div></div><div class="px-4 py-2">' + history + '</div></div>' +
           '<div class="panel"><div class="panel-head"><div><p class="panel-title">Infos club</p></div></div><div class="p-4 space-y-2 text-[10px]"><div class="flex justify-between"><span class="text-slate-500">Stade</span><span class="font-semibold text-slate-800 text-right">' + esc(club.stadiumName) + '<br><span class="text-slate-500 font-normal">' + club.stadium.toLocaleString('fr-FR') + ' places</span></span></div><div class="flex justify-between"><span class="text-slate-500">Prix des places</span><span class="font-semibold text-slate-800">' + club.ticket + ' €</span></div><div class="flex justify-between"><span class="text-slate-500">Couleurs</span><span class="font-semibold text-slate-800 inline-flex items-center gap-1"><i class="w-3 h-3 rounded-sm inline-block border border-slate-200" style="background:' + club.c1 + '"></i><i class="w-3 h-3 rounded-sm inline-block border border-slate-200" style="background:' + club.c2 + '"></i></span></div><div class="flex justify-between"><span class="text-slate-500">Championnat</span><span class="font-semibold text-slate-800">' + esc(leagueNameOf(state)) + '</span></div><div class="flex justify-between"><span class="text-slate-500">Saison</span><span class="font-semibold text-slate-800">' + E.seasonLabel(state) + '</span></div></div></div></div>' +
       '</div>';
+  }
+
+  /* ── Coupe nationale ────────────────────────────────────── */
+  function renderCoupes() {
+    const cup = state.cup;
+    if (!cup) {
+      $('#view-coupes').innerHTML = '<div class="panel"><div class="panel-head"><div><p class="panel-title">Coupes</p></div></div><div class="p-5 text-[11px] text-slate-600">Aucune coupe nationale pour ce championnat.</div></div>';
+      return;
+    }
+
+    const meta = E.cupCurrentMeta(state);
+    const tie = E.cupUserTie(state);
+    const winnerClub = cup.winner ? clubOf(cup.winner) : null;
+    const lastRound = cup.history.length ? cup.history[cup.history.length - 1] : null;
+    const status = cup.winner
+      ? (cup.winner === state.clubId ? 'Vainqueur' : 'Terminée')
+      : state.cup.userOut ? 'Éliminé' : 'En course';
+
+    const tieText = tie && tie.type === 'match'
+      ? (tie.home === state.clubId
+          ? 'vs ' + ((clubOf(tie.away) || {}).name || '') + ' · domicile'
+          : '@ ' + ((clubOf(tie.home) || {}).name || '') + ' · extérieur')
+      : tie && tie.type === 'bye' ? 'Exempté à ce tour' : '';
+
+    const canPlay = meta && meta.due && !cup.winner && !state.cup.userOut;
+    const nextLabel = meta ? meta.label : (cup.winner ? 'Terminée' : '—');
+    const scheduleText = meta && !meta.due ? 'Disponible après la journée ' + meta.scheduled : '';
+
+    const fixtures = meta ? meta.fixtures.map(f => {
+      const h = clubOf(f.home);
+      const a = clubOf(f.away);
+      const mine = f.home === state.clubId || f.away === state.clubId;
+      return '<div class="cup-fixture' + (mine ? ' is-me' : '') + '">' +
+        '<span class="cup-fixture__team cup-fixture__team--home">' + esc(h ? h.name : '?') + '</span>' +
+        '<span class="cup-fixture__vs">vs</span>' +
+        '<span class="cup-fixture__team">' + esc(a ? a.name : '?') + '</span>' +
+      '</div>';
+    }).join('') : '';
+
+    const history = cup.history.length
+      ? cup.history.slice().reverse().map(round => {
+        const mine = round.results.find(r => r.home === state.clubId || r.away === state.clubId);
+        let detail = 'Exempté';
+        if (mine) {
+          const homeClub = clubOf(mine.home);
+          const awayClub = clubOf(mine.away);
+          detail = esc((homeClub ? homeClub.name : '') + ' ' + mine.hg + ' - ' + mine.ag + ' ' + (awayClub ? awayClub.name : '')) + (mine.pens ? ' (tab)' : '');
+        }
+        return '<div class="mini-row"><span class="mini-row__tag">' + esc(round.label.slice(0, 9)) + '</span><div class="min-w-0 flex-1"><p class="mini-row__main">' + esc(round.label) + '</p><p class="mini-row__sub">' + detail + '</p></div></div>';
+      }).join('')
+      : '<p class="py-3 text-[10px] text-slate-500">La coupe n\'a pas encore commencé.</p>';
+
+    $('#view-coupes').innerHTML =
+      '<div class="panel mb-4"><div class="p-5">' +
+        '<div class="flex flex-wrap items-start justify-between gap-3">' +
+          '<div>' +
+            '<p class="text-[9px] font-bold uppercase tracking-[.18em] text-amber-700">' + esc(cup.country) + ' · Coupe nationale</p>' +
+            '<h3 class="text-[22px] font-bold mt-1 text-slate-900">' + esc(cup.name) + '</h3>' +
+            '<p class="text-[11px] text-slate-600 mt-1">' + (meta ? 'Tour actuel : ' + esc(meta.label) : (cup.winner ? 'Vainqueur : ' + esc(winnerClub ? winnerClub.name : '') : '')) + '</p>' +
+            (tieText ? '<p class="text-[11px] font-semibold text-slate-800 mt-2">' + esc(tieText) + '</p>' : '') +
+            (scheduleText ? '<p class="text-[10px] text-slate-500 mt-1">' + esc(scheduleText) + '</p>' : '') +
+          '</div>' +
+          '<div class="text-right">' +
+            '<span class="chip-stat bg-slate-100 text-slate-700">' + status + '</span>' +
+            '<div class="mt-3"><button type="button" data-action="play-cup" class="rounded-lg px-4 py-2.5 text-[11px] font-bold transition ' + (canPlay ? 'bg-slate-900 text-white hover:bg-slate-800' : 'bg-slate-100 text-slate-400 cursor-not-allowed') + '" ' + (canPlay ? '' : 'disabled') + '>Jouer le tour</button></div>' +
+          '</div>' +
+        '</div>' +
+      '</div></div>' +
+      '<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">' + (meta ? esc(meta.label) : 'Tableau') + '</p><p class="panel-sub">' + (meta ? meta.fixtures.length + ' matchs' : '') + '</p></div></div><div class="px-4 py-2">' + (fixtures || '<p class="py-2 text-[10px] text-slate-500">Aucun match.</p>') + '</div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Parcours</p><p class="panel-sub">Vos tours joués</p></div></div><div class="px-4 py-1">' + history + '</div></div>' +
+      '</div>';
+  }
+
+  function openCupResult(meta, userResult) {
+    const home = clubOf(userResult.homeId);
+    const away = clubOf(userResult.awayId);
+    const qualified = userResult.winner === state.clubId;
+    const legs = userResult.legs
+      ? '<p class="text-[10px] text-slate-500 mt-2">Aller ' + userResult.legs[0].hg + ' - ' + userResult.legs[0].ag + ' · Retour ' + userResult.legs[1].hg + ' - ' + userResult.legs[1].ag + '</p>'
+      : '';
+
+    $('#match-modal-card').innerHTML =
+      '<div class="result-head ' + (qualified ? 'is-win' : 'is-loss') + '">' +
+        '<p class="result-comp">' + esc(state.cup.name) + ' · ' + esc(meta.label) + '</p>' +
+        '<div class="result-score">' +
+          '<div class="result-team">' + crest(home, 'lg') + '<b>' + esc(home ? home.name : '') + '</b></div>' +
+          '<div class="result-digits"><span>' + userResult.hg + '</span><i>:</i><span>' + userResult.ag + '</span></div>' +
+          '<div class="result-team">' + crest(away, 'lg') + '<b>' + esc(away ? away.name : '') + '</b></div>' +
+        '</div>' +
+        '<p class="result-outcome">' + (qualified ? 'Qualifié' : 'Éliminé') + (userResult.pens ? ' · aux tirs au but' : '') + '</p>' +
+      '</div>' +
+      '<div class="result-body">' + legs +
+        '<button type="button" data-action="match-close" class="result-close">Continuer</button>' +
+      '</div>';
+    showModal('match-modal');
+  }
+
+  function playCupRoundAction() {
+    const out = E.playCupRound(state);
+    if (out.error) { toast(out.error, 'warn'); return; }
+    E.save(state);
+    if (out.userResult) openCupResult(out.meta, out.userResult);
+    else toast('Tour joué — vous êtes exempté.');
+    renderCurrent();
   }
 
   /* ── Paramètres ─────────────────────────────────────────── */
@@ -1323,6 +1431,7 @@ let matchLiveHalfTimer = null;
           case 'squad-filter': squadFilter = actionEl.dataset.filter; renderCurrent(); return;
           case 'toggle-calendar': showAllCalendar = !showAllCalendar; renderCurrent(); return;
           case 'play-match': playMatch(); return;
+          case 'play-cup': playCupRoundAction(); return;
           case 'buy-player': {
             const res = E.buyPlayer(state, actionEl.dataset.pid);
             if (res.error) toast(res.error, 'error');

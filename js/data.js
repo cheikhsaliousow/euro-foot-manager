@@ -104,6 +104,15 @@ window.EFM = window.EFM || {};
   }
 
   function activeLeagueOf() { return activeLeague; }
+
+  function findClub(id) {
+    for (let i = 0; i < LEAGUE_LIST.length; i += 1) {
+      const club = LEAGUE_LIST[i].clubs.find(c => c.id === id);
+      if (club) return club;
+    }
+    return CLUB_BY_ID[id] || null;
+  }
+
   function leagueClubs(id) {
     const league = LEAGUE_BY_ID[id] || activeLeague;
     return league ? league.clubs : [];
@@ -423,7 +432,7 @@ window.EFM = window.EFM || {};
   function ovrClass(o) { return o >= 80 ? 'ovr--elite' : o >= 72 ? 'ovr--good' : o >= 64 ? 'ovr--ok' : 'ovr--low'; }
 
   window.EFM.data = {
-    CLUBS, CLUB_BY_ID, LEAGUES: LEAGUE_LIST, LEAGUE_BY_ID, setActiveLeague, activeLeagueOf, leagueClubs,
+    CLUBS, CLUB_BY_ID, LEAGUES: LEAGUE_LIST, LEAGUE_BY_ID, setActiveLeague, activeLeagueOf, leagueClubs, findClub,
     NAMES, POSITIONS, POS_CAT, NAT_FLAGS, ROLE_NAMES, FORMATIONS,
     makeRng, rnd, pick, generateWorld, buildSquad, ensureProfile, buildAttributes,
     money, moneyFull, posCategory, ovrClass
