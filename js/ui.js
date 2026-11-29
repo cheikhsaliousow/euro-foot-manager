@@ -842,10 +842,10 @@ let matchLiveHalfTimer = null;
       '<div class="ml-head">' +
         '<div class="ml-top"><span class="ml-comp">' + esc(leagueNameOf(state)) + ' · Journée ' + res.fixture.round + '</span><span class="ml-clock" id="ml-clock">0\'</span></div>' +
         '<div class="ml-score">' +
-          '<div class="ml-team">' + crest(home, 'sm') + '<b>' + esc(home.name) + '</b></div>' +
+          '<div class="ml-team">' + crest(home, 'lg') + '<b>' + esc(home.name) + '</b></div>' +
           '<div class="ml-center"><div class="ml-digits"><span id="ml-h">0</span><i>:</i><span id="ml-a">0</span></div>' +
             '<span class="ml-phase" id="ml-phase">1<sup>re</sup> mi-temps</span></div>' +
-          '<div class="ml-team">' + crest(away, 'sm') + '<b>' + esc(away.name) + '</b></div>' +
+          '<div class="ml-team">' + crest(away, 'lg') + '<b>' + esc(away.name) + '</b></div>' +
         '</div>' +
         '<div class="ml-bar"><span id="ml-bar"></span></div>' +
       '</div>' +
