@@ -1418,15 +1418,24 @@ let matchHalfTimer = null;
         }
 
         if (entry === carrier && (!goalScript || goalScript.phase === 'run')) {
-          const pressure = nearestOf(entry, entry.side === 'home' ? 'away' : 'home');
-          let tx = entry.x + d * 7;
-          let ty = entry.y + (50 - entry.y) * 0.18;
-          if (pressure.d < 9 && pressure.entry) {
-            ty += (entry.y >= pressure.entry.y ? 1 : -1) * 9;
-            if (pressure.d < 4) tx = entry.x + d * 2.5;
-          }
-          entry.tx = clamp(tx, 8, 92);
-          entry.ty = clamp(ty, 10, 90);
+          /* Dribble : choisir la direction qui offre le plus d'espace vers le but */
+          const oppSide = entry.side === 'home' ? 'away' : 'home';
+          let bestY = entry.y;
+          let bestScore = -1e9;
+          [-9, -4.5, 0, 4.5, 9].forEach(offset => {
+            const ny = clamp(entry.y + offset, 10, 90);
+            const nx = clamp(entry.x + d * 7, 8, 92);
+            let space = 14;
+            bySide[oppSide].forEach(opp => {
+              const dd = Math.hypot(opp.x - nx, opp.y - ny);
+              if (dd < space) space = dd;
+            });
+            const angle = 1 - Math.abs(ny - 50) / 65;
+            const score = space * 0.9 + angle * 6;
+            if (score > bestScore) { bestScore = score; bestY = ny; }
+          });
+          entry.tx = clamp(entry.x + d * 7, 8, 92);
+          entry.ty = bestY;
           return;
         }
 
