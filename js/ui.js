@@ -19,7 +19,7 @@ let matchLiveHalfTimer = null;
     accueil: ['Tableau de bord', 'Votre club en un coup d\'œil'],
     effectif: ['Effectif', 'Les hommes forts de votre vestiaire'],
     tactique: ['Tactique', 'Composez votre onze et choisissez vos consignes'],
-    matchs: ['Matchs', 'Calendrier, résultats et prochaine rencontre'],
+    matchs: ['Résultats', 'Résultats, forme et prochaine rencontre'],
     calendrier: ['Calendrier', 'Toutes les échéances de la saison'],
     plus: ['Plus', 'Tous les outils du manager'],
     transferts: ['Transferts', 'Recrutez et vendez sur le marché'],
@@ -160,6 +160,8 @@ let matchLiveHalfTimer = null;
     const badge = $('#news-badge');
     badge.textContent = unread;
     badge.classList.toggle('hidden', unread === 0);
+    const gift = document.getElementById('gift-btn');
+    if (gift) gift.classList.toggle('hidden', !(state.seasonOver || (state.awards && state.awards.length)));
   }
 
   /* ── Navigation ─────────────────────────────────────────── */
@@ -559,6 +561,8 @@ let matchLiveHalfTimer = null;
       ['recompenses', 'award', 'amber', 'Récompenses', 'Ballon d\'Or, Golden Boy, Golden Glove et équipe-type.', state.awards && state.awards.length ? 'Saison ' + state.awards[state.awards.length - 1].season : 'Fin de saison'],
       ['parametres', 'settings', 'slate', 'Paramètres', 'Sauvegarde, export et nouvelle carrière.', 'Sauvegarde automatique']
     ];
+    const awardsReady = state.seasonOver || (state.awards && state.awards.length);
+    const visibleCards = cards.filter(c => c[0] !== 'recompenses' || awardsReady);
     const colorMap = {
       emerald: 'bg-emerald-50 text-emerald-700', amber: 'bg-amber-50 text-amber-700',
       blue: 'bg-blue-50 text-blue-700', violet: 'bg-violet-50 text-violet-700',
@@ -566,7 +570,7 @@ let matchLiveHalfTimer = null;
     };
     $('#view-plus').innerHTML =
       '<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">' +
-        cards.map(c => '<button type="button" data-action="nav" data-view="' + c[0] + '" class="hub-card group"><div class="flex items-start justify-between gap-3"><div class="hub-icon ' + colorMap[c[2]] + '"><i data-lucide="' + c[1] + '" class="w-5 h-5"></i></div><i data-lucide="arrow-up-right" class="w-4 h-4 text-slate-300 group-hover:text-slate-600 transition"></i></div><h3 class="text-[14px] font-semibold text-slate-900 mt-4">' + c[3] + '</h3><p class="text-[11px] text-slate-600 mt-1">' + c[4] + '</p><p class="text-[9.5px] font-semibold text-slate-500 mt-2">' + c[5] + '</p></button>').join('') +
+        visibleCards.map(c => '<button type="button" data-action="nav" data-view="' + c[0] + '" class="hub-card group"><div class="flex items-start justify-between gap-3"><div class="hub-icon ' + colorMap[c[2]] + '"><i data-lucide="' + c[1] + '" class="w-5 h-5"></i></div><i data-lucide="arrow-up-right" class="w-4 h-4 text-slate-300 group-hover:text-slate-600 transition"></i></div><h3 class="text-[14px] font-semibold text-slate-900 mt-4">' + c[3] + '</h3><p class="text-[11px] text-slate-600 mt-1">' + c[4] + '</p><p class="text-[9.5px] font-semibold text-slate-500 mt-2">' + c[5] + '</p></button>').join('') +
       '</div>';
   }
 
