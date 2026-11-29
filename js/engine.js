@@ -2483,8 +2483,8 @@
     });
 
     const future = dates.filter(d => d && d > today).sort();
-    const weekAhead = addDays(today, 7);
-    if (weekAhead && (future.length === 0 || weekAhead < future[0])) return weekAhead;
+    const stepAhead = addDays(today, 4);
+    if (stepAhead && (future.length === 0 || stepAhead < future[0])) return stepAhead;
     return future[0] || null;
   }
 
