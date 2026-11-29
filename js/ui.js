@@ -11,6 +11,8 @@
   let currentView = 'accueil';
   let selectedClubId = null;
   let showAllCalendar = false;
+let matchLiveTimer = null;
+let matchLiveHalfTimer = null;
   let squadFilter = 'all';
   
   const VIEWS = {
@@ -819,71 +821,182 @@
       renderHeader();
       return;
     }
-    openMatchResult(res);
+    openMatchLive(res);
     renderHeader();
   }
 
-  /* ── Résultat du match ─────────────────────────────────── */
-  function openMatchResult(res) {
+  /* ── Match en direct (score + chrono + fil, sans terrain) ── */
+  function openMatchLive(res) {
     const home = clubOf(res.fixture.home);
     const away = clubOf(res.fixture.away);
     const result = res.result;
     const userHome = res.userHome;
-    const gf = userHome ? result.hg : result.ag;
-    const ga = userHome ? result.ag : result.hg;
-    const outcome = gf > ga ? 'Victoire' : gf === ga ? 'Match nul' : 'Défaite';
+    const SPEED = 150;
+    const HALF_PAUSE = 2200;
     const events = result.events.slice().sort((a, b) => a.min - b.min);
-    const goals = events.filter(e => e.type === 'goal');
-    const cards = events.filter(e => e.type === 'yellow' || e.type === 'red');
-    const lineup = (userHome ? result.homeLineup : result.awayLineup) || [];
 
-    const goalsHtml = goals.length
-      ? goals.map(e => '<li><b>' + e.min + "'</b><span>" + esc(e.playerName) + (e.assistName ? ' <em>(passe de ' + esc(e.assistName) + ')</em>' : '') + '</span><i>' + (e.side === 'home' ? esc(home.short) : esc(away.short)) + '</i></li>').join('')
-      : '<li class="is-empty">Aucun but dans ce match.</li>';
+    let idx = 0, minute = 0, sh = 0, sa = 0, htDone = false, finished = false;
 
-    const goalsBy = {};
-    const assistsBy = {};
-    const cardsBy = {};
-    events.forEach(event => {
-      if (event.type === 'goal' && event.playerId) goalsBy[event.playerId] = (goalsBy[event.playerId] || 0) + 1;
-      if (event.type === 'goal' && event.assistName) assistsBy[event.assistName] = (assistsBy[event.assistName] || 0) + 1;
-      if (event.playerId && (event.type === 'yellow' || event.type === 'red')) cardsBy[event.playerId] = (cardsBy[event.playerId] || 0) + 1;
-    });
-    const notes = lineup.filter(Boolean).map(player => {
-      let note = 6.1 + 1.1 * (goalsBy[player.id] || 0) + 0.6 * (assistsBy[player.name] || 0) - 0.4 * (cardsBy[player.id] || 0);
-      note += gf > ga ? 0.4 : gf === ga ? 0.15 : -0.2;
-      note += Math.random() * 0.5 - 0.25;
-      return { name: player.name, note: Math.max(4, Math.min(10, note)) };
-    }).sort((a, b) => b.note - a.note);
-
-    const notesHtml = notes.length
-      ? '<p class="result-title">Notes · Homme du match : ' + esc(notes[0].name) + ' (' + notes[0].note.toFixed(1) + ')</p><div class="result-notes">' +
-        notes.map(item => '<span><b>' + item.note.toFixed(1) + '</b>' + esc(item.name) + '</span>').join('') + '</div>'
-      : '';
-
-    $('#match-modal-card').innerHTML =
-      '<div class="result-head' + (gf > ga ? ' is-win' : gf === ga ? ' is-draw' : ' is-loss') + '">' +
-        '<p class="result-comp">' + esc(leagueNameOf(state)) + ' · Journée ' + res.fixture.round + '</p>' +
-        '<div class="result-score">' +
-          '<div class="result-team">' + crest(home, 'lg') + '<b>' + esc(home.name) + '</b></div>' +
-          '<div class="result-digits"><span>' + result.hg + '</span><i>:</i><span>' + result.ag + '</span></div>' +
-          '<div class="result-team">' + crest(away, 'lg') + '<b>' + esc(away.name) + '</b></div>' +
+    const card = $('#match-modal-card');
+    card.innerHTML =
+      '<div class="ml-head">' +
+        '<div class="ml-top"><span class="ml-comp">' + esc(leagueNameOf(state)) + ' · Journée ' + res.fixture.round + '</span><span class="ml-clock" id="ml-clock">0\'</span></div>' +
+        '<div class="ml-score">' +
+          '<div class="ml-team">' + crest(home, 'lg') + '<b>' + esc(home.name) + '</b></div>' +
+          '<div class="ml-digits"><span id="ml-h">0</span><i>:</i><span id="ml-a">0</span></div>' +
+          '<div class="ml-team">' + crest(away, 'lg') + '<b>' + esc(away.name) + '</b></div>' +
         '</div>' +
-        '<p class="result-outcome">' + outcome + ' ' + gf + ' - ' + ga + '</p>' +
+        '<div class="ml-phase" id="ml-phase">1<sup>re</sup> mi-temps</div>' +
+        '<div class="ml-bar"><span id="ml-bar"></span></div>' +
       '</div>' +
-      '<div class="result-body">' +
-        '<div class="result-stats">' +
-          '<div><span>Buts</span><b>' + result.hg + ' - ' + result.ag + '</b></div>' +
-          '<div><span>xG</span><b>' + result.xgH.toFixed(1) + ' - ' + result.xgA.toFixed(1) + '</b></div>' +
-          '<div><span>Cartons</span><b>' + cards.length + '</b></div>' +
+      '<div class="ml-body">' +
+        '<p class="ml-title">Fil du match</p>' +
+        '<div class="ml-feed" id="ml-feed"><p class="ml-empty">Coup d\'envoi…</p></div>' +
+        '<div id="ml-summary" class="ml-summary hidden"></div>' +
+        '<div id="ml-notes" class="ml-notes hidden"></div>' +
+        '<div class="ml-actions">' +
+          '<button type="button" id="ml-skip" class="ml-btn ml-btn--ghost">Passer au résultat</button>' +
+          '<button type="button" id="ml-close" class="ml-btn ml-btn--solid hidden" data-action="match-close">Retour au vestiaire</button>' +
         '</div>' +
-        '<p class="result-title">Buteurs</p>' +
-        '<ul class="result-goals">' + goalsHtml + '</ul>' +
-        notesHtml +
-        '<button type="button" data-action="match-close" class="result-close">Retour au vestiaire</button>' +
       '</div>';
 
     showModal('match-modal');
+
+    const feed = $('#ml-feed');
+    const clockEl = $('#ml-clock');
+    const scoreH = $('#ml-h');
+    const scoreA = $('#ml-a');
+    const phaseEl = $('#ml-phase');
+    const bar = $('#ml-bar');
+
+    const pushRow = (html, kind) => {
+      const empty = feed.querySelector('.ml-empty');
+      if (empty) empty.remove();
+      const row = document.createElement('div');
+      row.className = 'ml-row' + (kind ? ' ml-row--' + kind : '');
+      row.innerHTML = html;
+      feed.appendChild(row);
+      feed.scrollTop = feed.scrollHeight;
+    };
+
+    const pop = (el) => {
+      el.classList.remove('is-pop');
+      void el.offsetWidth;
+      el.classList.add('is-pop');
+    };
+
+    const syncScore = () => {
+      scoreH.textContent = String(sh);
+      scoreA.textContent = String(sa);
+    };
+
+    const handle = (event) => {
+      const sideShort = event.side === 'home' ? home.short : away.short;
+      if (event.type === 'goal') {
+        if (event.side === 'home') { sh += 1; pop(scoreH); } else { sa += 1; pop(scoreA); }
+        syncScore();
+        pushRow('<b>' + event.min + "'</b><span>⚽ " + esc(event.playerName) + (event.assistName ? ' <em style="font-style:normal;color:#94a3b8">(' + esc(event.assistName) + ')</em>' : '') + '</span><em>' + sideShort + '</em>', 'goal');
+      } else if (event.type === 'yellow') {
+        pushRow('<b>' + event.min + "'</b><span>🟨 " + esc(event.playerName) + '</span><em>' + sideShort + '</em>', 'card');
+      } else if (event.type === 'red') {
+        pushRow('<b>' + event.min + "'</b><span>🟥 " + esc(event.playerName) + '</span><em>' + sideShort + '</em>', 'red');
+      } else {
+        pushRow('<b>' + event.min + "'</b><span>🚑 " + esc(event.playerName) + '</span><em>' + sideShort + '</em>', 'injury');
+      }
+    };
+
+    const applyUntil = (target) => {
+      while (idx < events.length && events[idx].min <= target) handle(events[idx++]);
+    };
+
+    const stopTimers = () => {
+      if (matchLiveTimer) { clearInterval(matchLiveTimer); matchLiveTimer = null; }
+      if (matchLiveHalfTimer) { clearTimeout(matchLiveHalfTimer); matchLiveHalfTimer = null; }
+    };
+
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      stopTimers();
+      minute = 90;
+      applyUntil(90);
+      clockEl.textContent = "90'";
+      bar.style.width = '100%';
+      phaseEl.textContent = 'Terminé';
+      phaseEl.className = 'ml-phase is-over';
+
+      const gf = userHome ? result.hg : result.ag;
+      const ga = userHome ? result.ag : result.hg;
+      const outcome = gf > ga ? 'Victoire' : gf === ga ? 'Match nul' : 'Défaite';
+
+      const summary = $('#ml-summary');
+      summary.innerHTML = '<b>' + outcome + ' ' + gf + ' - ' + ga + '</b><span>xG ' + result.xgH.toFixed(1) + ' - ' + result.xgA.toFixed(1) + '</span>';
+      summary.classList.add(gf > ga ? 'is-win' : gf === ga ? 'is-draw' : 'is-loss');
+      summary.classList.remove('hidden');
+
+      const lineup = (userHome ? result.homeLineup : result.awayLineup) || [];
+      const goalsBy = {};
+      const assistsBy = {};
+      const cardsBy = {};
+      result.events.forEach(event => {
+        if (event.type === 'goal' && event.playerId) goalsBy[event.playerId] = (goalsBy[event.playerId] || 0) + 1;
+        if (event.type === 'goal' && event.assistName) assistsBy[event.assistName] = (assistsBy[event.assistName] || 0) + 1;
+        if (event.playerId && (event.type === 'yellow' || event.type === 'red')) cardsBy[event.playerId] = (cardsBy[event.playerId] || 0) + 1;
+      });
+      const notes = lineup.filter(Boolean).map(player => {
+        let note = 6.1 + 1.1 * (goalsBy[player.id] || 0) + 0.6 * (assistsBy[player.name] || 0) - 0.4 * (cardsBy[player.id] || 0);
+        note += gf > ga ? 0.4 : gf === ga ? 0.15 : -0.2;
+        note += Math.random() * 0.5 - 0.25;
+        return { name: player.name, note: Math.max(4, Math.min(10, note)) };
+      }).sort((a, b) => b.note - a.note);
+
+      const notesEl = $('#ml-notes');
+      if (notes.length) {
+        notesEl.innerHTML = '<p class="ml-notes-title">Notes · Homme du match : ' + esc(notes[0].name) + ' (' + notes[0].note.toFixed(1) + ')</p>' +
+          notes.map(item => '<span><b>' + item.note.toFixed(1) + '</b>' + esc(item.name) + '</span>').join('');
+        notesEl.classList.remove('hidden');
+      }
+
+      $('#ml-skip').classList.add('hidden');
+      $('#ml-close').classList.remove('hidden');
+      renderHeader();
+    };
+
+    const tick = () => {
+      if (finished || minute >= 90) return;
+      minute += 1;
+      clockEl.textContent = minute + "'";
+      bar.style.width = (minute / 90 * 100) + '%';
+      applyUntil(minute);
+
+      if (minute >= 45 && !htDone) {
+        htDone = true;
+        if (matchLiveTimer) { clearInterval(matchLiveTimer); matchLiveTimer = null; }
+        phaseEl.textContent = 'Mi-temps';
+        phaseEl.className = 'ml-phase is-half';
+        pushRow('<b>45\'</b><span>Mi-temps — ' + sh + ' : ' + sa + '</span>', 'break');
+        matchLiveHalfTimer = setTimeout(() => {
+          matchLiveHalfTimer = null;
+          if ($('#match-modal').classList.contains('hidden')) return;
+          phaseEl.textContent = '2e mi-temps';
+          phaseEl.className = 'ml-phase';
+          matchLiveTimer = setInterval(tick, SPEED);
+        }, HALF_PAUSE);
+        return;
+      }
+
+      if (minute >= 90) finish();
+    };
+
+    $('#ml-skip').onclick = finish;
+    $('#ml-close').onclick = () => {
+      stopTimers();
+      hideModal('match-modal');
+      renderCurrent();
+    };
+
+    matchLiveTimer = setInterval(tick, SPEED);
+    tick();
   }
 
   /* ── Nouvelles ──────────────────────────────────────────── */
@@ -1228,6 +1341,8 @@
             }
             return;
           case 'match-close':
+            if (matchLiveTimer) { clearInterval(matchLiveTimer); matchLiveTimer = null; }
+            if (matchLiveHalfTimer) { clearTimeout(matchLiveHalfTimer); matchLiveHalfTimer = null; }
             hideModal('match-modal');
             renderCurrent();
             return;
@@ -1241,6 +1356,8 @@
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       if (!$('#match-modal').classList.contains('hidden')) {
+        if (matchLiveTimer) { clearInterval(matchLiveTimer); matchLiveTimer = null; }
+        if (matchLiveHalfTimer) { clearTimeout(matchLiveHalfTimer); matchLiveHalfTimer = null; }
         hideModal('match-modal');
         renderCurrent();
       } else if (!$('#player-modal').classList.contains('hidden')) hideModal('player-modal');
