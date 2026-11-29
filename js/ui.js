@@ -439,6 +439,38 @@ let matchLiveHalfTimer = null;
   let advanceTimer = null;
   let advanceIso = null;
 
+  function ribbonEventInfo(list) {
+    if (!list.length) return null;
+    const order = { league: 0, ucl: 1, uel: 2, cup: 3, supercup: 4, mercato: 5, break: 6 };
+    const sorted = list.slice().sort((a, b) => (order[a.type] == null ? 9 : order[a.type]) - (order[b.type] == null ? 9 : order[b.type]));
+    const main = sorted[0];
+    const typeLabels = { league: 'CHAMP.', cup: 'COUPE', ucl: 'LDC', uel: 'UEL', supercup: 'SUPERC.', mercato: 'MERCATO', break: 'TRÊVE' };
+    let detail = main.detail || main.label || '';
+    if (main.type === 'league') {
+      const fx = state.fixtures.find(f => f.round === main.round && (f.home === state.clubId || f.away === state.clubId));
+      if (fx && fx.played) {
+        const userHome = fx.home === state.clubId;
+        const gf = userHome ? fx.hg : fx.ag;
+        const ga = userHome ? fx.ag : fx.hg;
+        detail = gf + '-' + ga + ' ' + detail;
+      }
+      if (!fx && main.detail) detail = main.detail;
+    } else if (main.type === 'ucl' || main.type === 'uel') {
+      detail = detail.replace('Phase de ligue · ', '').replace('Phase de ligue', 'Ligue');
+    } else if (main.type === 'mercato') {
+      detail = detail.indexOf('Ouverture') === 0 ? 'Ouverture' : detail.indexOf('Fermeture') === 0 ? 'Fermeture' : detail;
+    } else if (main.type === 'break') {
+      detail = 'Internationale';
+    }
+    return {
+      type: main.type,
+      typeLabel: typeLabels[main.type] || 'INFO',
+      detail,
+      extra: sorted.length - 1,
+      title: main.label + (main.detail ? ' · ' + main.detail : '')
+    };
+  }
+
   function ribbonHTML(centerISO, activeISO) {
     const active = activeISO || E.todayISO(state);
     const events = E.calendarEvents(state);
@@ -453,12 +485,14 @@ let matchLiveHalfTimer = null;
       const iso = E.addDays(centerISO, i);
       const date = E.parseISO(iso);
       const list = byDate[iso] || [];
-      const dots = list.slice(0, 3).map(e => '<i class="ribbon-dot ribbon-dot--' + e.type + '"></i>').join('');
-      html += '<div class="ribbon-day' + (iso === active ? ' is-today' : '') + '">' +
+      const info = ribbonEventInfo(list);
+      html += '<button type="button" class="ribbon-day' + (iso === active ? ' is-today' : '') + (info ? ' has-event' : '') + '" data-action="open-cal-day" data-date="' + iso + '" title="' + esc(info ? info.title : E.fmtDateLong(iso)) + '">' +
         '<span class="ribbon-wd">' + weekdays[date.getUTCDay()] + '</span>' +
         '<span class="ribbon-num">' + date.getUTCDate() + '</span>' +
-        '<span class="ribbon-dots">' + dots + '</span>' +
-      '</div>';
+        (info
+          ? '<span class="ribbon-info"><span class="ribbon-type ribbon-type--' + info.type + '">' + esc(info.typeLabel) + '</span><span class="ribbon-detail">' + esc(info.detail) + (info.extra > 0 ? ' <b>+' + info.extra + '</b>' : '') + '</span></span>'
+          : '<span class="ribbon-none">Libre</span>') +
+      '</button>';
     }
     return html;
   }
@@ -3522,6 +3556,12 @@ let matchLiveHalfTimer = null;
           case 'open-sale': openSale(actionEl.dataset.pid); return;
           case 'accept-sale': acceptSale(Number(actionEl.dataset.index)); return;
           case 'sale-close': hideModal('sale-modal'); return;
+          case 'open-cal-day':
+            calMonth = actionEl.dataset.date.slice(0, 7);
+            calSelected = actionEl.dataset.date;
+            showView('calendrier');
+            renderCurrent();
+            return;
           case 'cal-prev': calShiftMonth(-1); renderCurrent(); return;
           case 'cal-next': calShiftMonth(1); renderCurrent(); return;
           case 'cal-today': calMonth = E.todayISO(state).slice(0, 7); calSelected = null; renderCurrent(); return;

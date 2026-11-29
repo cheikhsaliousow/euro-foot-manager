@@ -496,27 +496,75 @@
 .ribbon-day {
   flex: 1;
   min-width: 0;
-  padding: 4px 0;
+  min-height: 58px;
+  padding: 5px 4px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   border: 1px solid #eef2f7;
-  border-radius: 8px;
+  border-radius: 9px;
   background: #fff;
+  color: inherit;
+  font: inherit;
   text-align: center;
+  cursor: pointer;
   transition: background .15s, border-color .15s;
 }
+.ribbon-day:hover { border-color: #cbd5e1; background: #f8fafc; }
+.ribbon-day:focus-visible { outline: 2px solid #94a3b8; outline-offset: 1px; }
 .ribbon-day.is-today { background: #0f172a; border-color: #0f172a; }
+.ribbon-day.is-today:hover { background: #1e293b; }
 .ribbon-wd { display: block; font-size: 7px; font-weight: 800; letter-spacing: .05em; color: #94a3b8; }
 .ribbon-day.is-today .ribbon-wd { color: #cbd5e1; }
 .ribbon-num { display: block; margin-top: 1px; font-size: 11px; font-weight: 700; color: #334155; }
 .ribbon-day.is-today .ribbon-num { color: #fff; }
-.ribbon-dots { display: flex; justify-content: center; gap: 2px; height: 5px; margin-top: 2px; }
-.ribbon-dot { display: inline-block; width: 4px; height: 4px; border-radius: 999px; background: #cbd5e1; }
-.ribbon-dot--league { background: #334155; }
-.ribbon-dot--cup { background: #d97706; }
-.ribbon-dot--ucl { background: #2563eb; }
-.ribbon-dot--uel { background: #4f46e5; }
-.ribbon-dot--supercup { background: #7c3aed; }
-.ribbon-dot--mercato { background: #e11d48; }
-.ribbon-dot--break { background: #0891b2; }
+.ribbon-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  margin-top: 3px;
+}
+.ribbon-type {
+  display: inline-block;
+  padding: 1px 3px;
+  border-radius: 3px;
+  background: #f1f5f9;
+  color: #64748b;
+  font-size: 6px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  white-space: nowrap;
+}
+.ribbon-type--league { background: #e2e8f0; color: #334155; }
+.ribbon-type--cup { background: #fef3c7; color: #92400e; }
+.ribbon-type--ucl { background: #dbeafe; color: #1d4ed8; }
+.ribbon-type--uel { background: #e0e7ff; color: #4338ca; }
+.ribbon-type--supercup { background: #ede9fe; color: #6d28d9; }
+.ribbon-type--mercato { background: #ffe4e6; color: #be123c; }
+.ribbon-type--break { background: #cffafe; color: #0e7490; }
+.ribbon-detail {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 7px;
+  font-weight: 600;
+  color: #475569;
+}
+.ribbon-detail b { font-size: 6.5px; color: #94a3b8; }
+.ribbon-none { margin-top: 2px; font-size: 6.5px; font-weight: 600; color: #cbd5e1; }
+.ribbon-day.is-today .ribbon-type { background: rgba(255, 255, 255, .14); color: #e2e8f0; }
+.ribbon-day.is-today .ribbon-detail { color: #e2e8f0; }
+.ribbon-day.is-today .ribbon-detail b { color: #94a3b8; }
+.ribbon-day.is-today .ribbon-none { color: #64748b; }
+
+@media (max-width: 640px) {
+  .ribbon-track { overflow-x: auto; padding-bottom: 2px; }
+  .ribbon-day { flex: 0 0 96px; }
+}
 
 /* Drapeaux des nationalités */
 .flag-icon {
