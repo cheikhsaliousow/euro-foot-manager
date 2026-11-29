@@ -515,6 +515,48 @@
   }
 
   /* ── Fin de saison / nouvelle saison ────────────────────── */
+  function computeAwards(state) {
+    const leagueIds = D.CLUBS.map(c => c.id);
+    const players = state.players.filter(p => p.apps > 0 && leagueIds.indexOf(p.clubId) >= 0);
+    const avg = p => p.ratingSum / Math.max(1, p.apps);
+    const byRating = players.slice().sort((a, b) => avg(b) - avg(a) || b.goals - a.goals);
+    const info = p => p ? {
+      id: p.id,
+      name: p.name,
+      pos: p.pos,
+      clubId: p.clubId,
+      rating: Math.round(avg(p) * 10) / 10,
+      goals: p.goals,
+      assists: p.assists
+    } : null;
+
+    const outfield = players.filter(p => p.posCat !== 'GK');
+    const scoreOf = p => avg(p) + p.goals * 0.12 + p.assists * 0.08;
+    const mvp = outfield.slice().sort((a, b) => scoreOf(b) - scoreOf(a))[0] || byRating[0] || null;
+    const scorer = players.slice().sort((a, b) => b.goals - a.goals || avg(b) - avg(a))[0] || null;
+    const assister = outfield.slice().sort((a, b) => b.assists - a.assists || avg(b) - avg(a))[0] || null;
+    const young = players.filter(p => p.age <= 21).sort((a, b) => avg(b) - avg(a))[0] || null;
+    const keeper = players.filter(p => p.posCat === 'GK').sort((a, b) => avg(b) - avg(a))[0] || null;
+    const bestOf = (cat, count) => players.filter(p => p.posCat === cat).sort((a, b) => avg(b) - avg(a)).slice(0, count);
+
+    const team = [];
+    if (keeper) team.push(info(keeper));
+    ['DEF', 'MIL', 'ATT'].forEach(cat => {
+      const count = cat === 'DEF' ? 4 : 3;
+      bestOf(cat, count).forEach(p => team.push(info(p)));
+    });
+
+    return {
+      season: state.season,
+      mvp: info(mvp),
+      scorer: info(scorer),
+      assister: info(assister),
+      young: info(young),
+      keeper: info(keeper),
+      team: team.filter(Boolean)
+    };
+  }
+
   function endSeason(state) {
     if (state.seasonOver) return;
     state.seasonOver = true;
@@ -537,6 +579,18 @@
     if (me.pos > table.length - 3) {
       addNews(state, 'Assemblée générale tendue', 'Le conseil d\'administration attend une réaction immédiate la saison prochaine.', 'bad');
     }
+
+    const awards = computeAwards(state);
+    state.awards = state.awards || [];
+    state.awards.push(awards);
+    addNews(
+      state,
+      'Palmarès de la saison',
+      'Ballon d\'Or : ' + (awards.mvp ? awards.mvp.name : '—') +
+        ' · Meilleur buteur : ' + (awards.scorer ? awards.scorer.name + ' (' + awards.scorer.goals + ')' : '—') +
+        ' · Meilleur gardien : ' + (awards.keeper ? awards.keeper.name : '—') + '.',
+      'info'
+    );
   }
 
   function newSeason(state) {
@@ -1231,7 +1285,7 @@
   /* ── Export ─────────────────────────────────────────────── */
   window.EFM.engine = {
     ROUNDS, roundsFor, roundsOf, SAVE_KEY, TRAINING_FOCUS, FACILITIES,
-    newGame, seasonLabel, objectiveFor, createCup, cupCurrentMeta, cupUserTie, playCupRound, createEurope, createEuropa, europeTable, europeMeta, europeUserMatch, playEuropeRound, europaTable, europaMeta, europaUserMatch, playEuropaRound, superCupInfo, playSuperCup,
+    newGame, seasonLabel, objectiveFor, computeAwards, createCup, cupCurrentMeta, cupUserTie, playCupRound, createEurope, createEuropa, europeTable, europeMeta, europeUserMatch, playEuropeRound, europaTable, europaMeta, europaUserMatch, playEuropaRound, superCupInfo, playSuperCup,
     playerById, squadOf, clubOf, lineupPlayers, autoLineup, formationOf,
     strengthFor, tableView, userRow, nextFixture, userFixtureForRound, formOf,
     playRound, simulateMatch, newSeason,

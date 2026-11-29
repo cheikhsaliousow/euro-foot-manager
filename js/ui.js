@@ -28,9 +28,10 @@ let matchLiveHalfTimer = null;
     club: ['Mon club', 'Infrastructures, objectif et histoire'],
     coupes: ['Coupes', 'Votre parcours dans la coupe nationale'],
     europe: ['Europe', 'La Ligue des champions, journée après journée'],
+    recompenses: ['Récompenses', 'Le palmarès de la saison'],
     parametres: ['Paramètres', 'Sauvegarde et préférences']
   };
-  const MORE_VIEWS = ['plus', 'transferts', 'classement', 'finances', 'entrainement', 'club', 'coupes', 'europe', 'parametres'];
+  const MORE_VIEWS = ['plus', 'transferts', 'classement', 'finances', 'entrainement', 'club', 'coupes', 'europe', 'recompenses', 'parametres'];
 
   /* ── Petits helpers ─────────────────────────────────────── */
   const $ = (sel) => document.querySelector(sel);
@@ -203,6 +204,7 @@ let matchLiveHalfTimer = null;
       case 'club': renderClub(); break;
       case 'coupes': renderCoupes(); break;
       case 'europe': renderEurope(); break;
+      case 'recompenses': renderRecompenses(); break;
       case 'parametres': renderParametres(); break;
     }
   }
@@ -545,6 +547,7 @@ let matchLiveHalfTimer = null;
       ['club', 'shield', 'indigo', 'Mon club', 'Infrastructures, objectif du président et historique.', 'Stade niveau ' + state.facilities.stade],
       ['coupes', 'trophy', 'amber', 'Coupes', 'Le parcours de votre club dans la coupe nationale.', state.cup ? state.cup.name : 'Coupe nationale'],
       ['europe', 'globe', 'blue', 'Europe', 'La Ligue des champions : phase de ligue et phase finale.', state.europe ? (state.europe.stage === 'league' ? 'Journée ' + (state.europe.matchday + 1) + ' / 8' : state.europe.stage === 'done' ? 'Terminée' : 'Phase finale') : 'Ligue des champions'],
+      ['recompenses', 'award', 'amber', 'Récompenses', 'Ballon d\'Or, Golden Boy, Golden Glove et équipe-type.', state.awards && state.awards.length ? 'Saison ' + state.awards[state.awards.length - 1].season : 'Fin de saison'],
       ['parametres', 'settings', 'slate', 'Paramètres', 'Sauvegarde, export et nouvelle carrière.', 'Sauvegarde automatique']
     ];
     const colorMap = {
@@ -979,6 +982,48 @@ let matchLiveHalfTimer = null;
     if (out.userResult) openTieResult(state.cup.name, out.meta.label, out.userResult, true);
     else toast('Tour joué — vous êtes exempté.');
     renderCurrent();
+  }
+
+  /* ── Récompenses de fin de saison ──────────────────────── */
+  function renderRecompenses() {
+    let awards = state.awards && state.awards.length ? state.awards[state.awards.length - 1] : null;
+    if (!awards && state.seasonOver && E.computeAwards) {
+      awards = E.computeAwards(state);
+      state.awards = [awards];
+      E.save(state);
+    }
+
+    if (!awards) {
+      $('#view-recompenses').innerHTML = '<div class="panel"><div class="panel-head"><div><p class="panel-title">Récompenses</p><p class="panel-sub">Palmarès de la saison</p></div></div><div class="p-5 text-[11px] text-slate-600">Terminez une saison pour découvrir le Ballon d\'Or, le Golden Boy, le Golden Glove et l\'équipe-type.</div></div>';
+      return;
+    }
+
+    const clubName = id => ((clubOf(id) || {}).name || '—');
+    const card = (label, player, sub) => player
+      ? '<div class="award-card"><p class="award-card__label">' + label + '</p><p class="award-card__name">' + esc(player.name) + '</p><p class="award-card__meta">' + esc(clubName(player.clubId)) + ' · ' + esc(player.pos) + '</p>' + (sub ? '<p class="award-card__value">' + sub + '</p>' : '') + '</div>'
+      : '<div class="award-card"><p class="award-card__label">' + label + '</p><p class="award-card__meta">Non attribué</p></div>';
+
+    const cards =
+      card('Ballon d\'Or', awards.mvp, 'Note ' + (awards.mvp ? awards.mvp.rating : '')) +
+      card('Golden Boy', awards.young, awards.young ? 'Note ' + awards.young.rating : '') +
+      card('Golden Glove', awards.keeper, awards.keeper ? 'Note ' + awards.keeper.rating : '') +
+      card('Meilleur buteur', awards.scorer, awards.scorer ? awards.scorer.goals + ' buts' : '') +
+      card('Meilleur passeur', awards.assister, awards.assister ? awards.assister.assists + ' passes' : '');
+
+    const team = awards.team && awards.team.length
+      ? awards.team.map(player => '<div class="mini-row"><span class="mini-row__tag">' + esc(player.pos) + '</span><div class="min-w-0 flex-1"><p class="mini-row__main truncate">' + esc(player.name) + '</p><p class="mini-row__sub">' + esc(clubName(player.clubId)) + '</p></div><span class="text-[10px] font-bold text-slate-900">' + player.rating.toFixed(1) + '</span></div>').join('')
+      : '<p class="py-2 text-[10px] text-slate-500">Équipe-type indisponible.</p>';
+
+    const history = state.awards.slice().reverse().map(item =>
+      '<div class="mini-row"><span class="mini-row__tag">S' + item.season + '</span><div class="min-w-0 flex-1"><p class="mini-row__main">' + esc(item.mvp ? item.mvp.name : '—') + '</p><p class="mini-row__sub">Ballon d\'Or · ' + esc(item.scorer ? item.scorer.name : '—') + ' meilleur buteur</p></div></div>'
+    ).join('');
+
+    $('#view-recompenses').innerHTML =
+      '<div class="panel mb-4"><div class="panel-head"><div><p class="panel-title">Palmarès · Saison ' + awards.season + '</p><p class="panel-sub">Les meilleurs de la saison</p></div></div><div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 p-4">' + cards + '</div></div>' +
+      '<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Équipe-type</p><p class="panel-sub">4-3-3 de la saison</p></div></div><div class="px-4 py-1">' + team + '</div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Historique</p><p class="panel-sub">Les Ballons d\'Or du club et du championnat</p></div></div><div class="px-4 py-1">' + (history || '<p class="py-2 text-[10px] text-slate-500">Aucun historique.</p>') + '</div></div>' +
+      '</div>';
   }
 
   /* ── Paramètres ─────────────────────────────────────────── */
