@@ -292,28 +292,28 @@ let matchLiveHalfTimer = null;
 
     const hero =
       '<div class="hero p-5 md:p-6 mb-4 fade-up">' +
-        '<div class="relative z-[1] flex flex-wrap items-start gap-4 md:gap-6">' +
-          crest(club, 'xl') +
-          '<div class="min-w-[180px] flex-1">' +
-            '<p class="text-[9px] font-bold uppercase tracking-[.2em] text-amber-300">Saison ' + E.seasonLabel(state) + ' · ' + (state.seasonOver ? 'Terminée' : 'Journée ' + Math.min(state.round + 1, E.roundsOf(state)) + ' / ' + E.roundsOf(state)) + '</p>' +
-            '<h3 class="text-[22px] md:text-[26px] leading-tight font-bold mt-1">' + esc(club.name) + '</h3>' +
-            '<p class="text-[11px] text-slate-300 mt-1">' + esc(club.stadiumName) + ' · ' + club.stadium.toLocaleString('fr-FR') + ' places · ' + esc(leagueNameOf(state)) + '</p>' +
-            '<div class="flex flex-wrap items-center gap-1.5 mt-3">' +
-              '<span class="inline-flex items-center gap-1 rounded-full bg-white/10 border border-white/10 px-2.5 py-1 text-[9.5px] font-semibold text-slate-200"><i data-lucide="user-round" class="w-3 h-3"></i>' + esc(state.manager) + '</span>' +
-              '<span class="inline-flex items-center gap-1 rounded-full bg-amber-400/15 border border-amber-400/30 px-2.5 py-1 text-[9.5px] font-semibold text-amber-200"><i data-lucide="target" class="w-3 h-3"></i> Objectif : ' + objective.label + '</span>' +
-              '<span class="inline-flex items-center gap-1 rounded-full bg-white/10 border border-white/10 px-2.5 py-1 text-[9.5px] font-semibold text-slate-200"><i data-lucide="shield" class="w-3 h-3"></i> Réputation ' + state.reputation + '</span>' +
+        '<div class="hero-top">' +
+          crest(club, 'lg') +
+          '<div class="hero-id">' +
+            '<p class="hero-eyebrow">Saison ' + E.seasonLabel(state) + ' · ' + (state.seasonOver ? 'Terminée' : 'Journée ' + Math.min(state.round + 1, E.roundsOf(state)) + ' / ' + E.roundsOf(state)) + '</p>' +
+            '<h3 class="hero-name">' + esc(club.name) + '</h3>' +
+            '<p class="hero-meta">' + esc(club.stadiumName) + ' · ' + club.stadium.toLocaleString('fr-FR') + ' places · ' + esc(leagueNameOf(state)) + '</p>' +
+            '<div class="hero-chips">' +
+              '<span class="hero-chip"><i data-lucide="user-round" class="w-3 h-3"></i>' + esc(state.manager) + '</span>' +
+              '<span class="hero-chip hero-chip--accent"><i data-lucide="target" class="w-3 h-3"></i>Objectif : ' + objective.label + '</span>' +
+              '<span class="hero-chip"><i data-lucide="shield" class="w-3 h-3"></i>Réputation ' + state.reputation + '</span>' +
             '</div>' +
           '</div>' +
-          '<div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-2 w-full lg:w-[300px]">' +
-            heroStat('Classement', ord(row.pos), ptsLabel(row.pts)) +
-            heroStat('Budget', money(state.budget), 'disponible') +
-            heroStat('Moral', state.morale + ' %', state.morale >= 70 ? 'Vestiaire soudé' : state.morale >= 45 ? 'Sous tension' : 'Crise') +
-            heroStat('Conseil', state.board + ' %', 'confiance') +
-          '</div>' +
         '</div>' +
-        '<div class="relative z-[1] mt-4">' +
-          '<div class="flex items-center justify-between text-[9px] font-semibold text-slate-300 mb-1"><span>Confiance du conseil d\'administration</span><span>' + state.board + ' / 100</span></div>' +
-          '<div class="bar bar--' + boardTone + ' bg-white/10"><span style="width:' + state.board + '%"></span></div>' +
+        '<div class="hero-stats">' +
+          heroStat('Classement', ord(row.pos), ptsLabel(row.pts)) +
+          heroStat('Budget', money(state.budget), 'disponible') +
+          heroStat('Moral', state.morale + ' %', state.morale >= 70 ? 'Vestiaire soudé' : state.morale >= 45 ? 'Sous tension' : 'Crise') +
+          heroStat('Conseil', state.board + ' %', 'confiance') +
+        '</div>' +
+        '<div class="hero-board">' +
+          '<div class="hero-board__head"><span>Confiance du conseil d\'administration</span><b>' + state.board + ' / 100</b></div>' +
+          '<div class="bar bar--' + boardTone + '"><span style="width:' + state.board + '%"></span></div>' +
         '</div>' +
       '</div>';
 
