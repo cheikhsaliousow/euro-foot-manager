@@ -588,13 +588,6 @@ let matchLiveHalfTimer = null;
     const legend = E.leagueLegend(state);
     const rounds = E.roundsOf(state);
     const shown = state.seasonOver ? rounds : Math.min(state.round, rounds);
-    const nextFor = clubId => {
-      const fx = state.fixtures.find(f => !f.played && f.round > state.round && (f.home === clubId || f.away === clubId));
-      if (!fx) return '—';
-      const opp = clubOf(fx.home === clubId ? fx.away : fx.home);
-      return (fx.home === clubId ? 'vs ' : '@ ') + (opp ? opp.short : '?');
-    };
-
     const rows = table.map(r => {
       const me = r.club.id === state.clubId;
       const zone = E.leagueZone(state, r.pos);
@@ -604,9 +597,6 @@ let matchLiveHalfTimer = null;
         '<td class="ctr num">' + r.mp + '</td><td class="ctr num">' + r.w + '</td><td class="ctr num">' + r.d + '</td><td class="ctr num">' + r.l + '</td>' +
         '<td class="ctr num">' + r.gf + '</td><td class="ctr num">' + r.ga + '</td><td class="ctr num">' + (r.gd > 0 ? '+' : '') + r.gd + '</td>' +
         '<td class="ctr"><span class="text-[12px] font-bold text-slate-900 tabular-nums">' + r.pts + '</span></td>' +
-        '<td class="qual-cell">' + (zone ? '<span class="qual-bar" style="background:' + zone.color + '"></span><span class="qual-text">' + esc(zone.label) + '</span>' : '') + '</td>' +
-        '<td class="ctr"><div class="flex justify-center gap-0.5">' + formPills(r.form, 5) + '</div></td>' +
-        '<td class="ctr text-[8.5px] font-semibold text-slate-500 whitespace-nowrap">' + nextFor(r.club.id) + '</td>' +
       '</tr>';
     }).join('');
 
@@ -619,7 +609,7 @@ let matchLiveHalfTimer = null;
 
     $('#view-classement').innerHTML =
       '<div class="grid grid-cols-1 xl:grid-cols-3 gap-4">' +
-        '<div class="xl:col-span-2 panel overflow-hidden"><div class="panel-head"><div><p class="panel-title">' + leagueNameOf(state) + ' · Saison ' + E.seasonLabel(state) + '</p><p class="panel-sub">Victoire 3 pts · nul 1 pt · ' + (state.seasonOver ? 'saison terminée' : shown === 0 ? 'avant la 1re journée' : 'après la journée ' + shown + ' / ' + rounds) + '</p></div><span class="ml-auto chip-stat bg-slate-100 text-slate-600">' + (state.seasonOver ? 'Final' : 'En cours') + '</span></div><div class="overflow-x-auto"><table class="data-table min-w-[1080px]"><thead><tr><th class="ctr">#</th><th>Club</th><th class="ctr">J</th><th class="ctr">V</th><th class="ctr">N</th><th class="ctr">D</th><th class="ctr">BP</th><th class="ctr">BC</th><th class="ctr">Diff</th><th class="ctr">Pts</th><th>Qualification</th><th class="ctr">Forme</th><th class="ctr">Prochain</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>' +
+        '<div class="xl:col-span-2 panel overflow-hidden"><div class="panel-head"><div><p class="panel-title">' + leagueNameOf(state) + ' · Saison ' + E.seasonLabel(state) + '</p><p class="panel-sub">Victoire 3 pts · nul 1 pt · ' + (state.seasonOver ? 'saison terminée' : shown === 0 ? 'avant la 1re journée' : 'après la journée ' + shown + ' / ' + rounds) + '</p></div><span class="ml-auto chip-stat bg-slate-100 text-slate-600">' + (state.seasonOver ? 'Final' : 'En cours') + '</span></div><div><table class="data-table w-full"><thead><tr><th class="ctr">#</th><th>Club</th><th class="ctr">J</th><th class="ctr">V</th><th class="ctr">N</th><th class="ctr">D</th><th class="ctr">BP</th><th class="ctr">BC</th><th class="ctr">Diff</th><th class="ctr">Pts</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>' +
         '<div class="space-y-4">' +
           '<div class="panel"><div class="panel-head"><div><p class="panel-title">Vos buteurs</p><p class="panel-sub">Cette saison</p></div></div><div class="p-3">' +
             (scorers.length ? scorers.map(p => '<div class="flex items-center gap-2 py-1.5 border-b border-slate-100 last:border-0">' + ovrBadge(p.overall) + '<div class="min-w-0 flex-1"><p class="text-[10.5px] font-semibold text-slate-800 truncate">' + esc(p.name) + '</p><p class="text-[8.5px] text-slate-400">' + D.ROLE_NAMES[p.pos] + '</p></div><span class="text-[12px] font-bold text-slate-900 tabular-nums">' + p.goals + '</span></div>').join('') : '<p class="text-[10px] text-slate-500">Aucun but marqué.</p>') +
