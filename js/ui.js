@@ -899,7 +899,104 @@ let matchLiveHalfTimer = null;
   }
 
   function offerField(label, inner) {
-    return '<label class="block"><span class="text-[8px] font-bold uppercase tracking-wider text-slate-500">' + label + '</span>' + inner + '</label>';
+    return '<div class="block"><span class="text-[8px] font-bold uppercase tracking-wider text-slate-500">' + label + '</span>' + inner + '</div>';
+  }
+
+  /* ── Liste déroulante personnalisée ───────────────────── */
+  function dropdownHTML(opts) {
+    const options = opts.options || [];
+    const current = options.find(o => String(o[0]) === String(opts.value)) || options[0] || ['', ''];
+    const hidden = opts.id
+      ? '<input type="hidden" id="' + opts.id + '" value="' + esc(String(current[0])) + '"' +
+        (opts.param ? ' data-market-param="' + opts.param + '"' : '') + '>'
+      : '<input type="hidden" data-market-param="' + opts.param + '" value="' + esc(String(current[0])) + '">';
+    return '<div class="efm-dd' + (opts.compact ? ' efm-dd--sm' : '') + '" data-dd>' +
+      hidden +
+      '<button type="button" class="efm-dd__btn" data-dd-toggle aria-haspopup="listbox" aria-expanded="false">' +
+        '<span class="efm-dd__label">' + esc(current[1]) + '</span>' +
+        '<span class="efm-dd__chev" aria-hidden="true"></span>' +
+      '</button>' +
+      '<div class="efm-dd__menu" role="listbox">' +
+        options.map(o => {
+          const on = String(o[0]) === String(current[0]);
+          return '<button type="button" class="efm-dd__opt' + (on ? ' is-on' : '') + '" data-dd-value="' + esc(String(o[0])) + '" role="option" aria-selected="' + on + '">' + esc(o[1]) + '</button>';
+        }).join('') +
+      '</div>' +
+    '</div>';
+  }
+
+  function closeAllDropdowns() {
+    const open = Array.from(document.querySelectorAll('.efm-dd.is-open'));
+    open.forEach(dd => {
+      dd.classList.remove('is-open');
+      const btn = dd.querySelector('[data-dd-toggle]');
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+      const menu = dd.querySelector('.efm-dd__menu');
+      if (menu) {
+        menu.style.top = '';
+        menu.style.bottom = '';
+        menu.style.left = '';
+        menu.style.width = '';
+        menu.style.maxHeight = '';
+      }
+    });
+    return open.length > 0;
+  }
+
+  function positionDropdownMenu(btn, menu) {
+    const rect = btn.getBoundingClientRect();
+    const gap = 6;
+    const margin = 8;
+    const width = Math.min(Math.max(rect.width, 160), window.innerWidth - margin * 2);
+    const left = Math.min(Math.max(rect.left, margin), window.innerWidth - width - margin);
+    const below = window.innerHeight - rect.bottom - gap - margin;
+    const above = rect.top - gap - margin;
+    const openUp = below < 190 && above > below;
+    menu.style.width = width + 'px';
+    menu.style.left = left + 'px';
+    menu.style.maxHeight = Math.max(120, Math.min(320, openUp ? above : below)) + 'px';
+    if (openUp) {
+      menu.style.top = 'auto';
+      menu.style.bottom = (window.innerHeight - rect.top + gap) + 'px';
+    } else {
+      menu.style.bottom = 'auto';
+      menu.style.top = (rect.bottom + gap) + 'px';
+    }
+  }
+
+  function openDropdown(dd) {
+    if (!dd) return;
+    const btn = dd.querySelector('[data-dd-toggle]');
+    const menu = dd.querySelector('.efm-dd__menu');
+    if (!btn || !menu) return;
+    closeAllDropdowns();
+    dd.classList.add('is-open');
+    btn.setAttribute('aria-expanded', 'true');
+    positionDropdownMenu(btn, menu);
+  }
+
+  function toggleDropdown(dd) {
+    if (!dd) return;
+    if (dd.classList.contains('is-open')) closeAllDropdowns();
+    else openDropdown(dd);
+  }
+
+  function chooseDropdownOption(opt) {
+    const dd = opt.closest('.efm-dd');
+    if (!dd) return;
+    const hidden = dd.querySelector('input[type="hidden"]');
+    const label = dd.querySelector('.efm-dd__label');
+    if (label) label.textContent = opt.textContent;
+    dd.querySelectorAll('.efm-dd__opt').forEach(o => {
+      const on = o === opt;
+      o.classList.toggle('is-on', on);
+      o.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    closeAllDropdowns();
+    if (hidden) {
+      hidden.value = opt.dataset.ddValue;
+      hidden.dispatchEvent(new Event('change', { bubbles: true }));
+    }
   }
 
   function openOffer(pid) {
@@ -920,9 +1017,17 @@ let matchLiveHalfTimer = null;
         ? offerField('Indemnité de prêt (€)', offerInput('offer-fee', entry.price))
         : '';
     const wageFields = kind === 'loan'
-      ? offerField('Part du salaire pris en charge', '<select id="offer-share" class="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11px] font-semibold text-slate-900 outline-none focus:border-slate-400">' + [50, 75, 100].map(v => '<option value="' + v + '"' + (v === share ? ' selected' : '') + '>' + v + ' %</option>').join('') + '</select>')
+      ? offerField('Part du salaire pris en charge', dropdownHTML({
+          id: 'offer-share',
+          value: share,
+          options: [50, 75, 100].map(v => [v, v + ' %'])
+        }))
       : offerField('Salaire hebdomadaire (€)', offerInput('offer-wage', demand, 500, 500)) +
-        offerField('Durée du contrat', '<select id="offer-years" class="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11px] font-semibold text-slate-900 outline-none focus:border-slate-400">' + [1, 2, 3, 4, 5].map(v => '<option value="' + v + '"' + (v === years ? ' selected' : '') + '>' + v + ' an' + (v > 1 ? 's' : '') + '</option>').join('') + '</select>') +
+        offerField('Durée du contrat', dropdownHTML({
+          id: 'offer-years',
+          value: years,
+          options: [1, 2, 3, 4, 5].map(v => [v, v + ' an' + (v > 1 ? 's' : '')])
+        })) +
         offerField('Prime à la signature (€)', offerInput('offer-bonus', 0, 0, 10000));
 
     const askingText = kind === 'free'
@@ -1138,10 +1243,9 @@ let matchLiveHalfTimer = null;
     const activeFilters = [marketPos, marketAge, marketOvr, marketPot, marketContract, marketNat].filter(v => v !== 'all').length;
 
     const selectField = (key, value, options, label) =>
-      '<label class="block"><span class="block text-[8px] uppercase tracking-wider text-slate-400 font-semibold mb-1">' + label + '</span>' +
-        '<select data-market-param="' + key + '" class="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[10px] font-semibold text-slate-800 outline-none focus:border-slate-400">' +
-          options.map(o => '<option value="' + o[0] + '"' + (value === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') +
-        '</select></label>';
+      '<div class="block"><span class="block text-[8px] uppercase tracking-wider text-slate-400 font-semibold mb-1">' + label + '</span>' +
+        dropdownHTML({ param: key, value: value, options: options, compact: true }) +
+      '</div>';
 
     const filterPanel = '<div class="panel p-3 mb-3">' +
       '<div class="grid grid-cols-2 md:grid-cols-3 gap-2.5">' +
@@ -2486,6 +2590,12 @@ let matchLiveHalfTimer = null;
       const newsClose = e.target.closest('[data-action="news-close"]');
       if (newsClose) { hideModal('news-modal'); return; }
 
+      const ddToggle = e.target.closest('[data-dd-toggle]');
+      if (ddToggle) { toggleDropdown(ddToggle.closest('.efm-dd')); return; }
+      const ddOption = e.target.closest('[data-dd-value]');
+      if (ddOption) { chooseDropdownOption(ddOption); return; }
+      if (!e.target.closest('.efm-dd')) closeAllDropdowns();
+
       const actionEl = e.target.closest('[data-action]');
       if (actionEl) {
         const action = actionEl.dataset.action;
@@ -2610,8 +2720,16 @@ let matchLiveHalfTimer = null;
       renderCurrent();
     });
 
+    const closeOnScroll = (event) => {
+      if (event && event.target && event.target.closest && event.target.closest('.efm-dd__menu')) return;
+      closeAllDropdowns();
+    };
+    window.addEventListener('scroll', closeOnScroll, true);
+    window.addEventListener('resize', closeAllDropdowns);
+
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
+      if (closeAllDropdowns()) return;
       if (!$('#match-modal').classList.contains('hidden')) {
         if (matchLiveTimer) { clearInterval(matchLiveTimer); matchLiveTimer = null; }
         if (matchLiveHalfTimer) { clearTimeout(matchLiveHalfTimer); matchLiveHalfTimer = null; }

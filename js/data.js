@@ -665,7 +665,7 @@ window.EFM = window.EFM || {};
       : 'ENG');
 
     const foreignChance = opts.foreignChance != null ? opts.foreignChance : 0.35;
-    const nat = r() < (1 - foreignChance) ? localNat : pick(r, FOREIGN_POOL);
+    const nat = opts.nat || (r() < (1 - foreignChance) ? localNat : pick(r, FOREIGN_POOL));
     const pool = NAMES[nat] || NAMES.ENG || NAMES.FR;
     let first = pick(r, pool.first);
     let last = pick(r, pool.last);
