@@ -895,7 +895,7 @@ let matchHalfTimer = null;
           dot.addEventListener('click', () => { $('#live-ticker').textContent = dot.dataset.name; });
           field.appendChild(dot);
           entries.push({
-            dot, side, cat,
+            dot, side, cat, player,
             baseX: x, baseY: y,
             x, y,
             speed: cat === 'ATT' ? 13.5 : cat === 'MIL' ? 13 : cat === 'DEF' ? 12 : 10
@@ -909,7 +909,7 @@ let matchHalfTimer = null;
 
     /* ── Ballon et joueurs : moteur de jeu ────────────────── */
     const ballEl = $('#live-ball');
-    const ball = { mode: 'carried', x: 50, y: 50, vx: 0, vy: 0, shot: false, side: null, receiver: null, tx: 50, ty: 50 };
+    const ball = { mode: 'carried', x: 50, y: 50, vx: 0, vy: 0, shot: false, side: null, receiver: null, tx: 50, ty: 50, cross: false, duel: null, header: null };
     const stats = { shots: { home: 0, away: 0 }, possession: { home: 0, away: 0 } };
     const bySide = { home: entries.filter(e => e.side === 'home'), away: entries.filter(e => e.side === 'away') };
     const dirOf = (side) => (side === 'home' ? 1 : -1);
@@ -930,6 +930,8 @@ let matchHalfTimer = null;
     let lastPass = null;
     let noOffsideUntil = 0;
     let kickoffSeq = null;
+    let chain = [];
+    let comboUntil = 0;
 
     const gkOf = (side) => bySide[side].find(e => e.cat === 'GK') || bySide[side][0];
     const nearestOf = (entry, side) => {
@@ -981,7 +983,7 @@ let matchHalfTimer = null;
       return best;
     };
 
-    const passTo = (target) => {
+    const passTo = (target, isCross) => {
       if (!target || !carrier) return;
 
       /* Hors-jeu sur une passe vers l'avant */
@@ -991,7 +993,7 @@ let matchHalfTimer = null;
         .filter(e => e.cat !== 'GK')
         .map(e => progOf(e.x, defendingSide)));
       const forward = passDir * (target.x - carrier.x);
-      if (forward > 6 && performance.now() > noOffsideUntil && progOf(target.x, target.side) > defLine + 3) {
+      if (!isCross && forward > 6 && performance.now() > noOffsideUntil && progOf(target.x, target.side) > defLine + 3) {
         startRestart('freekick', defendingSide, target.x, target.y, 0.8);
         ticker('Hors-jeu !');
         return;
@@ -1001,8 +1003,25 @@ let matchHalfTimer = null;
       if (lastPass && lastPass.from === target && performance.now() - lastPass.time < 2200) {
         ticker('Une-deux ' + target.dot.dataset.name + ' / ' + carrier.dot.dataset.name + ' !');
       }
-      lastPass = { from: carrier, to: target, time: performance.now() };
+      /* Combinaison à trois : trois joueurs différents en moins de 4 s */
+      const now = performance.now();
+      chain = chain.filter(item => now - item.time < 4000);
+      chain.push({ player: carrier, time: now, short: carrier.dot.dataset.name.split(' · ')[0] });
+      if (chain.length >= 3) {
+        const lastThree = chain.slice(-3);
+        const names = lastThree.map(item => item.short);
+        if (new Set(names).size === 3) {
+          comboUntil = now + 2600;
+          ticker('Combinaison ' + names.join(' - ') + ' !');
+        }
+        chain = [];
+      }
+
+      lastPass = { from: carrier, to: target, time: now };
       ball.lastTouch = carrier.side;
+      ball.cross = Boolean(isCross);
+      ball.duel = null;
+      ball.header = null;
       ball.mode = 'pass';
       ball.shot = false;
       ball.receiver = target;
@@ -1097,6 +1116,19 @@ let matchHalfTimer = null;
 
       decideTimer = 0;
       decide();
+    };
+
+    const crossTarget = (side, exclude) => {
+      const d = dirOf(side);
+      let best = null, bestScore = -1e9;
+      bySide[side].forEach(mate => {
+        if (mate === exclude || mate.cat === 'GK' || mate.cat === 'DEF') return;
+        const central = Math.abs(mate.y - 50) < 22;
+        const progress = d > 0 ? mate.x : 100 - mate.x;
+        const score = progress + (central ? 14 : 0) + (mate.cat === 'ATT' ? 8 : 0);
+        if (score > bestScore) { bestScore = score; best = mate; }
+      });
+      return best;
     };
 
     const looseBall = (x, y, vx, vy) => {
@@ -1436,6 +1468,38 @@ let matchHalfTimer = null;
 
       if (ball.mode === 'hold') return;
 
+      if (ball.mode === 'duel') {
+        if (!ball.duel) { ball.mode = 'loose'; return; }
+        ball.duel.t += dt;
+        if (ball.duel.t < 0.4) return;
+
+        const { attacker, defender, side } = ball.duel;
+        const heightOf = entry => (entry && entry.player && entry.player.height) || 180;
+        const scoreOf = entry => heightOf(entry) * 0.09 + ((entry && entry.player && entry.player.overall) || 65) * 0.55 + Math.random() * 9;
+        const attackScore = scoreOf(attacker);
+        const defenceScore = defender ? scoreOf(defender) : -1;
+        ball.duel = null;
+
+        if (attackScore >= defenceScore) {
+          ticker('Tête de ' + attacker.dot.dataset.name + ' !');
+          ball.mode = 'shot';
+          ball.shot = true;
+          ball.side = side;
+          ball.header = true;
+          ball.x = attacker.x;
+          ball.y = attacker.y;
+          const d = dirOf(side);
+          ball.tx = d > 0 ? 104 : -4;
+          ball.ty = 50 + (Math.random() < 0.5 ? -1 : 1) * (4 + Math.random() * 7);
+          ballEl.classList.add('is-shot');
+        } else {
+          const d = dirOf(defender.side);
+          looseBall(defender.x, defender.y, d * (14 + Math.random() * 8), (Math.random() - 0.5) * 12);
+          ticker('Dégagement de la tête de ' + defender.dot.dataset.name + ' !');
+        }
+        return;
+      }
+
       if (ball.mode === 'loose') {
         ball.x = clamp(ball.x + ball.vx * dt, 2, 98);
         ball.y = clamp(ball.y + ball.vy * dt, 2, 98);
@@ -1473,6 +1537,22 @@ let matchHalfTimer = null;
         const dx = ball.tx - ball.x, dy = ball.ty - ball.y;
         const length = Math.hypot(dx, dy);
         if (length < 2.2) {
+          if (ball.cross) {
+            const defender = nearestOf(target, target.side === 'home' ? 'away' : 'home').entry;
+            ball.mode = 'duel';
+            ball.x = target.x;
+            ball.y = target.y;
+            ball.duel = { t: 0, attacker: target, defender, side: target.side };
+            ball.cross = false;
+            target.dot.classList.add('is-jump');
+            if (defender) defender.dot.classList.add('is-jump');
+            setTimeout(() => {
+              target.dot.classList.remove('is-jump');
+              if (defender) defender.dot.classList.remove('is-jump');
+            }, 520);
+            ticker('Duel aérien : ' + target.dot.dataset.name + ' contre ' + (defender ? defender.dot.dataset.name : 'la défense') + ' !');
+            return;
+          }
           const receiveDir = dirOf(target.side);
           ball.x = target.x + receiveDir * 1.7;
           ball.y = target.y + 0.9;
@@ -1480,7 +1560,7 @@ let matchHalfTimer = null;
           return;
         }
 
-        const step = Math.min(length, 55 * dt);
+        const step = Math.min(length, (ball.cross ? 40 : 55) * dt);
         ball.x += (dx / length) * step;
         ball.y += (dy / length) * step;
 
@@ -1537,6 +1617,16 @@ let matchHalfTimer = null;
       const oppSide = carrier.side === 'home' ? 'away' : 'home';
       const progress = progOf(carrier.x, carrier.side);
       const goal = { x: d > 0 ? 100 : 0, y: 50 };
+
+      /* Joueur excentré dans le dernier tiers : centre régulier */
+      if (Math.abs(carrier.y - 50) > 22 && progress > 62 && Math.random() < 0.55) {
+        const target = crossTarget(carrier.side, carrier);
+        if (target) {
+          ticker(carrier.dot.dataset.name + ' centre vers ' + target.dot.dataset.name + ' !');
+          passTo(target, true);
+          return;
+        }
+      }
       const keeper = gkOf(oppSide);
 
       /* Score de tir : distance, angle, joueurs sur la trajectoire */
@@ -1552,6 +1642,7 @@ let matchHalfTimer = null;
         }
       });
       let shootScore = Math.max(0, 56 - distGoal * 2.0) * angle * (blockers > 0 ? 0.22 : 1);
+      if (performance.now() < comboUntil) shootScore += 5;
       if (progress >= 84) shootScore += 20;
       shootScore *= Math.abs(carrier.y - keeper.y) > 7 ? 1.2 : 0.85;
 
@@ -1597,8 +1688,15 @@ let matchHalfTimer = null;
         return;
       }
       if (best.type === 'pass' && best.target && bestPassScore >= 10) {
-        ticker(carrier.dot.dataset.name + ' sert ' + best.target.dot.dataset.name + '.');
-        passTo(best.target);
+        const wide = Math.abs(carrier.y - 50) > 22;
+        const inBox = Math.abs(best.target.y - 50) < 18 && progOf(best.target.x, best.target.side) > 76;
+        if (wide && inBox && progress > 66) {
+          ticker(carrier.dot.dataset.name + ' centre vers ' + best.target.dot.dataset.name + ' !');
+          passTo(best.target, true);
+        } else {
+          ticker(carrier.dot.dataset.name + ' sert ' + best.target.dot.dataset.name + '.');
+          passTo(best.target);
+        }
         return;
       }
       decideTimer = 0;

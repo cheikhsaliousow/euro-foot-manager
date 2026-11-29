@@ -415,3 +415,13 @@ body.live-open { overflow: hidden; }
 
 #live-pos-home { background: #fbbf24; }
 #live-pos-away { background: #38bdf8; }
+
+
+/* Duel aérien */
+.live-dot.is-jump { animation: jumpUp .5s ease; }
+
+@keyframes jumpUp {
+  0% { transform: translate(-50%, -50%) scale(1); }
+  40% { transform: translate(-50%, -90%) scale(1.12); }
+  100% { transform: translate(-50%, -50%) scale(1); }
+}
