@@ -103,7 +103,7 @@
       season: 2026,
       round: 0,
       date: '2026-07-01',
-      marketVersion: 4,
+      marketVersion: 5,
       seasonOver: false,
       budget: club.budget,
       morale: 72,
@@ -969,12 +969,12 @@
     });
   }
 
-  /* Structure du marché : 240 joueurs, répartis par poste et par type.
+  /* Structure du marché : 300 joueurs, répartis par poste et par type.
      Le marché se renouvelle tout seul à l'ouverture des fenêtres. */
   const MARKET_SLOTS = {
-    transfer: [['GK', 10], ['DC', 22], ['DD', 14], ['DG', 14], ['MDF', 14], ['MC', 24], ['MOC', 14], ['AD', 14], ['AG', 12], ['BU', 12]],
-    loan: [['GK', 2], ['DC', 6], ['DD', 4], ['DG', 4], ['MDF', 4], ['MC', 8], ['MOC', 4], ['AD', 4], ['AG', 4], ['BU', 5]],
-    free: [['GK', 3], ['DC', 7], ['DD', 4], ['DG', 4], ['MDF', 4], ['MC', 7], ['MOC', 4], ['AD', 4], ['AG', 4], ['BU', 4]]
+    transfer: [['GK', 12], ['DC', 26], ['DD', 17], ['DG', 17], ['MDF', 17], ['MC', 29], ['MOC', 17], ['AD', 17], ['AG', 14], ['BU', 14]],
+    loan: [['GK', 3], ['DC', 8], ['DD', 5], ['DG', 5], ['MDF', 5], ['MC', 11], ['MOC', 5], ['AD', 5], ['AG', 5], ['BU', 8]],
+    free: [['GK', 4], ['DC', 9], ['DD', 5], ['DG', 5], ['MDF', 5], ['MC', 9], ['MOC', 5], ['AD', 5], ['AG', 5], ['BU', 8]]
   };
   let marketPlayerSeq = 0;
 
@@ -1104,12 +1104,19 @@
       return a;
     };
 
-    /* Toutes les nationalités du jeu apparaissent au moins une fois. */
+    /* Toutes les nationalités du monde apparaissent au moins une fois. */
     const natCodes = shuffle(Object.keys(D.NAT_NAMES).filter(code => code !== 'AF'));
+    const totalNats = natCodes.length;
+    const transferSlots = flatSlots(MARKET_SLOTS.transfer).length;
+    const loanSlots = flatSlots(MARKET_SLOTS.loan).length;
+    const freeSlots = flatSlots(MARKET_SLOTS.free).length;
+    const coverageTransfer = Math.min(transferSlots, Math.ceil(totalNats * 0.6));
+    const coverageLoan = Math.min(loanSlots, Math.ceil(totalNats * 0.2));
+    const coverageFree = Math.min(freeSlots, Math.max(0, totalNats - coverageTransfer - coverageLoan));
     const coveragePlan = {
-      transfer: natCodes.slice(0, 30),
-      loan: natCodes.slice(30, 39),
-      free: natCodes.slice(39)
+      transfer: natCodes.slice(0, coverageTransfer),
+      loan: natCodes.slice(coverageTransfer, coverageTransfer + coverageLoan),
+      free: natCodes.slice(coverageTransfer + coverageLoan, coverageTransfer + coverageLoan + coverageFree)
     };
 
     Object.keys(MARKET_SLOTS).forEach(kind => {
@@ -1526,9 +1533,9 @@
       processLoans(s);
       s.market = (s.market || []).map(m => Object.assign({ kind: 'transfer' }, m));
       /* Marché élargi : les sauvegardes existantes sont migrées une seule fois. */
-      if ((s.marketVersion || 1) < 4) {
+      if ((s.marketVersion || 1) < 5) {
         s.market = generateMarket(s);
-        s.marketVersion = 4;
+        s.marketVersion = 5;
         save(s);
       }
       ensureWageBudget(s);

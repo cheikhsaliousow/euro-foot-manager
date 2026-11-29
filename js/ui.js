@@ -76,7 +76,7 @@ let matchLiveHalfTimer = null;
   };
 
   function flagHTML(nat) {
-    const code = FLAG_CODES[nat];
+    const code = (window.EFM.world && window.EFM.world.FLAGS && window.EFM.world.FLAGS[nat]) || FLAG_CODES[nat];
     if (!code) return '<span class="flag-icon flag-icon--int">🌍</span>';
     return '<img src="assets/flags/' + code + '.png" alt="' + esc(nat) + '" class="flag-icon" loading="lazy">';
   }
@@ -910,6 +910,9 @@ let matchLiveHalfTimer = null;
       ? '<input type="hidden" id="' + opts.id + '" value="' + esc(String(current[0])) + '"' +
         (opts.param ? ' data-market-param="' + opts.param + '"' : '') + '>'
       : '<input type="hidden" data-market-param="' + opts.param + '" value="' + esc(String(current[0])) + '">';
+    const search = options.length > 12
+      ? '<div class="efm-dd__searchwrap"><input type="text" class="efm-dd__search" placeholder="Rechercher..." autocomplete="off"></div>'
+      : '';
     return '<div class="efm-dd' + (opts.compact ? ' efm-dd--sm' : '') + '" data-dd>' +
       hidden +
       '<button type="button" class="efm-dd__btn" data-dd-toggle aria-haspopup="listbox" aria-expanded="false">' +
@@ -917,6 +920,7 @@ let matchLiveHalfTimer = null;
         '<span class="efm-dd__chev" aria-hidden="true"></span>' +
       '</button>' +
       '<div class="efm-dd__menu" role="listbox">' +
+        search +
         options.map(o => {
           const on = String(o[0]) === String(current[0]);
           return '<button type="button" class="efm-dd__opt' + (on ? ' is-on' : '') + '" data-dd-value="' + esc(String(o[0])) + '" role="option" aria-selected="' + on + '">' + esc(o[1]) + '</button>';
@@ -973,6 +977,14 @@ let matchLiveHalfTimer = null;
     dd.classList.add('is-open');
     btn.setAttribute('aria-expanded', 'true');
     positionDropdownMenu(btn, menu);
+    const search = menu.querySelector('.efm-dd__search');
+    if (search) {
+      search.value = '';
+      menu.querySelectorAll('.efm-dd__opt').forEach(o => { o.style.display = ''; });
+      if (window.innerWidth > 768) {
+        setTimeout(() => search.focus({ preventScroll: true }), 30);
+      }
+    }
   }
 
   function toggleDropdown(dd) {
@@ -2703,6 +2715,17 @@ let matchLiveHalfTimer = null;
 
       const viewBtn = e.target.closest('[data-view]');
       if (viewBtn && !actionEl) { showView(viewBtn.dataset.view); }
+    });
+
+    document.addEventListener('input', (e) => {
+      const search = e.target.closest('.efm-dd__search');
+      if (!search) return;
+      const menu = search.closest('.efm-dd__menu');
+      if (!menu) return;
+      const q = search.value.trim().toLowerCase();
+      menu.querySelectorAll('.efm-dd__opt').forEach(o => {
+        o.style.display = (!q || o.textContent.toLowerCase().includes(q)) ? '' : 'none';
+      });
     });
 
     document.addEventListener('change', (e) => {

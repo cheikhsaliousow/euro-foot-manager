@@ -834,7 +834,7 @@ window.EFM = window.EFM || {};
 
   window.EFM.data = {
     CLUBS, CLUB_BY_ID, LEAGUES: LEAGUE_LIST, LEAGUE_BY_ID, setActiveLeague, activeLeagueOf, leagueClubs, findClub,
-    NAMES, NAT_NAMES, POSITIONS, POS_CAT, NAT_FLAGS, ROLE_NAMES, FORMATIONS,
+    NAMES, NAT_NAMES, FOREIGN_POOL, POSITIONS, POS_CAT, NAT_FLAGS, ROLE_NAMES, FORMATIONS,
     makeRng, rnd, pick, generateWorld, buildSquad, buildPlayer, ensureProfile, buildAttributes,
     playerValue, playerWage, personalityLabel, growthLabel, ARCHETYPES, ROSTER_PLAN,
     money, moneyFull, posCategory, ovrClass
