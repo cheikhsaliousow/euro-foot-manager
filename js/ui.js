@@ -1110,46 +1110,85 @@ let matchHalfTimer = null;
     };
 
     /* ── Déplacements : formation, pressing, appels ───────── */
-    const updateTargets = (dt) => {
-      const pressers = [];
-      const chasers = [];
-      ['home', 'away'].forEach(side => {
-        if (ball.mode === 'loose') {
-          const candidates = bySide[side]
-            .filter(entry => entry.cat !== 'GK')
-            .sort((a, b) => dist(a, ball) - dist(b, ball));
-          if (candidates[0]) chasers.push(candidates[0]);
-          return;
-        }
-        if (side === possession) return;
-        const candidates = bySide[side]
-          .filter(entry => entry.cat !== 'GK')
-          .sort((a, b) => dist(a, ball) - dist(b, ball));
-        if (candidates[0]) pressers.push(candidates[0]);
-        if (candidates[1] && dist(candidates[1], ball) < 16) pressers.push(candidates[1]);
+    const progOf = (x, side) => (side === 'home' ? x : 100 - x);
+    const xFromProg = (prog, side) => (side === 'home' ? prog : 100 - prog);
+
+    const distToNearestOpponent = (entry, oppSide) => {
+      let best = 1e9;
+      bySide[oppSide].forEach(other => {
+        if (other === entry) return;
+        const dd = dist(entry, other);
+        if (dd < best) best = dd;
       });
+      return best;
+    };
+
+    const laneClearance = (a, b, oppSide) => {
+      let best = 1e9;
+      bySide[oppSide].forEach(opp => {
+        if (opp.cat === 'GK') return;
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const len2 = dx * dx + dy * dy || 1;
+        let t = ((opp.x - a.x) * dx + (opp.y - a.y) * dy) / len2;
+        t = Math.max(0.05, Math.min(0.95, t));
+        const px = a.x + dx * t, py = a.y + dy * t;
+        const dd = Math.hypot(opp.x - px, opp.y - py);
+        if (dd < best) best = dd;
+      });
+      return Math.min(best, 15);
+    };
+
+    const spaceAhead = (entry, d) => {
+      let best = 1e9;
+      entries.forEach(other => {
+        if (other.side === entry.side) return;
+        const forward = (other.x - entry.x) * d;
+        if (forward <= 0 || forward > 24) return;
+        if (Math.abs(other.y - entry.y) > 13) return;
+        const dd = Math.hypot(other.x - entry.x, other.y - entry.y);
+        if (dd < best) best = dd;
+      });
+      return best === 1e9 ? 24 : best;
+    };
+
+    const updateTargets = (dt) => {
+      const defSide = possession === 'home' ? 'away' : 'home';
+      const attackers = bySide[possession].filter(e => e.cat !== 'GK');
+      const defenders = bySide[defSide].filter(e => e.cat !== 'GK');
+
+      /* Un presseur, les autres marquent au plus près */
+      let presser = null, pressD = 1e9;
+      defenders.forEach(def => {
+        const dd = dist(def, carrier || ball);
+        if (dd < pressD) { pressD = dd; presser = def; }
+      });
+
+      const marks = new Map();
+      const taken = new Set();
+      defenders
+        .filter(def => def !== presser)
+        .sort((a, b) => dist(a, ball) - dist(b, ball))
+        .forEach(def => {
+          let mark = null, best = 1e9;
+          attackers.forEach(att => {
+            if (taken.has(att)) return;
+            const dd = dist(def, att);
+            if (dd < best && dd < 32) { best = dd; mark = att; }
+          });
+          if (mark) { taken.add(mark); marks.set(def, mark); }
+        });
+
+      const ballProg = progOf(ball.x, possession);
 
       entries.forEach(entry => {
         const d = dirOf(entry.side);
         const attacking = entry.side === possession;
-        const inScript = goalScript && goalScript.event.side === entry.side;
 
         if (entry.cat === 'GK') {
-          entry.tx = entry.side === 'home' ? 5 : 95;
+          const rush = ball.mode === 'loose' && (entry.side === 'home' ? ball.x < 16 : ball.x > 84);
+          entry.tx = entry.side === 'home' ? (rush ? 10 : 5) : (rush ? 90 : 95);
           const fast = ball.mode === 'shot' && ball.side !== entry.side;
-          entry.ty = clamp(fast ? ball.ty : ball.y, 42, 58);
-          return;
-        }
-
-        if (entry === carrier && (!goalScript || goalScript.phase === 'run')) {
-          let tx = entry.x + d * 8;
-          let ty = entry.y + (50 - entry.y) * 0.22;
-          const pressure = nearestOf(entry, entry.side === 'home' ? 'away' : 'home');
-          if (pressure.d < 5 && pressure.entry) {
-            ty += (entry.y >= pressure.entry.y ? 1 : -1) * 6;
-          }
-          entry.tx = clamp(tx, 6, 94);
-          entry.ty = clamp(ty, 8, 92);
+          entry.ty = clamp(fast ? ball.ty : ball.y, 40, 60);
           return;
         }
 
@@ -1159,22 +1198,55 @@ let matchHalfTimer = null;
           return;
         }
 
-        const push = attacking ? (inScript ? 16 : 9) : -8;
-        const slide = clamp((ball.x - 50) * 0.32, -11, 11) * d;
-        const lineExtra = entry.cat === 'ATT' ? 6 : entry.cat === 'MIL' ? 2 : 0;
-
-        const ballProgress = possession === 'home' ? ball.x : 100 - ball.x;
-        entry.tx = clamp(entry.baseX + d * (push + lineExtra) + slide, 5, 95);
-        if (entry.cat === 'ATT' && ballProgress > 65) entry.tx = clamp(entry.tx + d * 5, 5, 95);
-        entry.ty = clamp(50 + (entry.baseY - 50) * 0.9 + (ball.y - 50) * 0.3, 6, 94);
-
-        if (chasers.includes(entry)) {
-          entry.tx = clamp(ball.x, 4, 96);
-          entry.ty = clamp(ball.y, 6, 94);
-        } else if (pressers.includes(entry)) {
-          entry.tx = clamp(ball.x - d * 2.2, 4, 96);
-          entry.ty = clamp(ball.y + (entry.y - ball.y) * 0.15, 6, 94);
+        if (entry === carrier && (!goalScript || goalScript.phase === 'run')) {
+          const pressure = nearestOf(entry, entry.side === 'home' ? 'away' : 'home');
+          let tx = entry.x + d * 7;
+          let ty = entry.y + (50 - entry.y) * 0.18;
+          if (pressure.d < 9 && pressure.entry) {
+            ty += (entry.y >= pressure.entry.y ? 1 : -1) * 9;
+            if (pressure.d < 4) tx = entry.x + d * 2.5;
+          }
+          entry.tx = clamp(tx, 8, 92);
+          entry.ty = clamp(ty, 10, 90);
+          return;
         }
+
+        if (attacking) {
+          if (entry.cat === 'ATT') {
+            entry.tx = clamp(xFromProg(Math.min(92, ballProg + 14), entry.side), 6, 94);
+            entry.ty = clamp(entry.baseY + (ball.y - 50) * 0.12, 10, 90);
+          } else if (entry.cat === 'MIL') {
+            entry.tx = clamp(xFromProg(Math.max(18, ballProg - 8), entry.side), 6, 94);
+            entry.ty = clamp(entry.baseY + (ball.y - 50) * 0.25, 8, 92);
+          } else {
+            entry.tx = clamp(xFromProg(Math.max(10, ballProg - 24), entry.side), 5, 95);
+            entry.ty = clamp(entry.baseY + (ball.y - 50) * 0.3, 6, 94);
+          }
+
+          /* Démarquage : on s'écarte du marqueur le plus proche */
+          const marker = nearestOf(entry, defSide);
+          if (marker.d < 5 && marker.entry) {
+            entry.ty = clamp(entry.ty + (entry.y >= marker.entry.y ? 1 : -1) * 6, 6, 94);
+            entry.tx = clamp(entry.tx + d * 3, 5, 95);
+          }
+          return;
+        }
+
+        if (entry === presser) {
+          entry.tx = clamp(ball.x - d * 1.8, 4, 96);
+          entry.ty = clamp(ball.y, 6, 94);
+          return;
+        }
+
+        const mark = marks.get(entry);
+        if (mark) {
+          entry.tx = clamp(mark.x - d * 2.2, 5, 95);
+          entry.ty = clamp(mark.y + (mark.y - 50) * 0.06, 6, 94);
+          return;
+        }
+
+        entry.tx = clamp(xFromProg(Math.max(12, ballProg - 18), entry.side), 5, 95);
+        entry.ty = clamp(entry.baseY + (ball.y - 50) * 0.3, 6, 94);
       });
     };
 
@@ -1296,74 +1368,103 @@ let matchHalfTimer = null;
     };
 
     /* ── Décisions : passes, tirs, tacles ─────────────────── */
+    let decideTimer = 0;
+
+    const decide = () => {
+      if (!carrier) return;
+      const d = dirOf(carrier.side);
+      const oppSide = carrier.side === 'home' ? 'away' : 'home';
+      const progress = progOf(carrier.x, carrier.side);
+      const goal = { x: d > 0 ? 100 : 0, y: 50 };
+      const keeper = gkOf(oppSide);
+
+      /* Score de tir : distance, angle, joueurs sur la trajectoire */
+      const distGoal = Math.hypot(goal.x - carrier.x, (50 - carrier.y) * 0.55);
+      const angle = 1 - Math.min(0.75, Math.abs(carrier.y - 50) / 70);
+      let blockers = 0;
+      bySide[oppSide].forEach(opp => {
+        if (opp.cat === 'GK') return;
+        const t = ((opp.x - carrier.x) * d) / Math.max(1, Math.abs(goal.x - carrier.x));
+        if (t > 0.05 && t < 0.95) {
+          const lineY = carrier.y + (50 - carrier.y) * t;
+          if (Math.abs(opp.y - lineY) < 4.5) blockers += 1;
+        }
+      });
+      let shootScore = Math.max(0, 56 - distGoal * 2.0) * angle * (blockers > 0 ? 0.22 : 1);
+      if (progress >= 84) shootScore += 20;
+      shootScore *= Math.abs(carrier.y - keeper.y) > 7 ? 1.2 : 0.85;
+
+      /* Score de passe : progression, démarquage, couloir libre */
+      let bestPass = null, bestPassScore = 0;
+      bySide[carrier.side].forEach(mate => {
+        if (mate === carrier || mate.cat === 'GK') return;
+        const mateProgress = progOf(mate.x, carrier.side);
+        const forward = mateProgress - progress;
+        if (forward < -6) return;
+        if (progress >= 84 && forward < 3) return;
+
+        const openness = Math.min(distToNearestOpponent(mate, oppSide), 14);
+        const lane = laneClearance(carrier, mate, oppSide);
+        const range = dist(carrier, mate);
+        let score = 6 + forward * 1.2 + openness * 1.1 + lane * 1.1 - Math.abs(range - 16) * 0.45;
+        const carrierPressure = nearestOf(carrier, oppSide).d;
+        if (carrierPressure < 6) score += 7;
+
+        const wide = Math.abs(carrier.y - 50) > 22;
+        const central = Math.abs(mate.y - 50) < 16;
+        if (wide && progress > 68 && central && forward > 4) score += 9;
+
+        if (score > bestPassScore) { bestPassScore = score; bestPass = mate; }
+      });
+
+      /* Score de dribble : espace devant soi */
+      const space = spaceAhead(carrier, d);
+      const dribbleScore = 5 + space * 0.45 + (progress > 65 ? 2 : 0);
+
+      const options = [
+        { type: 'shoot', score: shootScore + Math.random() * 3 },
+        { type: 'pass', score: bestPassScore + Math.random() * 3, target: bestPass },
+        { type: 'dribble', score: dribbleScore + Math.random() * 3 }
+      ].sort((a, b) => b.score - a.score);
+
+      const best = options[0];
+      if (best.type === 'shoot' && shootScore >= 10) {
+        shoot(carrier.side, false);
+        ticker(carrier.dot.dataset.name + (progress >= 84 ? ' tire dans la surface !' : ' tente sa chance !'));
+        return;
+      }
+      if (best.type === 'pass' && best.target && bestPassScore >= 10) {
+        ticker(carrier.dot.dataset.name + ' sert ' + best.target.dot.dataset.name + '.');
+        passTo(best.target);
+        return;
+      }
+      decideTimer = 0;
+    };
+
     const decisions = (dt) => {
-      lastDecision += dt;
       if (!carrier) return;
 
       const pressure = nearestOf(carrier, carrier.side === 'home' ? 'away' : 'home');
-      const d = dirOf(carrier.side);
-
-      if (pressure.d < 2 && pressure.entry && Math.random() < dt * 1.7) {
-        const tackler = pressure.entry;
+      if (pressure.d < 1.9 && pressure.entry && Math.random() < dt * 1.5) {
         looseBall(carrier.x, carrier.y, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14);
-        ticker(tackler.dot.dataset.name + ' tacle et récupère !');
+        ticker(pressure.entry.dot.dataset.name + ' tacle et récupère !');
         return;
       }
 
       if (carrier.cat === 'GK') {
-        const target = choosePass(carrier, true);
-        if (target) passTo(target);
+        decideTimer += dt;
+        if (decideTimer > 0.45) {
+          decideTimer = 0;
+          const target = choosePass(carrier, true);
+          if (target) passTo(target);
+        }
         return;
       }
 
-      const progress = d > 0 ? carrier.x : 100 - carrier.x;
-      const wide = Math.abs(carrier.y - 50) > 24;
-
-      /* Dégagement : un défenseur dans son camp ne dribble pas */
-      if (progress < 28 && carrier.cat === 'DEF') {
-        const target = mostAdvanced(carrier.side, carrier);
-        if (target) {
-          ticker(carrier.dot.dataset.name + ' dégage loin devant.');
-          passTo(target);
-          return;
-        }
-      }
-
-      /* Centre : un joueur excentré près de la surface cherche l'attaquant */
-      if (wide && progress > 68 && progress < 92) {
-        const target = mostAdvanced(carrier.side, carrier);
-        if (target && Math.random() < dt * 2.6) {
-          ticker(carrier.dot.dataset.name + ' centre vers ' + target.dot.dataset.name + ' !');
-          passTo(target);
-          return;
-        }
-      }
-
-      /* Priorité au tir selon la zone */
-      let shootChance = 0;
-      if (progress >= 93) shootChance = 9;
-      else if (progress >= 85) shootChance = 4;
-      else if (progress >= 74) shootChance = 1.3;
-      else if (progress >= 62) shootChance = 0.4;
-
-      if (shootChance > 0 && Math.random() < dt * shootChance) {
-        shoot(carrier.side, false);
-        ticker(carrier.dot.dataset.name + (progress >= 85 ? ' tire dans la surface !' : ' arme sa frappe !'));
-        return;
-      }
-
-      const mustPass = lastDecision > 1.7 || (pressure.d < 6.5 && Math.random() < dt * 1.3);
-      if (mustPass) {
-        const target = choosePass(carrier);
-        if (target) {
-          ticker(carrier.dot.dataset.name + ' sert ' + target.dot.dataset.name + '.');
-          passTo(target);
-        } else if (progress >= 62) {
-          shoot(carrier.side, false);
-          ticker(carrier.dot.dataset.name + ' tente sa chance !');
-        } else {
-          lastDecision = 0;
-        }
+      decideTimer += dt;
+      if (decideTimer >= 0.26) {
+        decideTimer = 0;
+        decide();
       }
     };
 
@@ -1378,7 +1479,7 @@ let matchHalfTimer = null;
           ball.x = scorer.x + d * 1.7;
           ball.y = scorer.y + 0.9;
           const progress = d > 0 ? scorer.x : 100 - scorer.x;
-          if (progress >= 84 || goalScript.t > 3.4) {
+          if (progress >= 82 || goalScript.t > 2.2) {
             goalScript.phase = 'shot';
             goalScript.shotT = 0;
             shoot(goalScript.event.side, true);
@@ -1395,11 +1496,11 @@ let matchHalfTimer = null;
         ball.x += (dx / length) * step;
         ball.y += (dy / length) * step;
         goalScript.shotT = (goalScript.shotT || 0) + dt;
-        if ((d > 0 && ball.x >= 97) || (d < 0 && ball.x <= 3) || goalScript.shotT > 1.4) scoreGoal();
+        if ((d > 0 && ball.x >= 97) || (d < 0 && ball.x <= 3) || goalScript.shotT > 1.0) scoreGoal();
         return;
       }
 
-      if (goalScript.phase === 'celebrate' && goalScript.t > 1.6) { endGoal(); return; }
+      if (goalScript.phase === 'celebrate' && goalScript.t > 1.2) { endGoal(); return; }
       if (goalScript && goalScript.t > 9) {
         if (goalScript.phase === 'celebrate') endGoal();
         else scoreGoal();
