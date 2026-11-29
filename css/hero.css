@@ -291,3 +291,23 @@
 .euro-row.is-mid .euro-row__pos { color: #d97706; }
 .euro-row.is-out { opacity: .55; }
 .euro-row.is-me { background: #f1f5f9; }
+
+
+/* Onglets des compétitions européennes */
+.euro-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+
+.euro-tab {
+  padding: 7px 13px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #fff;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #475569;
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+
+.euro-tab:hover { background: #f8fafc; border-color: #cbd5e1; }
+
+.euro-tab.is-on { background: #0f172a; border-color: #0f172a; color: #fff; }

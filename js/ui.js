@@ -803,10 +803,16 @@ let matchLiveHalfTimer = null;
     const ga = isUserHome ? userResult.ag : userResult.hg;
     let tone;
     let outcomeText;
+    const involvesUser = userResult.homeId === state.clubId || userResult.awayId === state.clubId;
     if (knockout) {
-      const qualified = userResult.winner === state.clubId;
-      tone = qualified ? 'is-win' : 'is-loss';
-      outcomeText = (qualified ? 'Qualifié' : 'Éliminé') + (userResult.pens ? ' · aux tirs au but' : '');
+      if (!involvesUser) {
+        tone = 'is-draw';
+        outcomeText = 'Vainqueur : ' + (((clubOf(userResult.winner) || {}).name) || '');
+      } else {
+        const qualified = userResult.winner === state.clubId;
+        tone = qualified ? 'is-win' : 'is-loss';
+        outcomeText = (qualified ? 'Qualifié' : 'Éliminé') + (userResult.pens ? ' · aux tirs au but' : '');
+      }
     } else {
       tone = gf > ga ? 'is-win' : gf === ga ? 'is-draw' : 'is-loss';
       outcomeText = (gf > ga ? 'Victoire' : gf === ga ? 'Match nul' : 'Défaite') + ' ' + gf + ' - ' + ga;
@@ -831,19 +837,57 @@ let matchLiveHalfTimer = null;
     showModal('match-modal');
   }
 
+  let euroTab = 'ucl';
+
+  function euroTabs(superInfo) {
+    const tabs = [
+      ['ucl', 'Ligue des champions'],
+      ['uel', 'Ligue Europa']
+    ];
+    if (superInfo && superInfo.ready) tabs.push(['super', 'Supercoupe']);
+    return '<div class="euro-tabs">' + tabs.map(tab =>
+      '<button type="button" data-action="euro-tab" data-tab="' + tab[0] + '" class="euro-tab ' + (euroTab === tab[0] ? 'is-on' : '') + '">' + tab[1] + '</button>'
+    ).join('') + '</div>';
+  }
+
   function renderEurope() {
-    const europe = state.europe;
-    if (!europe) {
-      $('#view-europe').innerHTML = '<div class="panel"><div class="panel-head"><div><p class="panel-title">Europe</p></div></div><div class="p-5 text-[11px] text-slate-600">Aucune compétition européenne.</div></div>';
+    const superInfo = E.superCupInfo(state);
+    const tabsHtml = euroTabs(superInfo);
+
+    if (euroTab === 'super') {
+      const info = superInfo;
+      const home = info.match ? clubOf(info.match.home) : (info.uclWinner ? clubOf(info.uclWinner) : null);
+      const away = info.match ? clubOf(info.match.away) : (info.uelWinner ? clubOf(info.uelWinner) : null);
+      const body = info.played
+        ? '<div class="result-body" style="padding:0"><p class="text-[11px] text-slate-600">' + esc(home ? home.name : '') + ' ' + info.match.hg + ' - ' + info.match.ag + ' ' + esc(away ? away.name : '') + (info.match.pens ? ' · aux tirs au but' : '') + '</p><p class="text-[11px] font-semibold text-slate-900 mt-1">Vainqueur : ' + esc((clubOf(info.winner) || {}).name || '') + '</p></div>'
+        : '<p class="text-[11px] text-slate-600">' + (info.ready ? 'Les deux finales sont terminées. La Supercoupe peut être jouée.' : 'La Supercoupe se joue quand les deux compétitions européennes sont terminées.') + '</p>' +
+          '<div class="mt-3 flex flex-wrap gap-2">' +
+            '<span class="chip-stat bg-slate-100 text-slate-700">C1 : ' + esc(info.uclWinner ? (clubOf(info.uclWinner) || {}).name : '—') + '</span>' +
+            '<span class="chip-stat bg-slate-100 text-slate-700">C3 : ' + esc(info.uelWinner ? (clubOf(info.uelWinner) || {}).name : '—') + '</span>' +
+          '</div>';
+      $('#view-europe').innerHTML = tabsHtml +
+        '<div class="panel"><div class="p-5"><p class="text-[9px] font-bold uppercase tracking-[.18em] text-amber-700">UEFA</p>' +
+          '<h3 class="text-[22px] font-bold mt-1 text-slate-900">Supercoupe UEFA</h3>' +
+          '<p class="text-[11px] text-slate-600 mt-1">Vainqueur de la Ligue des champions contre vainqueur de la Ligue Europa.</p>' +
+          '<div class="mt-4">' + body + '</div>' +
+          (!info.played ? '<div class="mt-4"><button type="button" data-action="play-supercup" class="rounded-lg px-4 py-2.5 text-[11px] font-bold ' + (info.ready ? 'bg-slate-900 text-white hover:bg-slate-800' : 'bg-slate-100 text-slate-400 cursor-not-allowed') + '" ' + (info.ready ? '' : 'disabled') + '>Jouer la Supercoupe</button></div>' : '') +
+        '</div></div>';
       return;
     }
 
-    const table = E.europeTable(state);
-    const meta = E.europeMeta(state);
-    const userTie = E.europeUserMatch(state);
-    const inEurope = europe.teams.indexOf(state.clubId) >= 0;
-    const status = !inEurope ? 'Non qualifié' : europe.winner === state.clubId ? 'Vainqueur' : europe.winner ? 'Terminée' : europe.userOut ? 'Éliminé' : 'En course';
-    const canPlay = inEurope && meta && meta.due && europe.stage !== 'done';
+    const comp = euroTab === 'uel' ? state.europa : state.europe;
+    if (!comp) {
+      $('#view-europe').innerHTML = tabsHtml + '<div class="panel"><div class="p-5 text-[11px] text-slate-600">Aucune compétition européenne.</div></div>';
+      return;
+    }
+
+    const table = euroTab === 'uel' ? E.europaTable(state) : E.europeTable(state);
+    const meta = euroTab === 'uel' ? E.europaMeta(state) : E.europeMeta(state);
+    const userTie = euroTab === 'uel' ? E.europaUserMatch(state) : E.europeUserMatch(state);
+    const inEurope = comp.teams.indexOf(state.clubId) >= 0;
+    const status = !inEurope ? 'Non qualifié' : comp.winner === state.clubId ? 'Vainqueur' : comp.winner ? 'Terminée' : comp.userOut ? 'Éliminé' : 'En course';
+    const canPlay = meta && meta.due && comp.stage !== 'done';
+    const playAction = euroTab === 'uel' ? 'play-europa' : 'play-europe';
     const nextText = userTie && meta
       ? (userTie.home === state.clubId
           ? 'vs ' + ((clubOf(userTie.away) || {}).name || '') + ' · domicile'
@@ -865,9 +909,9 @@ let matchLiveHalfTimer = null;
     }).join('');
 
     let bracket = '';
-    if (europe.knockout && europe.knockout.ties) {
-      bracket = '<div class="panel mt-4"><div class="panel-head"><div><p class="panel-title">' + esc(europe.knockout.label) + '</p><p class="panel-sub">' + europe.knockout.ties.length + ' affiches</p></div></div><div class="px-4 py-2">' +
-        europe.knockout.ties.map(tie => {
+    if (comp.knockout && comp.knockout.ties) {
+      bracket = '<div class="panel mt-4"><div class="panel-head"><div><p class="panel-title">' + esc(comp.knockout.label) + '</p><p class="panel-sub">' + comp.knockout.ties.length + ' affiches</p></div></div><div class="px-4 py-2">' +
+        comp.knockout.ties.map(tie => {
           const a = clubOf(tie.a);
           const b = clubOf(tie.b);
           const mine = tie.a === state.clubId || tie.b === state.clubId;
@@ -879,17 +923,17 @@ let matchLiveHalfTimer = null;
         }).join('') + '</div></div>';
     }
 
-    $('#view-europe').innerHTML =
+    $('#view-europe').innerHTML = tabsHtml +
       '<div class="panel mb-4"><div class="p-5"><div class="flex flex-wrap items-start justify-between gap-3">' +
         '<div><p class="text-[9px] font-bold uppercase tracking-[.18em] text-blue-700">UEFA · Compétition européenne</p>' +
-          '<h3 class="text-[22px] font-bold mt-1 text-slate-900">' + esc(europe.name) + '</h3>' +
-          '<p class="text-[11px] text-slate-600 mt-1">' + (meta ? esc(meta.label) : (europe.stage === 'done' ? 'Terminée' : '')) + '</p>' +
+          '<h3 class="text-[22px] font-bold mt-1 text-slate-900">' + esc(comp.name) + '</h3>' +
+          '<p class="text-[11px] text-slate-600 mt-1">' + (meta ? esc(meta.label) : (comp.stage === 'done' ? 'Terminée' : '')) + '</p>' +
           (nextText ? '<p class="text-[11px] font-semibold text-slate-800 mt-2">' + esc(nextText) + '</p>' : '') +
           (scheduleText ? '<p class="text-[10px] text-slate-500 mt-1">' + esc(scheduleText) + '</p>' : '') +
           (!inEurope ? '<p class="text-[10px] text-slate-500 mt-2">Votre club ne s\'est pas qualifié cette saison.</p>' : '') +
         '</div>' +
         '<div class="text-right"><span class="chip-stat bg-slate-100 text-slate-700">' + status + '</span>' +
-          '<div class="mt-3"><button type="button" data-action="play-europe" class="rounded-lg px-4 py-2.5 text-[11px] font-bold transition ' + (canPlay ? 'bg-slate-900 text-white hover:bg-slate-800' : 'bg-slate-100 text-slate-400 cursor-not-allowed') + '" ' + (canPlay ? '' : 'disabled') + '>Jouer ' + (meta && meta.stage === 'league' ? 'la journée' : 'le tour') + '</button></div>' +
+          '<div class="mt-3"><button type="button" data-action="' + playAction + '" class="rounded-lg px-4 py-2.5 text-[11px] font-bold transition ' + (canPlay ? 'bg-slate-900 text-white hover:bg-slate-800' : 'bg-slate-100 text-slate-400 cursor-not-allowed') + '" ' + (canPlay ? '' : 'disabled') + '>' + (!inEurope ? (meta && meta.stage === 'league' ? 'Simuler la journée' : 'Simuler le tour') : (meta && meta.stage === 'league' ? 'Jouer la journée' : 'Jouer le tour')) + '</button></div>' +
         '</div>' +
       '</div></div></div>' +
       '<div class="panel"><div class="panel-head"><div><p class="panel-title">Phase de ligue</p><p class="panel-sub">36 clubs · top 8 en huitièmes, 9-24 en barrages</p></div></div>' +
@@ -903,7 +947,28 @@ let matchLiveHalfTimer = null;
     if (out.error) { toast(out.error, 'warn'); return; }
     E.save(state);
     if (out.userResult) openTieResult('Ligue des champions', out.meta.label, out.userResult, out.meta.label.indexOf('Journée') !== 0);
-    else toast('Tournée européenne jouée.');
+    else toast('Journée européenne jouée.');
+    renderCurrent();
+  }
+
+  function playEuropaRoundAction() {
+    const out = E.playEuropaRound(state);
+    if (out.error) { toast(out.error, 'warn'); return; }
+    E.save(state);
+    if (out.userResult) openTieResult('Ligue Europa', out.meta.label, out.userResult, out.meta.label.indexOf('Journée') !== 0);
+    else toast('Journée européenne jouée.');
+    renderCurrent();
+  }
+
+  function playSuperCupAction() {
+    const out = E.playSuperCup(state);
+    if (out.error) { toast(out.error, 'warn'); return; }
+    E.save(state);
+    const match = out.match;
+    openTieResult('Supercoupe UEFA', 'Finale', {
+      homeId: match.home, awayId: match.away, hg: match.hg, ag: match.ag,
+      winner: match.winner, pens: match.pens, legs: null
+    }, true);
     renderCurrent();
   }
 
@@ -1524,6 +1589,9 @@ let matchLiveHalfTimer = null;
           case 'play-match': playMatch(); return;
           case 'play-cup': playCupRoundAction(); return;
           case 'play-europe': playEuropeRoundAction(); return;
+          case 'play-europa': playEuropaRoundAction(); return;
+          case 'play-supercup': playSuperCupAction(); return;
+          case 'euro-tab': euroTab = actionEl.dataset.tab; renderCurrent(); return;
           case 'buy-player': {
             const res = E.buyPlayer(state, actionEl.dataset.pid);
             if (res.error) toast(res.error, 'error');
