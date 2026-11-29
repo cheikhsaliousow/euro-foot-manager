@@ -143,19 +143,15 @@
     <span id="mobile-view-title" class="md:hidden text-[12px] font-semibold text-slate-900 truncate">Accueil</span>
 
     <div class="ml-auto flex items-center gap-1.5 sm:gap-2">
-      <button type="button" data-action="news-open" class="relative w-9 h-9 rounded-full grid place-items-center hover:bg-white/60 transition shrink-0" aria-label="Actualités">
-        <i data-lucide="bell" class="w-[18px] h-[18px] text-slate-700"></i>
-        <span id="news-badge" class="count-badge hidden"></span>
-      </button>
-
       <button type="button" data-view="recompenses" class="relative w-10 h-10 rounded-full border-2 border-amber-300 bg-amber-100 hover:bg-amber-200 transition grid place-items-center shrink-0" aria-label="Récompenses" title="Récompenses">
         <i data-lucide="gift" class="w-[18px] h-[18px] text-amber-700"></i>
         <span class="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-rose-600 ring-2 ring-white"></span>
       </button>
 
-      <div class="hidden sm:flex items-center justify-center w-10 h-10 rounded-full border border-slate-200 bg-white/80 shrink-0" title="Pièces">
-        <span id="header-coins" class="text-[13px] font-bold text-slate-700 tabular-nums">0</span>
-      </div>
+      <button type="button" data-action="news-open" class="relative hidden sm:flex items-center justify-center w-10 h-10 rounded-full border border-slate-200 bg-white/80 hover:bg-slate-50 transition shrink-0" aria-label="Actualités" title="Actualités">
+        <i data-lucide="newspaper" class="w-[18px] h-[18px] text-slate-700"></i>
+        <span id="news-badge" class="count-badge hidden"></span>
+      </button>
 
       <div class="hidden lg:flex items-center gap-1.5 rounded-full border border-slate-200 bg-white/80 px-2.5 py-1.5 shrink-0" title="Journée en cours">
         <i data-lucide="calendar-check" class="w-3.5 h-3.5 text-slate-500"></i>
@@ -235,6 +231,12 @@
 <div id="match-modal" class="hidden">
   <div class="modal-backdrop" data-action="match-close"></div>
   <div id="match-modal-card" class="modal-panel modal-panel--match" role="dialog" aria-modal="true"></div>
+</div>
+
+<!-- ══════════════ ACTUALITÉS ══════════════ -->
+<div id="news-modal" class="hidden">
+  <div class="modal-backdrop" data-action="news-close"></div>
+  <div id="news-modal-card" class="modal-panel" role="dialog" aria-modal="true"></div>
 </div>
 
 <!-- ══════════════ TOAST ══════════════ -->

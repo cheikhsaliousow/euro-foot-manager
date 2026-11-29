@@ -333,6 +333,7 @@ let matchLiveHalfTimer = null;
         '<button type="button" data-action="nav" data-view="entrainement" class="qa"><i data-lucide="dumbbell" class="w-3.5 h-3.5"></i>Entraînement</button>' +
         '<button type="button" data-action="nav" data-view="transferts" class="qa"><i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i>Transferts</button>' +
         '<button type="button" data-action="nav" data-view="effectif" class="qa"><i data-lucide="users" class="w-3.5 h-3.5"></i>Effectif</button>' +
+        '<button type="button" data-action="news-open" class="qa"><i data-lucide="newspaper" class="w-3.5 h-3.5"></i>Actualités</button>' +
       '</div>';
 
     const calendar = upcoming.length
@@ -361,9 +362,6 @@ let matchLiveHalfTimer = null;
         '</div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Infirmerie</p><p class="panel-sub">Joueurs indisponibles</p></div><span class="ml-auto chip-stat bg-slate-100 text-slate-600">' + injured.length + '</span></div><div class="px-4 py-1">' +
           (injured.length ? injured.slice(0, 3).map(p => '<div class="mini-row"><span class="mini-row__tag">' + p.pos + '</span><div class="min-w-0 flex-1"><p class="mini-row__main truncate">' + esc(p.name) + '</p><p class="mini-row__sub">' + p.injury + ' match' + (p.injury > 1 ? 's' : '') + ' d\'absence</p></div></div>').join('') : '<p class="py-2 text-[10px] text-slate-500">Aucun blessé.</p>') +
-        '</div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Actualités du club</p><p class="panel-sub">Le fil des dernières nouvelles</p></div><button type="button" data-action="news-open" class="ml-auto text-[10px] font-semibold text-slate-500 hover:text-slate-900">Tout voir</button></div><div class="px-4 py-2">' +
-          (news.length ? news.map(n => '<div class="news-item"><span class="news-dot" style="background:' + (n.tone === 'good' ? '#10b981' : n.tone === 'bad' ? '#f43f5e' : '#64748b') + '"></span><div class="min-w-0"><p class="text-[10.5px] font-semibold text-slate-900 leading-snug">' + esc(n.title) + '</p><p class="text-[9px] text-slate-500 mt-0.5 line-clamp-2">' + esc(n.body) + '</p></div></div>').join('') : '<p class="text-[11px] text-slate-500 py-2">Pas encore d\'actualité.</p>') +
         '</div></div>' +
       '</div>';
 
