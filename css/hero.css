@@ -349,3 +349,17 @@
   font-weight: 700;
   color: #0f172a;
 }
+
+
+/* Badge sélection */
+.sel-tag {
+  display: inline-block;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: #e0e7ff;
+  color: #3730a3;
+  font-size: 7px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  vertical-align: middle;
+}

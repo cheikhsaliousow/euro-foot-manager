@@ -184,6 +184,7 @@
       else if (p.posCat === slotCat) score += 4;
       else score -= 14;
       if (p.injury > 0) score -= 250;
+      if (p.called > 0) score -= 250;
       if (p.fitness < 55) score -= 10;
       if (score > bestScore) { bestScore = score; best = p; }
     }
@@ -415,6 +416,7 @@
     }
     if (fixture.played) return { error: 'Ce match est déjà joué.' };
 
+    applyCallups(state);
     const userHome = fixture.home === state.clubId;
     const result = simulateMatch(state, fixture.home, fixture.away);
 
@@ -431,6 +433,7 @@
     });
 
     state.round = roundNo;
+    squadOf(state).forEach(player => { if (player.called > 0) player.called -= 1; });
     applyUserMatch(state, result, userHome);
     state.lastResult = { round: roundNo, homeId: fixture.home, awayId: fixture.away, hg: result.hg, ag: result.ag };
 
@@ -440,6 +443,27 @@
 
     state.updatedAt = Date.now();
     return { fixture, result, userHome };
+  }
+
+  function applyCallups(state) {
+    if (!state.nations) return;
+    const windowRounds = [5, 13, 21, 29, 37];
+    if (windowRounds.indexOf(state.round + 1) === -1) return;
+    const called = [];
+    squadOf(state).forEach(player => {
+      if (player.called > 0) return;
+      const nation = state.nations[player.nat];
+      if (!nation) return;
+      const chance = clamp((player.overall - 70) / 35, 0.05, 0.55);
+      if (Math.random() < chance) {
+        player.called = 2;
+        called.push(player.name);
+      }
+    });
+    if (called.length) {
+      state.lineup = autoLineup(state);
+      addNews(state, 'Sélections nationales', called.length + ' joueur(s) appelé(s) en sélection : ' + called.slice(0, 4).join(', ') + (called.length > 4 ? '…' : '') + '.', 'info');
+    }
   }
 
   function applyUserMatch(state, result, userHome) {
@@ -1460,7 +1484,7 @@
   /* ── Export ─────────────────────────────────────────────── */
   window.EFM.engine = {
     ROUNDS, roundsFor, roundsOf, SAVE_KEY, TRAINING_FOCUS, FACILITIES,
-    newGame, seasonLabel, objectiveFor, computeAwards, createNations, createEuro, euroGroupTable, euroMeta, playEuroRound, createCup, cupCurrentMeta, cupUserTie, playCupRound, createEurope, createEuropa, europeTable, europeMeta, europeUserMatch, playEuropeRound, europaTable, europaMeta, europaUserMatch, playEuropaRound, superCupInfo, playSuperCup,
+    newGame, seasonLabel, objectiveFor, computeAwards, applyCallups, createNations, createEuro, euroGroupTable, euroMeta, playEuroRound, createCup, cupCurrentMeta, cupUserTie, playCupRound, createEurope, createEuropa, europeTable, europeMeta, europeUserMatch, playEuropeRound, europaTable, europaMeta, europaUserMatch, playEuropaRound, superCupInfo, playSuperCup,
     playerById, squadOf, clubOf, lineupPlayers, autoLineup, formationOf,
     strengthFor, tableView, userRow, nextFixture, userFixtureForRound, formOf,
     playRound, simulateMatch, newSeason,

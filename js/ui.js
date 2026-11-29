@@ -298,6 +298,7 @@ let matchLiveHalfTimer = null;
     const squad = E.squadOf(state);
     const scorers = squad.slice().sort((a, b) => b.goals - a.goals || b.assists - a.assists).slice(0, 3);
     const injured = squad.filter(p => p.injury > 0);
+    const calledUp = squad.filter(p => p.called > 0);
     const upcoming = [];
     for (let r = state.round + 1; r <= E.roundsOf(state) && upcoming.length < 3; r += 1) {
       const fixture = state.fixtures.find(f => f.round === r && (f.home === state.clubId || f.away === state.clubId));
@@ -371,6 +372,9 @@ let matchLiveHalfTimer = null;
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Infirmerie</p><p class="panel-sub">Joueurs indisponibles</p></div><span class="ml-auto chip-stat bg-slate-100 text-slate-600">' + injured.length + '</span></div><div class="px-4 py-1">' +
           (injured.length ? injured.slice(0, 3).map(p => '<div class="mini-row"><span class="mini-row__tag">' + p.pos + '</span><div class="min-w-0 flex-1"><p class="mini-row__main truncate">' + esc(p.name) + '</p><p class="mini-row__sub">' + p.injury + ' match' + (p.injury > 1 ? 's' : '') + ' d\'absence</p></div></div>').join('') : '<p class="py-2 text-[10px] text-slate-500">Aucun blessé.</p>') +
         '</div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Sélections</p><p class="panel-sub">Joueurs appelés</p></div><span class="ml-auto chip-stat bg-slate-100 text-slate-600">' + calledUp.length + '</span></div><div class="px-4 py-1">' +
+          (calledUp.length ? calledUp.slice(0, 3).map(p => '<div class="mini-row"><span class="mini-row__tag">' + p.nat + '</span><div class="min-w-0 flex-1"><p class="mini-row__main truncate">' + esc(p.name) + '</p><p class="mini-row__sub">' + D.ROLE_NAMES[p.pos] + ' · ' + p.called + ' match' + (p.called > 1 ? 's' : '') + '</p></div></div>').join('') : '<p class="py-2 text-[10px] text-slate-500">Aucun joueur appelé.</p>') +
+        '</div></div>' +
       '</div>';
 
     $('#view-accueil').innerHTML = hero + actions + '<div class="grid grid-cols-1 lg:grid-cols-3 gap-4">' + left + right + '</div>';
@@ -400,7 +404,7 @@ let matchLiveHalfTimer = null;
     const rows = filtered.map(p => {
       const isStarter = starters.has(p.id);
       return '<tr class="row-btn" data-action="open-player" data-pid="' + p.id + '" data-context="squad">' +
-        '<td><div class="flex items-center gap-2"><span class="w-5 text-[9px] font-bold text-slate-400 tabular-nums text-right">' + p.shirt + '</span><div><p class="text-[11px] font-semibold text-slate-900">' + esc(p.name) + (p.injury ? ' <i data-lucide="cross" class="inline w-3 h-3 text-rose-500"></i>' : '') + '</p><p class="text-[8.5px] text-slate-400">' + natLabel(p.nat) + ' · ' + D.ROLE_NAMES[p.pos] + '</p></div></div></td>' +
+        '<td><div class="flex items-center gap-2"><span class="w-5 text-[9px] font-bold text-slate-400 tabular-nums text-right">' + p.shirt + '</span><div><p class="text-[11px] font-semibold text-slate-900">' + esc(p.name) + (p.injury ? ' <i data-lucide="cross" class="inline w-3 h-3 text-rose-500"></i>' : '') + (p.called ? ' <span class="sel-tag">Sél.</span>' : '') + '</p><p class="text-[8.5px] text-slate-400">' + natLabel(p.nat) + ' · ' + D.ROLE_NAMES[p.pos] + '</p></div></div></td>' +
         '<td>' + posBadge(p.pos) + '</td>' +
         '<td class="num">' + p.age + '</td>' +
         '<td class="ctr">' + ovrBadge(p.overall) + '</td>' +
