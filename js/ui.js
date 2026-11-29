@@ -1822,7 +1822,7 @@ let matchLiveHalfTimer = null;
         profileBar('Professionnalisme', (pers.professionalism || 10) * 5) +
         profileBar('Ambition', (pers.ambition || 10) * 5) +
         profileBar('Régularité', (pers.consistency || 10) * 5) +
-        profileBar('Risque blessure', (pers.injuryProne || 8) * 5) +
+        profileBar('Résistance blessure', (20 - (pers.injuryProne || 8)) * 5) +
         (p.traits && p.traits.length ? '<p class="text-[9px] text-slate-500 mt-2">Traits : ' + esc(p.traits.join(' · ')) + '</p>' : '') +
       '</div>';
 
