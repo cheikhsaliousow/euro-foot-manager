@@ -1970,6 +1970,7 @@ let matchHalfTimer = null;
     const finish = () => {
       pendingHalf = false;
       pendingEnd = false;
+      whistleSide = null;
       stopTimers();
       if (liveRaf) { clearInterval(liveRaf); liveRaf = null; }
       goalScript = null;
@@ -2038,21 +2039,29 @@ let matchHalfTimer = null;
     let pendingHalf = false;
     let pendingEnd = false;
     let whistleWait = 0;
+    let whistleSide = null;
 
     const canWhistle = () => {
-      if (goalScript || restart || kickoffSeq) return false;
-      if (ball.mode === 'shot' || ball.mode === 'pass' || ball.mode === 'duel' || ball.mode === 'recover') return false;
-      if (carrier) {
-        const progress = progOf(carrier.x, carrier.side);
-        if (progress > 74) return false;
-      }
-      return true;
+      /* jamais pendant un geste : tir, passe, duel, engagement */
+      if (goalScript || kickoffSeq) return false;
+      if (ball.mode === 'shot' || ball.mode === 'pass' || ball.mode === 'duel') return false;
+
+      /* ballon mort : sortie, corner, touche, coup franc, gardien qui a le ballon */
+      if (restart) return true;
+      if (ball.mode === 'recover') return true;
+
+      /* changement de possession : fin naturelle de l'action */
+      if (whistleSide && possession !== whistleSide) return true;
+
+      /* balle encore vivante dans le camp adverse : on attend */
+      return false;
     };
 
     const doHalfTime = () => {
       pendingHalf = false;
       pendingEnd = false;
       whistleWait = 0;
+      whistleSide = null;
       htDone = true;
       htHome = sh; htAway = sa;
       if (matchTimer) { clearInterval(matchTimer); matchTimer = null; }
@@ -2077,14 +2086,14 @@ let matchHalfTimer = null;
     const tick = () => {
       if (pendingHalf || pendingEnd) {
         whistleWait += SPEED / 1000;
-        if (canWhistle() || whistleWait > 4.5) {
+        if (canWhistle() || whistleWait > 6) {
           if (pendingHalf) doHalfTime();
           else finish();
         }
         return;
       }
 
-      if (minute >= 90) { pendingEnd = true; whistleWait = 0; return; }
+      if (minute >= 90) { pendingEnd = true; whistleWait = 0; whistleSide = possession; return; }
 
       minute += 1;
       $('#live-clock').textContent = minute + "'";
@@ -2094,6 +2103,7 @@ let matchHalfTimer = null;
       if (minute >= 45 && !htDone) {
         pendingHalf = true;
         whistleWait = 0;
+        whistleSide = possession;
         return;
       }
     };
