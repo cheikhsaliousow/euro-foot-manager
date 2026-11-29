@@ -1038,6 +1038,17 @@ let matchHalfTimer = null;
 
     const shoot = (side, onTarget) => {
       const d = dirOf(side);
+
+      /* Le gardien ferme l'angle : il peut contrer le tir */
+      if (!onTarget && carrier) {
+        const keeper = gkOf(side === 'home' ? 'away' : 'home');
+        if (keeper && dist(carrier, keeper) < 4.5 && Math.random() < 0.55) {
+          looseBall(keeper.x + (Math.random() - 0.5) * 6, keeper.y + (Math.random() - 0.5) * 6, d * 9, (Math.random() - 0.5) * 10);
+          ticker('Tir contré par ' + keeper.dot.dataset.name + ' !');
+          return;
+        }
+      }
+
       stats.shots[side] += 1;
       ball.mode = 'shot';
       ball.shot = true;
@@ -1240,10 +1251,10 @@ let matchHalfTimer = null;
       const taker = team[0] || bySide[possession][0];
       const receiver = team[1] || taker;
 
-      taker.x = 50 - d * 1.6;
-      taker.y = 50;
-      receiver.x = 50 - d * 6.8;
-      receiver.y = 46.5;
+      taker.x = 50 - d * 1.4;
+      taker.y = 49.5;
+      receiver.x = 50 - d * 3.6;
+      receiver.y = 51.5;
 
       setCarrier(taker);
       ball.cross = false;
@@ -1380,10 +1391,22 @@ let matchHalfTimer = null;
         if (wall.has(entry)) return;
 
         if (entry.cat === 'GK') {
-          const rush = ball.mode === 'loose' && (entry.side === 'home' ? ball.x < 16 : ball.x > 84);
-          entry.tx = entry.side === 'home' ? (rush ? 10 : 5) : (rush ? 90 : 95);
-          const fast = ball.mode === 'shot' && ball.side !== entry.side;
-          entry.ty = clamp(fast ? ball.ty : ball.y, 40, 60);
+          const goalX = entry.side === 'home' ? 0 : 100;
+          const distBall = Math.hypot(ball.x - goalX, ball.y - 50) || 1;
+          const ux = (ball.x - goalX) / distBall;
+          const uy = (ball.y - 50) / distBall;
+
+          if (ball.mode === 'shot' && ball.side !== entry.side) {
+            entry.tx = clamp(goalX + ux * 2.6, 3, 97);
+            entry.ty = clamp(ball.ty, 40, 60);
+            return;
+          }
+
+          let offLine = clamp(1.8 + (36 - distBall) * 0.32, 1.2, 11);
+          if (ball.mode === 'loose' && distBall < 20) offLine = Math.max(offLine, 9);
+
+          entry.tx = clamp(goalX + ux * offLine, 3, 97);
+          entry.ty = clamp(50 + uy * offLine * 1.15, 38, 62);
           return;
         }
 
@@ -1457,7 +1480,8 @@ let matchHalfTimer = null;
       entries.forEach(entry => {
         if (goalScript && goalScript.phase === 'celebrate' && entry === goalScript.scorer) return;
         const counter = transitionSide === entry.side && performance.now() < transitionUntil;
-        const baseSpeed = entry.speed + (entry === carrier ? 2 : 0) + (counter && entry.cat === 'ATT' ? 3 : 0);
+        let baseSpeed = entry.speed + (entry === carrier ? 2 : 0) + (counter && entry.cat === 'ATT' ? 3 : 0);
+        if (entry.cat === 'GK' && ball.mode === 'shot' && ball.side !== entry.side) baseSpeed = 22;
         const speed = goalScript && entry === goalScript.scorer ? 20 : baseSpeed;
         let dx = entry.tx - entry.x;
         let dy = entry.ty - entry.y;
@@ -1503,6 +1527,19 @@ let matchHalfTimer = null;
       }
 
       if (ball.mode === 'hold') return;
+
+      if (ball.mode === 'recover') {
+        const keeper = ball.receiver;
+        if (!keeper) { ball.mode = 'loose'; return; }
+        const dx = keeper.x - ball.x;
+        const dy = keeper.y - ball.y;
+        const len = Math.hypot(dx, dy);
+        if (len < 1.6) { setCarrier(keeper); return; }
+        const step = Math.min(len, 36 * dt);
+        ball.x += (dx / len) * step;
+        ball.y += (dy / len) * step;
+        return;
+      }
 
       if (ball.mode === 'duel') {
         if (!ball.duel) { ball.mode = 'loose'; return; }
@@ -1635,9 +1672,10 @@ let matchHalfTimer = null;
             return;
           }
           possession = defending;
-          setCarrier(keeper);
-          ball.x = keeper.x;
-          ball.y = keeper.y;
+          ball.mode = 'recover';
+          ball.receiver = keeper;
+          ball.shot = false;
+          ball.side = null;
           ticker(saved ? 'Arrêt du gardien !' : 'Le gardien relance.');
         }
         return;
@@ -1920,6 +1958,8 @@ let matchHalfTimer = null;
     };
 
     const finish = () => {
+      pendingHalf = false;
+      pendingEnd = false;
       stopTimers();
       if (liveRaf) { clearInterval(liveRaf); liveRaf = null; }
       goalScript = null;
@@ -1985,38 +2025,67 @@ let matchHalfTimer = null;
       renderHeader();
     };
 
+    let pendingHalf = false;
+    let pendingEnd = false;
+    let whistleWait = 0;
+
+    const canWhistle = () => {
+      if (goalScript || restart || kickoffSeq) return false;
+      if (ball.mode === 'shot' || ball.mode === 'pass' || ball.mode === 'duel' || ball.mode === 'recover') return false;
+      if (carrier) {
+        const progress = progOf(carrier.x, carrier.side);
+        if (progress > 74) return false;
+      }
+      return true;
+    };
+
+    const doHalfTime = () => {
+      pendingHalf = false;
+      pendingEnd = false;
+      whistleWait = 0;
+      htDone = true;
+      htHome = sh; htAway = sa;
+      if (matchTimer) { clearInterval(matchTimer); matchTimer = null; }
+      pausedHalf = true;
+      $('#live-phase').textContent = 'Mi-temps';
+      $('#live-phase').className = 'live-phase is-half';
+      $('#live-ht').textContent = sh + ' : ' + sa;
+      $('#live-halftime').classList.remove('hidden');
+
+      matchHalfTimer = setTimeout(() => {
+        matchHalfTimer = null;
+        if ($('#live-pitch').classList.contains('hidden')) return;
+        pausedHalf = false;
+        lastFrame = performance.now();
+        $('#live-halftime').classList.add('hidden');
+        $('#live-phase').textContent = '2<sup>e</sup> mi-temps';
+        $('#live-phase').className = 'live-phase';
+        kickoff(firstKickoff === 'home' ? 'away' : 'home');
+      }, HALF_PAUSE);
+    };
+
     const tick = () => {
-      if (minute >= 90) return;
+      if (pendingHalf || pendingEnd) {
+        whistleWait += SPEED / 1000;
+        if (canWhistle() || whistleWait > 4.5) {
+          if (pendingHalf) doHalfTime();
+          else finish();
+        }
+        return;
+      }
+
+      if (minute >= 90) { pendingEnd = true; whistleWait = 0; return; }
+
       minute += 1;
       $('#live-clock').textContent = minute + "'";
       applyUntil(minute, false);
       if (goalScript) return;
 
       if (minute >= 45 && !htDone) {
-        htDone = true;
-        htHome = sh; htAway = sa;
-        if (matchTimer) { clearInterval(matchTimer); matchTimer = null; }
-        pausedHalf = true;
-        $('#live-phase').textContent = 'Mi-temps';
-        $('#live-phase').className = 'live-phase is-half';
-        $('#live-ht').textContent = sh + ' : ' + sa;
-        $('#live-halftime').classList.remove('hidden');
-
-        matchHalfTimer = setTimeout(() => {
-          matchHalfTimer = null;
-          if ($('#live-pitch').classList.contains('hidden')) return;
-          /* reprise au rond central, comme après un but */
-          pausedHalf = false;
-          lastFrame = performance.now();
-          $('#live-halftime').classList.add('hidden');
-          $('#live-phase').textContent = '2<sup>e</sup> mi-temps';
-          $('#live-phase').className = 'live-phase';
-          kickoff(firstKickoff === 'home' ? 'away' : 'home');
-        }, HALF_PAUSE);
+        pendingHalf = true;
+        whistleWait = 0;
         return;
       }
-
-      if (minute >= 90) finish();
     };
 
     $('#live-skip').onclick = finish;
