@@ -14,6 +14,8 @@
   let matchRound = null;
 let matchLiveTimer = null;
 let matchLiveHalfTimer = null;
+  let matchLiveActive = false;
+  let matchLiveFinished = false;
   let squadFilter = 'all';
   
   const VIEWS = {
@@ -2322,6 +2324,8 @@ let matchLiveHalfTimer = null;
     const userTeam = userHome ? home : away;
     const oppTeam = userHome ? away : home;
     const card = $('#match-modal-card');
+    matchLiveActive = true;
+    matchLiveFinished = false;
 
     /* Aléa stable : la même rencontre affiche toujours le même film. */
     const seedText = [home.id, away.id, state.season, res.fixture.round, result.hg, result.ag].join('|');
@@ -2937,6 +2941,7 @@ let matchLiveHalfTimer = null;
     const finish = () => {
       if (finished) return;
       finished = true;
+      matchLiveFinished = true;
       stopTimer();
       if (matchLiveHalfTimer) {
         clearTimeout(matchLiveHalfTimer);
@@ -3485,6 +3490,12 @@ let matchLiveHalfTimer = null;
             }
             return;
           case 'match-close':
+            if (matchLiveActive && !matchLiveFinished) {
+              toast('Le match est en cours. Utilisez Pause ou Passer au résultat.', 'warn');
+              return;
+            }
+            matchLiveActive = false;
+            matchLiveFinished = false;
             if (matchLiveTimer) { clearInterval(matchLiveTimer); matchLiveTimer = null; }
             if (matchLiveHalfTimer) { clearTimeout(matchLiveHalfTimer); matchLiveHalfTimer = null; }
             hideModal('match-modal');
@@ -3548,6 +3559,12 @@ let matchLiveHalfTimer = null;
       if (e.key !== 'Escape') return;
       if (closeAllDropdowns()) return;
       if (!$('#match-modal').classList.contains('hidden')) {
+        if (matchLiveActive && !matchLiveFinished) {
+          toast('Le match est en cours. Utilisez Pause ou Passer au résultat.', 'warn');
+          return;
+        }
+        matchLiveActive = false;
+        matchLiveFinished = false;
         if (matchLiveTimer) { clearInterval(matchLiveTimer); matchLiveTimer = null; }
         if (matchLiveHalfTimer) { clearTimeout(matchLiveHalfTimer); matchLiveHalfTimer = null; }
         hideModal('match-modal');
