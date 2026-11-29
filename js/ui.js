@@ -27,9 +27,10 @@ let matchLiveHalfTimer = null;
     entrainement: ['Entraînement', 'Faites progresser votre groupe'],
     club: ['Mon club', 'Infrastructures, objectif et histoire'],
     coupes: ['Coupes', 'Votre parcours dans la coupe nationale'],
+    europe: ['Europe', 'La Ligue des champions, journée après journée'],
     parametres: ['Paramètres', 'Sauvegarde et préférences']
   };
-  const MORE_VIEWS = ['plus', 'transferts', 'classement', 'finances', 'entrainement', 'club', 'coupes', 'parametres'];
+  const MORE_VIEWS = ['plus', 'transferts', 'classement', 'finances', 'entrainement', 'club', 'coupes', 'europe', 'parametres'];
 
   /* ── Petits helpers ─────────────────────────────────────── */
   const $ = (sel) => document.querySelector(sel);
@@ -201,6 +202,7 @@ let matchLiveHalfTimer = null;
       case 'entrainement': renderEntrainement(); break;
       case 'club': renderClub(); break;
       case 'coupes': renderCoupes(); break;
+      case 'europe': renderEurope(); break;
       case 'parametres': renderParametres(); break;
     }
   }
@@ -542,6 +544,7 @@ let matchLiveHalfTimer = null;
       ['entrainement', 'dumbbell', 'violet', 'Entraînement', 'Une séance par journée pour faire progresser le groupe.', state.training.usedRound === state.round ? 'Séance déjà effectuée' : 'Séance disponible'],
       ['club', 'shield', 'indigo', 'Mon club', 'Infrastructures, objectif du président et historique.', 'Stade niveau ' + state.facilities.stade],
       ['coupes', 'trophy', 'amber', 'Coupes', 'Le parcours de votre club dans la coupe nationale.', state.cup ? state.cup.name : 'Coupe nationale'],
+      ['europe', 'globe', 'blue', 'Europe', 'La Ligue des champions : phase de ligue et phase finale.', state.europe ? (state.europe.stage === 'league' ? 'Journée ' + (state.europe.matchday + 1) + ' / 8' : state.europe.stage === 'done' ? 'Terminée' : 'Phase finale') : 'Ligue des champions'],
       ['parametres', 'settings', 'slate', 'Paramètres', 'Sauvegarde, export et nouvelle carrière.', 'Sauvegarde automatique']
     ];
     const colorMap = {
@@ -792,23 +795,35 @@ let matchLiveHalfTimer = null;
       '</div>';
   }
 
-  function openCupResult(meta, userResult) {
+  function openTieResult(competition, label, userResult, knockout) {
     const home = clubOf(userResult.homeId);
     const away = clubOf(userResult.awayId);
-    const qualified = userResult.winner === state.clubId;
+    const isUserHome = userResult.homeId === state.clubId;
+    const gf = isUserHome ? userResult.hg : userResult.ag;
+    const ga = isUserHome ? userResult.ag : userResult.hg;
+    let tone;
+    let outcomeText;
+    if (knockout) {
+      const qualified = userResult.winner === state.clubId;
+      tone = qualified ? 'is-win' : 'is-loss';
+      outcomeText = (qualified ? 'Qualifié' : 'Éliminé') + (userResult.pens ? ' · aux tirs au but' : '');
+    } else {
+      tone = gf > ga ? 'is-win' : gf === ga ? 'is-draw' : 'is-loss';
+      outcomeText = (gf > ga ? 'Victoire' : gf === ga ? 'Match nul' : 'Défaite') + ' ' + gf + ' - ' + ga;
+    }
     const legs = userResult.legs
       ? '<p class="text-[10px] text-slate-500 mt-2">Aller ' + userResult.legs[0].hg + ' - ' + userResult.legs[0].ag + ' · Retour ' + userResult.legs[1].hg + ' - ' + userResult.legs[1].ag + '</p>'
       : '';
 
     $('#match-modal-card').innerHTML =
-      '<div class="result-head ' + (qualified ? 'is-win' : 'is-loss') + '">' +
-        '<p class="result-comp">' + esc(state.cup.name) + ' · ' + esc(meta.label) + '</p>' +
+      '<div class="result-head ' + tone + '">' +
+        '<p class="result-comp">' + esc(competition) + ' · ' + esc(label) + '</p>' +
         '<div class="result-score">' +
           '<div class="result-team">' + crest(home, 'lg') + '<b>' + esc(home ? home.name : '') + '</b></div>' +
           '<div class="result-digits"><span>' + userResult.hg + '</span><i>:</i><span>' + userResult.ag + '</span></div>' +
           '<div class="result-team">' + crest(away, 'lg') + '<b>' + esc(away ? away.name : '') + '</b></div>' +
         '</div>' +
-        '<p class="result-outcome">' + (qualified ? 'Qualifié' : 'Éliminé') + (userResult.pens ? ' · aux tirs au but' : '') + '</p>' +
+        '<p class="result-outcome">' + outcomeText + '</p>' +
       '</div>' +
       '<div class="result-body">' + legs +
         '<button type="button" data-action="match-close" class="result-close">Continuer</button>' +
@@ -816,11 +831,87 @@ let matchLiveHalfTimer = null;
     showModal('match-modal');
   }
 
+  function renderEurope() {
+    const europe = state.europe;
+    if (!europe) {
+      $('#view-europe').innerHTML = '<div class="panel"><div class="panel-head"><div><p class="panel-title">Europe</p></div></div><div class="p-5 text-[11px] text-slate-600">Aucune compétition européenne.</div></div>';
+      return;
+    }
+
+    const table = E.europeTable(state);
+    const meta = E.europeMeta(state);
+    const userTie = E.europeUserMatch(state);
+    const inEurope = europe.teams.indexOf(state.clubId) >= 0;
+    const status = !inEurope ? 'Non qualifié' : europe.winner === state.clubId ? 'Vainqueur' : europe.winner ? 'Terminée' : europe.userOut ? 'Éliminé' : 'En course';
+    const canPlay = inEurope && meta && meta.due && europe.stage !== 'done';
+    const nextText = userTie && meta
+      ? (userTie.home === state.clubId
+          ? 'vs ' + ((clubOf(userTie.away) || {}).name || '') + ' · domicile'
+          : '@ ' + ((clubOf(userTie.home) || {}).name || '') + ' · extérieur')
+      : '';
+    const scheduleText = meta && meta.stage === 'league' && !meta.due ? 'Disponible après la journée ' + meta.scheduled : '';
+
+    const rows = table.map(row => {
+      const club = clubOf(row.id);
+      const mine = row.id === state.clubId;
+      const zone = row.pos <= 8 ? 'is-top' : row.pos <= 24 ? 'is-mid' : 'is-out';
+      return '<div class="euro-row ' + zone + (mine ? ' is-me' : '') + '">' +
+        '<span class="euro-row__pos">' + row.pos + '</span>' +
+        '<span class="euro-row__name">' + esc(club ? club.name : row.id) + '</span>' +
+        '<span class="euro-row__num">' + row.mp + '</span>' +
+        '<span class="euro-row__num">' + (row.gd > 0 ? '+' : '') + row.gd + '</span>' +
+        '<span class="euro-row__pts">' + row.pts + '</span>' +
+      '</div>';
+    }).join('');
+
+    let bracket = '';
+    if (europe.knockout && europe.knockout.ties) {
+      bracket = '<div class="panel mt-4"><div class="panel-head"><div><p class="panel-title">' + esc(europe.knockout.label) + '</p><p class="panel-sub">' + europe.knockout.ties.length + ' affiches</p></div></div><div class="px-4 py-2">' +
+        europe.knockout.ties.map(tie => {
+          const a = clubOf(tie.a);
+          const b = clubOf(tie.b);
+          const mine = tie.a === state.clubId || tie.b === state.clubId;
+          return '<div class="cup-fixture' + (mine ? ' is-me' : '') + '">' +
+            '<span class="cup-fixture__team cup-fixture__team--home">' + esc(a ? a.name : '') + '</span>' +
+            '<span class="cup-fixture__vs">' + (tie.hg != null ? tie.hg + ' - ' + tie.ag : 'vs') + '</span>' +
+            '<span class="cup-fixture__team">' + esc(b ? b.name : '') + '</span>' +
+          '</div>';
+        }).join('') + '</div></div>';
+    }
+
+    $('#view-europe').innerHTML =
+      '<div class="panel mb-4"><div class="p-5"><div class="flex flex-wrap items-start justify-between gap-3">' +
+        '<div><p class="text-[9px] font-bold uppercase tracking-[.18em] text-blue-700">UEFA · Compétition européenne</p>' +
+          '<h3 class="text-[22px] font-bold mt-1 text-slate-900">' + esc(europe.name) + '</h3>' +
+          '<p class="text-[11px] text-slate-600 mt-1">' + (meta ? esc(meta.label) : (europe.stage === 'done' ? 'Terminée' : '')) + '</p>' +
+          (nextText ? '<p class="text-[11px] font-semibold text-slate-800 mt-2">' + esc(nextText) + '</p>' : '') +
+          (scheduleText ? '<p class="text-[10px] text-slate-500 mt-1">' + esc(scheduleText) + '</p>' : '') +
+          (!inEurope ? '<p class="text-[10px] text-slate-500 mt-2">Votre club ne s\'est pas qualifié cette saison.</p>' : '') +
+        '</div>' +
+        '<div class="text-right"><span class="chip-stat bg-slate-100 text-slate-700">' + status + '</span>' +
+          '<div class="mt-3"><button type="button" data-action="play-europe" class="rounded-lg px-4 py-2.5 text-[11px] font-bold transition ' + (canPlay ? 'bg-slate-900 text-white hover:bg-slate-800' : 'bg-slate-100 text-slate-400 cursor-not-allowed') + '" ' + (canPlay ? '' : 'disabled') + '>Jouer ' + (meta && meta.stage === 'league' ? 'la journée' : 'le tour') + '</button></div>' +
+        '</div>' +
+      '</div></div></div>' +
+      '<div class="panel"><div class="panel-head"><div><p class="panel-title">Phase de ligue</p><p class="panel-sub">36 clubs · top 8 en huitièmes, 9-24 en barrages</p></div></div>' +
+        '<div class="euro-head"><span>#</span><span>Club</span><span>J</span><span>Diff.</span><span>Pts</span></div>' +
+        '<div class="euro-table">' + rows + '</div>' +
+      '</div>' + bracket;
+  }
+
+  function playEuropeRoundAction() {
+    const out = E.playEuropeRound(state);
+    if (out.error) { toast(out.error, 'warn'); return; }
+    E.save(state);
+    if (out.userResult) openTieResult('Ligue des champions', out.meta.label, out.userResult, out.meta.label.indexOf('Journée') !== 0);
+    else toast('Tournée européenne jouée.');
+    renderCurrent();
+  }
+
   function playCupRoundAction() {
     const out = E.playCupRound(state);
     if (out.error) { toast(out.error, 'warn'); return; }
     E.save(state);
-    if (out.userResult) openCupResult(out.meta, out.userResult);
+    if (out.userResult) openTieResult(state.cup.name, out.meta.label, out.userResult, true);
     else toast('Tour joué — vous êtes exempté.');
     renderCurrent();
   }
@@ -1432,6 +1523,7 @@ let matchLiveHalfTimer = null;
           case 'toggle-calendar': showAllCalendar = !showAllCalendar; renderCurrent(); return;
           case 'play-match': playMatch(); return;
           case 'play-cup': playCupRoundAction(); return;
+          case 'play-europe': playEuropeRoundAction(); return;
           case 'buy-player': {
             const res = E.buyPlayer(state, actionEl.dataset.pid);
             if (res.error) toast(res.error, 'error');

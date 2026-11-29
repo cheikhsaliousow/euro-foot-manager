@@ -252,3 +252,42 @@
 }
 
 .cup-fixture.is-me .cup-fixture__team { color: #0f172a; font-weight: 600; }
+
+
+/* Ligue des champions : classement */
+.euro-head, .euro-row {
+  display: grid;
+  grid-template-columns: 26px 1fr 26px 42px 34px;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 14px;
+}
+
+.euro-head {
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: #94a3b8;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.euro-table { max-height: 360px; overflow-y: auto; scrollbar-width: thin; }
+
+.euro-row {
+  border-bottom: 1px solid #f8fafc;
+  font-size: 9.5px;
+  color: #475569;
+}
+
+.euro-row:last-child { border-bottom: 0; }
+
+.euro-row__pos { text-align: center; font-weight: 700; color: #94a3b8; }
+.euro-row__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #0f172a; font-weight: 600; }
+.euro-row__num, .euro-row__pts { text-align: right; font-variant-numeric: tabular-nums; }
+.euro-row__pts { font-weight: 700; color: #0f172a; }
+
+.euro-row.is-top .euro-row__pos { color: #16a34a; }
+.euro-row.is-mid .euro-row__pos { color: #d97706; }
+.euro-row.is-out { opacity: .55; }
+.euro-row.is-me { background: #f1f5f9; }
