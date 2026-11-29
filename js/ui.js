@@ -929,6 +929,7 @@ let matchHalfTimer = null;
     let restart = null;
     let lastPass = null;
     let noOffsideUntil = 0;
+    let kickoffSeq = null;
 
     const gkOf = (side) => bySide[side].find(e => e.cat === 'GK') || bySide[side][0];
     const nearestOf = (entry, side) => {
@@ -1178,7 +1179,6 @@ let matchHalfTimer = null;
       goalScript = null;
       if (minute >= 90) { finish(); return; }
       kickoff(side === 'home' ? 'away' : 'home');
-      if (!pausedHalf && !matchTimer) { matchTimer = setInterval(tick, SPEED); tick(); }
     };
 
     const kickoff = (side) => {
@@ -1186,12 +1186,27 @@ let matchHalfTimer = null;
       entries.forEach(entry => {
         entry.x = entry.baseX; entry.y = entry.baseY;
         entry.vx = 0; entry.vy = 0;
+        entry.tx = entry.baseX; entry.ty = entry.baseY;
       });
-      ball.x = 50; ball.y = 50;
+
       possession = side || (Math.random() < 0.5 ? 'home' : 'away');
-      const team = bySide[possession].filter(e => e.cat === 'MIL' || e.cat === 'ATT');
-      setCarrier(team[Math.floor(Math.random() * team.length)] || bySide[possession][0]);
+      const d = dirOf(possession);
+      const team = bySide[possession].filter(e => e.cat === 'ATT' || e.cat === 'MIL');
+      const taker = team[0] || bySide[possession][0];
+      const receiver = team[1] || taker;
+
+      taker.x = 50 - d * 1.6;
+      taker.y = 50;
+      receiver.x = 50 - d * 6.8;
+      receiver.y = 46.5;
+
+      setCarrier(taker);
+      ball.x = taker.x + d * 1.4;
+      ball.y = 50;
+
+      kickoffSeq = { side: possession, taker, receiver, phase: 'wait', t: 0 };
       draw();
+      if (matchTimer) { clearInterval(matchTimer); matchTimer = null; }
     };
 
     /* ── Déplacements : formation, pressing, appels ───────── */
@@ -1644,7 +1659,49 @@ let matchHalfTimer = null;
       const dt = Math.min(0.06, (now - lastFrame) / 1000 || 0.016);
       lastFrame = now;
 
-      if (!pausedHalf && restart) {
+      if (!pausedHalf && kickoffSeq) {
+        kickoffSeq.t += dt;
+        const d = dirOf(kickoffSeq.side);
+
+        if (kickoffSeq.phase === 'wait') {
+          if (kickoffSeq.t > 0.9) {
+            kickoffSeq.phase = 'pass';
+            kickoffSeq.t = 0;
+            ball.mode = 'pass';
+            ball.receiver = kickoffSeq.receiver;
+            ball.x = kickoffSeq.taker.x + d * 1.4;
+            ball.y = kickoffSeq.taker.y;
+            ball.lastTouch = kickoffSeq.side;
+            ticker('Coup d\'envoi !');
+          }
+        } else if (kickoffSeq.phase === 'pass') {
+          const target = kickoffSeq.receiver;
+          const dx = target.x - ball.x;
+          const dy = target.y - ball.y;
+          const len = Math.hypot(dx, dy);
+          if (len < 2) {
+            ball.x = target.x + d * 1.7;
+            ball.y = target.y + 0.9;
+            setCarrier(target);
+            kickoffSeq.phase = 'done';
+            kickoffSeq.t = 0;
+          } else {
+            const step = Math.min(len, 48 * dt);
+            ball.x += (dx / len) * step;
+            ball.y += (dy / len) * step;
+          }
+        } else if (kickoffSeq.phase === 'done' && kickoffSeq.t > 0.45) {
+          kickoffSeq = null;
+          if (!pausedHalf && !matchTimer) matchTimer = setInterval(tick, SPEED);
+        }
+
+        entries.forEach(entry => {
+          entry.dot.style.left = entry.x + '%';
+          entry.dot.style.top = entry.y + '%';
+        });
+        ballEl.style.left = ball.x + '%';
+        ballEl.style.top = ball.y + '%';
+      } else if (!pausedHalf && restart) {
         restart.timer -= dt;
         ball.mode = 'hold';
         ball.x = restart.x;
@@ -1701,6 +1758,7 @@ let matchHalfTimer = null;
       if (liveRaf) { clearInterval(liveRaf); liveRaf = null; }
       goalScript = null;
       restart = null;
+      kickoffSeq = null;
       minute = 90;
       sh = result.hg;
       sa = result.ag;
@@ -1751,13 +1809,12 @@ let matchHalfTimer = null;
           matchHalfTimer = null;
           if ($('#live-pitch').classList.contains('hidden')) return;
           /* reprise au rond central, comme après un but */
-          kickoff(firstKickoff === 'home' ? 'away' : 'home');
           pausedHalf = false;
           lastFrame = performance.now();
           $('#live-halftime').classList.add('hidden');
           $('#live-phase').textContent = '2<sup>e</sup> mi-temps';
           $('#live-phase').className = 'live-phase';
-          matchTimer = setInterval(tick, SPEED);
+          kickoff(firstKickoff === 'home' ? 'away' : 'home');
         }, HALF_PAUSE);
         return;
       }
@@ -1773,8 +1830,6 @@ let matchHalfTimer = null;
     kickoff(firstKickoff);
     lastFrame = performance.now();
     liveRaf = setInterval(frame, 45);
-    matchTimer = setInterval(tick, SPEED);
-    tick();
   }
 
   function closeLive() {
