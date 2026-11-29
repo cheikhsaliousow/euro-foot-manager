@@ -638,6 +638,16 @@ let matchLiveHalfTimer = null;
       '<p class="mt-3 text-[10px] text-slate-500">Cliquez sur un joueur pour voir sa fiche, ses attributs et le vendre.</p>';
   }
   /* ── Tactique ───────────────────────────────────────────── */
+  function openFormations() {
+    const current = state.tactics.formation;
+    const cards = Object.keys(D.FORMATIONS).map(key => '<button type="button" data-action="set-formation" data-formation="' + key + '" class="rounded-xl border px-3 py-2.5 text-left transition ' + (key === current ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700') + '"><span class="block text-[12.5px] font-bold">' + key + '</span><span class="block text-[8px] ' + (key === current ? 'text-slate-300' : 'text-slate-500') + '">' + D.FORMATIONS[key].desc.split('·')[0].trim() + '</span></button>').join('');
+    $('#formation-modal-card').innerHTML =
+      '<div class="p-5 border-b border-slate-100"><div class="flex items-start justify-between gap-3"><div><p class="text-[9px] font-bold uppercase tracking-[.16em] text-blue-700">Tactique</p><h3 class="text-[18px] font-bold text-slate-900 mt-1">Système de jeu</h3><p class="text-[10px] text-slate-500 mt-0.5">' + Object.keys(D.FORMATIONS).length + ' dispositifs · cliquez pour appliquer</p></div><button type="button" data-action="formation-close" class="w-8 h-8 rounded-full grid place-items-center hover:bg-slate-100" aria-label="Fermer"><i data-lucide="x" class="w-4 h-4 text-slate-500"></i></button></div></div>' +
+      '<div class="p-3 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 max-h-[65vh] overflow-y-auto">' + cards + '</div>';
+    showModal('formation-modal');
+    refreshIcons();
+  }
+
   function renderTactique() {
     const formation = E.formationOf(state);
     const players = E.lineupPlayers(state);
@@ -698,13 +708,14 @@ let matchLiveHalfTimer = null;
     const mentalities = [['defensif', 'Défensif', 'Bloc bas, transitions directes'], ['equilibre', 'Équilibré', 'Jeu maîtrisé, risque calculé'], ['offensif', 'Offensif', 'Pressing haut, prise de risque']];
 
     const formationPanel =
-      '<div class="panel mb-4"><div class="panel-head"><div><p class="panel-title">Système de jeu</p><p class="panel-sub">' + formation.desc + ' · ' + Object.keys(D.FORMATIONS).length + ' dispositifs</p></div><span class="chip-stat bg-slate-900 text-white">' + state.tactics.formation + '</span></div>' +
-        '<div class="p-3 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-2">' +
-          Object.keys(D.FORMATIONS).map(key => '<button type="button" data-action="set-formation" data-formation="' + key + '" class="rounded-xl border px-2.5 py-2 text-left transition ' + (key === state.tactics.formation ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700') + '"><span class="block text-[12px] font-bold">' + key + '</span><span class="block text-[7.5px] ' + (key === state.tactics.formation ? 'text-slate-300' : 'text-slate-500') + ' truncate">' + D.FORMATIONS[key].desc.split('·')[0].trim() + '</span></button>').join('') +
+      '<div class="panel"><div class="panel-head"><div><p class="panel-title">Système de jeu</p><p class="panel-sub">' + Object.keys(D.FORMATIONS).length + ' dispositifs</p></div></div>' +
+        '<div class="p-3 flex items-center gap-3"><div class="min-w-0 flex-1"><p class="text-[20px] font-bold text-slate-900 leading-none">' + state.tactics.formation + '</p><p class="text-[8.5px] text-slate-500 mt-1">' + formation.desc + '</p></div>' +
+          '<button type="button" data-action="open-formations" class="rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-3 py-2 text-[9.5px] font-bold text-slate-700">Changer</button>' +
         '</div></div>';
 
     const side =
       '<div class="space-y-4">' +
+        formationPanel +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Consignes</p><p class="panel-sub">État d\'esprit de l\'équipe</p></div></div>' +
           '<div class="p-3 space-y-2">' +
             mentalities.map(m => '<button type="button" data-action="set-mentality" data-mentality="' + m[0] + '" class="w-full flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition ' + (state.tactics.mentality === m[0] ? 'border-amber-300 bg-amber-50' : 'border-slate-200 bg-white hover:bg-slate-50') + '"><span class="w-8 h-8 rounded-lg grid place-items-center ' + (state.tactics.mentality === m[0] ? 'bg-amber-400 text-slate-950' : 'bg-slate-100 text-slate-500') + '"><i data-lucide="' + (m[0] === 'offensif' ? 'swords' : m[0] === 'defensif' ? 'shield' : 'scale') + '" class="w-4 h-4"></i></span><span class="min-w-0"><span class="block text-[11px] font-semibold text-slate-900">' + m[1] + '</span><span class="block text-[9px] text-slate-500">' + m[2] + '</span></span>' + (state.tactics.mentality === m[0] ? '<i data-lucide="check" class="ml-auto w-4 h-4 text-amber-600"></i>' : '') + '</button>').join('') +
@@ -737,7 +748,6 @@ let matchLiveHalfTimer = null;
 
     $('#view-tactique').innerHTML =
       '<div class="grid grid-cols-2 md:grid-cols-5 gap-2.5 mb-4">' + tiles + '</div>' +
-      formationPanel +
       '<div class="grid grid-cols-1 md:grid-cols-3 gap-4">' +
         '<div class="md:col-span-2">' + pitchPanel + '</div>' +
         side +
@@ -2334,6 +2344,8 @@ let matchLiveHalfTimer = null;
         const action = actionEl.dataset.action;
         switch (action) {
           case 'nav': showView(actionEl.dataset.view); return;
+          case 'open-formations': openFormations(); return;
+          case 'formation-close': hideModal('formation-modal'); return;
           case 'continue-time': continueTime(); return;
           case 'stop-time': stopAdvance(); return;
           case 'market-filter': marketFilter = actionEl.dataset.tab; renderCurrent(); return;
@@ -2357,7 +2369,7 @@ let matchLiveHalfTimer = null;
             state.lineup = E.autoLineup(state); save(); renderCurrent(); toast('Composition automatique appliquée.'); return;
           case 'set-formation':
             state.tactics.formation = actionEl.dataset.formation;
-            state.lineup = E.autoLineup(state); save(); renderCurrent(); toast('Système : ' + state.tactics.formation); return;
+            state.lineup = E.autoLineup(state); save(); hideModal('formation-modal'); renderCurrent(); toast('Système : ' + state.tactics.formation); return;
           case 'set-mentality':
             state.tactics.mentality = actionEl.dataset.mentality; save(); renderCurrent(); return;
           case 'squad-filter': squadFilter = actionEl.dataset.filter; renderCurrent(); return;
