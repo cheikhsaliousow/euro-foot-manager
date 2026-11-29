@@ -862,6 +862,10 @@ let matchHalfTimer = null;
     $('#live-goal-left').classList.remove('is-hit');
     $('#live-goal-right').classList.remove('is-hit');
     if ($('#live-pos-home')) $('#live-pos-home').style.width = '50%';
+    if ($('#live-ratings')) {
+      $('#live-ratings').classList.add('hidden');
+      $('#live-ratings').innerHTML = '';
+    }
     if ($('#live-pos-away')) $('#live-pos-away').style.width = '50%';
 
     /* ── Points des joueurs ───────────────────────────────── */
@@ -1076,7 +1080,9 @@ let matchHalfTimer = null;
       const corner = type === 'corner';
       const px = corner ? (side === 'home' ? 97 : 3) : clamp(x, 3, 97);
       const py = corner ? (y < 50 ? 3 : 97) : clamp(y, 2, 98);
-      restart = { type, side, x: px, y: py, timer: delay || 0.9 };
+      let wait = delay || 0.9;
+      if (type === 'freekick' && progOf(px, side) > 58) wait = 1.5;
+      restart = { type, side, x: px, y: py, timer: wait };
       ball.mode = 'hold';
       ball.x = px; ball.y = py;
       carrier = null;
@@ -1106,10 +1112,17 @@ let matchHalfTimer = null;
 
       if (r.type === 'corner') {
         noOffsideUntil = performance.now() + 1400;
-        const target = mostAdvanced(r.side, taker);
+        let target = null, bestScore = -1e9;
+        bySide[r.side].forEach(mate => {
+          if (mate === taker || mate.cat === 'GK' || mate.cat === 'DEF') return;
+          const far = Math.abs(mate.y - r.y);
+          const progress = progOf(mate.x, r.side);
+          const score = far * 0.7 + progress * 0.6 + (mate.cat === 'ATT' ? 10 : 0);
+          if (score > bestScore) { bestScore = score; target = mate; }
+        });
         if (target) {
-          ticker(taker.dot.dataset.name + ' centre au premier poteau !');
-          passTo(target);
+          ticker(taker.dot.dataset.name + ' centre au second poteau vers ' + target.dot.dataset.name + ' !');
+          passTo(target, true);
         }
         return;
       }
@@ -1288,6 +1301,24 @@ let matchHalfTimer = null;
       const attackers = bySide[possession].filter(e => e.cat !== 'GK');
       const defenders = bySide[defSide].filter(e => e.cat !== 'GK');
 
+      /* Mur sur coup franc dans le dernier tiers */
+      const wall = new Set();
+      if (restart && restart.type === 'freekick') {
+        const attackDir = dirOf(restart.side);
+        const spot = progOf(restart.x, restart.side);
+        if (spot > 58) {
+          bySide[restart.side === 'home' ? 'away' : 'home']
+            .filter(entry => entry.cat !== 'GK')
+            .sort((a, b) => dist(a, restart) - dist(b, restart))
+            .slice(0, 3)
+            .forEach((entry, index) => {
+              wall.add(entry);
+              entry.tx = clamp(restart.x + attackDir * 9, 5, 95);
+              entry.ty = clamp(restart.y + (index - 1) * 3.2, 6, 94);
+            });
+        }
+      }
+
       /* Un presseur, les autres marquent au plus près */
       let presser = null, pressD = 1e9;
       defenders.forEach(def => {
@@ -1342,6 +1373,8 @@ let matchHalfTimer = null;
       entries.forEach(entry => {
         const d = dirOf(entry.side);
         const attacking = entry.side === possession;
+
+        if (wall.has(entry)) return;
 
         if (entry.cat === 'GK') {
           const rush = ball.mode === 'loose' && (entry.side === 'home' ? ball.x < 16 : ball.x > 84);
@@ -1517,7 +1550,7 @@ let matchHalfTimer = null;
         return;
       }
 
-      if (ball.x < 0.5 || ball.x > 99.5 || ball.y < 1 || ball.y > 99) {
+      if (ball.mode !== 'shot' && (ball.x < 0.5 || ball.x > 99.5 || ball.y < 1 || ball.y > 99)) {
         const last = ball.lastTouch || (possession === 'home' ? 'away' : 'home');
         if (ball.y < 1 || ball.y > 99) {
           startRestart('throw', last === 'home' ? 'away' : 'home', ball.x, ball.y < 50 ? 2 : 98);
@@ -1707,7 +1740,7 @@ let matchHalfTimer = null;
 
       const pressure = nearestOf(carrier, carrier.side === 'home' ? 'away' : 'home');
       if (pressure.d < 1.9 && pressure.entry && Math.random() < dt * 1.5) {
-        if (Math.random() < 0.3) {
+        if (Math.random() < 0.45) {
           const fouled = carrier;
           startRestart('freekick', fouled.side, fouled.x, fouled.y, 0.8);
           ticker('Faute sur ' + fouled.dot.dataset.name + ' ! Coup franc.');
@@ -1728,7 +1761,7 @@ let matchHalfTimer = null;
             const long = mostAdvanced(carrier.side, carrier);
             if (long) passTo(long);
           } else {
-            const short = choosePass(carrier, true);
+            const short = choosePass(carrier, true) || choosePass(carrier);
             if (short) passTo(short);
           }
         }
@@ -1912,6 +1945,36 @@ let matchHalfTimer = null;
         '<span>Mi-temps ' + htHome + ' : ' + htAway + '</span>' +
         '<span>Tirs ' + stats.shots.home + ' - ' + stats.shots.away + ' · Possession ' + userPos + ' %</span>';
       summary.classList.remove('hidden');
+
+      /* Notes des joueurs */
+      const userSide = userHome ? 'home' : 'away';
+      const lineup = (userSide === 'home' ? result.homeLineup : result.awayLineup) || [];
+      const goalsBy = {};
+      const assistsBy = {};
+      const cardsBy = {};
+      result.events.forEach(event => {
+        if (event.type === 'goal' && event.playerId) goalsBy[event.playerId] = (goalsBy[event.playerId] || 0) + 1;
+        if (event.type === 'goal' && event.assistName) assistsBy[event.assistName] = (assistsBy[event.assistName] || 0) + 1;
+        if (event.playerId && (event.type === 'yellow' || event.type === 'red')) cardsBy[event.playerId] = (cardsBy[event.playerId] || 0) + 1;
+      });
+      const notes = lineup.filter(Boolean).map(player => {
+        let note = 6.1;
+        note += 1.1 * (goalsBy[player.id] || 0);
+        note += 0.6 * (assistsBy[player.name] || 0);
+        note -= 0.4 * (cardsBy[player.id] || 0);
+        note += gf > ga ? 0.4 : gf === ga ? 0.15 : -0.2;
+        note += Math.random() * 0.5 - 0.25;
+        return { name: player.name, note: Math.max(4, Math.min(10, note)) };
+      }).sort((a, b) => b.note - a.note);
+
+      const ratings = $('#live-ratings');
+      if (ratings && notes.length) {
+        ratings.innerHTML = '<p class="live-ratings__title">Notes des joueurs</p><div class="live-ratings__grid">' +
+          notes.map(item => '<span class="live-rating"><b>' + (Math.round(item.note * 10) / 10).toFixed(1) + '</b>' + esc(item.name) + '</span>').join('') +
+        '</div>';
+        ratings.classList.remove('hidden');
+      }
+
       $('#live-skip').classList.add('hidden');
       $('#live-continue').classList.remove('hidden');
       renderHeader();

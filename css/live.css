@@ -425,3 +425,45 @@ body.live-open { overflow: hidden; }
   40% { transform: translate(-50%, -90%) scale(1.12); }
   100% { transform: translate(-50%, -50%) scale(1); }
 }
+
+
+/* Notes des joueurs */
+.live-ratings {
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .06);
+  border: 1px solid rgba(255, 255, 255, .09);
+  max-height: 104px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.live-ratings__title {
+  margin: 0 0 6px;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+
+.live-ratings__grid { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.live-rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .06);
+  border: 1px solid rgba(255, 255, 255, .08);
+  font-size: 9.5px;
+  color: #cbd5e1;
+}
+
+.live-rating b { color: #fbbf24; font-size: 9.5px; }
+
+@media (max-width: 640px) {
+  .live-ratings { max-height: 88px; }
+  .live-rating { font-size: 8.5px; padding: 2px 6px; }
+}
