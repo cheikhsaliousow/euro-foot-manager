@@ -16,6 +16,7 @@ let matchLiveTimer = null;
 let matchLiveHalfTimer = null;
   let matchLiveActive = false;
   let matchLiveFinished = false;
+  let matchSnapshot = null;
   let squadFilter = 'all';
   
   const VIEWS = {
@@ -2298,10 +2299,16 @@ let matchLiveHalfTimer = null;
   /* ── Match animé ────────────────────────────────────────── */
   function playMatch() {
     if (state.seasonOver) { toast('La saison est terminée.', 'warn'); return; }
+    matchSnapshot = JSON.parse(JSON.stringify(state));
     const res = E.playRound(state);
-    if (res.error) { toast(res.error, 'error'); return; }
+    if (res.error) {
+      matchSnapshot = null;
+      toast(res.error, 'error');
+      return;
+    }
     E.save(state);
     if (res.bye) {
+      matchSnapshot = null;
       toast('Journée ' + res.round + ' : repos, vous ne jouez pas.', 'warn');
       renderCurrent();
       renderHeader();
@@ -2323,6 +2330,7 @@ let matchLiveHalfTimer = null;
     const userSide = userHome ? 'home' : 'away';
     const userTeam = userHome ? home : away;
     const oppTeam = userHome ? away : home;
+    const orderLabels = { defensif: 'Défensif', equilibre: 'Neutre', offensif: 'Offensif' };
     const card = $('#match-modal-card');
     matchLiveActive = true;
     matchLiveFinished = false;
@@ -2432,8 +2440,8 @@ let matchLiveHalfTimer = null;
     };
     timeline.sort((a, b) => (a.min - b.min) || (priority(a) - priority(b)));
 
-    const formationHome = userHome ? state.tactics.formation : '4-3-3';
-    const formationAway = userAway ? state.tactics.formation : '4-3-3';
+    let formationHome = userHome ? state.tactics.formation : '4-3-3';
+    let formationAway = userAway ? state.tactics.formation : '4-3-3';
 
     card.innerHTML =
       '<div class="ml-head">' +
@@ -2443,7 +2451,7 @@ let matchLiveHalfTimer = null;
         '</div>' +
         '<div class="ml-score">' +
           '<div class="ml-team">' + crest(home, 'md') + '<b>' + esc(home.name) + '</b></div>' +
-          '<div class="ml-center"><div class="ml-digits"><span id="ml-h">0</span><i>:</i><span id="ml-a">0</span></div><span class="ml-phase" id="ml-phase">1<sup>re</sup> mi-temps</span></div>' +
+          '<div class="ml-center"><div class="ml-digits"><span id="ml-h">0</span><i>:</i><span id="ml-a">0</span></div><span class="ml-phase" id="ml-phase">1<sup>re</sup> mi-temps</span><span class="ml-order-chip" id="ml-order-chip">' + esc(orderLabels[state.tactics.mentality] || 'Neutre') + '</span></div>' +
           '<div class="ml-team">' + crest(away, 'md') + '<b>' + esc(away.name) + '</b></div>' +
         '</div>' +
         '<div class="ml-poss-live"><i id="ml-poss-h" style="background:' + (home.c1 || '#0f172a') + '"></i><i id="ml-poss-a" style="background:' + (away.c1 || '#94a3b8') + '"></i></div>' +
@@ -2452,6 +2460,7 @@ let matchLiveHalfTimer = null;
           '<button type="button" class="ml-tab is-on" data-ml-tab="feed">Fil du match<span class="ml-tab__dot hidden" id="ml-feed-dot"></span></button>' +
           '<button type="button" class="ml-tab" data-ml-tab="stats">Statistiques</button>' +
           '<button type="button" class="ml-tab" data-ml-tab="lineups">Compositions</button>' +
+          '<button type="button" class="ml-tab" data-ml-tab="tactics">Tactique</button>' +
           '<button type="button" class="ml-tab hidden" data-ml-tab="notes" id="ml-tab-notes">Notes</button>' +
         '</div>' +
       '</div>' +
@@ -2466,6 +2475,7 @@ let matchLiveHalfTimer = null;
         '</div>' +
         '<div class="ml-pane hidden" data-pane="stats"><div class="ml-stats" id="ml-stats"></div></div>' +
         '<div class="ml-pane hidden" data-pane="lineups"><div class="ml-lineups" id="ml-lineups"></div></div>' +
+        '<div class="ml-pane hidden" data-pane="tactics"><div class="ml-tactics" id="ml-tactics"></div></div>' +
         '<div class="ml-pane hidden" data-pane="notes"><div class="ml-notes-pane" id="ml-notes-pane"></div></div>' +
       '</div>' +
       '<div class="ml-footer">' +
@@ -2477,8 +2487,19 @@ let matchLiveHalfTimer = null;
             '<button type="button" data-speed="4">4×</button>' +
           '</div>' +
         '</div>' +
-        '<button type="button" id="ml-skip" class="ml-btn">Passer au résultat</button>' +
+        '<button type="button" id="ml-skip" class="ml-btn ml-btn--compact">Résultat</button>' +
+        '<button type="button" id="ml-quit-btn" class="ml-btn ml-btn--quit">Quitter</button>' +
         '<button type="button" id="ml-close" class="ml-btn ml-btn--solid hidden" data-action="match-close">Retour au vestiaire</button>' +
+      '</div>' +
+      '<div id="ml-quit" class="ml-quit hidden">' +
+        '<div class="ml-quit__box">' +
+          '<p class="ml-quit__title">Quitter le match ?</p>' +
+          '<p class="ml-quit__text">Le match sera compté comme un <b>forfait</b> et vous perdrez <b>3-0</b>. Le score et les statistiques de cette rencontre seront annulés.</p>' +
+          '<div class="ml-quit__actions">' +
+            '<button type="button" id="ml-quit-cancel" class="ml-quit__cancel">Annuler</button>' +
+            '<button type="button" id="ml-quit-confirm" class="ml-quit__confirm">Confirmer le forfait</button>' +
+          '</div>' +
+        '</div>' +
       '</div>';
 
     showModal('match-modal');
@@ -2496,6 +2517,7 @@ let matchLiveHalfTimer = null;
     const statsPane = $('#ml-stats');
     const lineupsPane = $('#ml-lineups');
     const notesPane = $('#ml-notes-pane');
+    const tacticsPane = $('#ml-tactics');
     const pauseBtn = $('#ml-pause');
 
     let minute = 0;
@@ -2851,6 +2873,76 @@ let matchLiveHalfTimer = null;
       if (tired.length) renderLineups();
     };
 
+    const renderTactics = () => {
+      if (!tacticsPane) return;
+      const currentFormation = userHome ? formationHome : formationAway;
+      const formation = D.FORMATIONS[currentFormation] || D.FORMATIONS['4-3-3'];
+      const order = state.tactics.mentality || 'equilibre';
+      const orders = [
+        ['defensif', 'Défensif', 'Bloc bas, transitions'],
+        ['equilibre', 'Neutre', 'Jeu maîtrisé'],
+        ['offensif', 'Offensif', 'Pressing haut, risque']
+      ];
+      tacticsPane.innerHTML = '<div class="ml-tactics__grid">' +
+        '<div class="ml-tactics__block"><p class="ml-tactics__label">Formation</p>' +
+          dropdownHTML({ id: 'ml-formation', value: currentFormation, options: Object.keys(D.FORMATIONS).map(key => [key, key]) }) +
+          '<p class="ml-tactics__desc">' + esc(formation.desc || '') + '</p>' +
+        '</div>' +
+        '<div class="ml-tactics__block"><p class="ml-tactics__label">Consigne</p><div class="ml-orders">' +
+          orders.map(item => '<button type="button" class="ml-order-btn' + (order === item[0] ? ' is-on' : '') + '" data-ml-order="' + item[0] + '"><b>' + item[1] + '</b><span>' + item[2] + '</span></button>').join('') +
+        '</div></div>' +
+      '</div>' +
+      '<p class="ml-tactics__note">La formation et la consigne sont appliquées à l\'équipe et conservées pour la suite du match et le prochain match.</p>';
+    };
+
+    const applyFormation = (key) => {
+      if (!D.FORMATIONS[key]) return;
+      const slots = D.FORMATIONS[key].slots;
+      const pool = userLineup.filter(Boolean).slice();
+      const reshaped = slots.map(slot => {
+        let best = -1;
+        let bestScore = -Infinity;
+        pool.forEach((p, index) => {
+          const score = (slot.pos.includes(p.pos) ? 100 : (D.POS_CAT[slot.pos[0]] === p.posCat ? 40 : 0)) + (p.overall || 0);
+          if (score > bestScore) { bestScore = score; best = index; }
+        });
+        return best >= 0 ? pool.splice(best, 1)[0] : null;
+      }).filter(Boolean);
+      if (reshaped.length < 11) {
+        toast('Impossible de reformer le onze avec ce système.', 'warn');
+        renderTactics();
+        return;
+      }
+      userLineup = reshaped.slice(0, 11);
+      if (userHome) formationHome = key;
+      else formationAway = key;
+      state.tactics.formation = key;
+      state.lineup = userLineup.map(p => p.id);
+      E.save(state);
+      renderTactics();
+      renderLineups();
+      toast('Système : ' + key + '.');
+    };
+
+    const applyOrder = (order) => {
+      if (!orderLabels[order]) return;
+      state.tactics.mentality = order;
+      E.save(state);
+      const chip = $('#ml-order-chip');
+      if (chip) chip.textContent = orderLabels[order];
+      renderTactics();
+      toast('Consigne : ' + orderLabels[order] + '.');
+    };
+
+    tacticsPane.addEventListener('change', (e) => {
+      if (e.target.id === 'ml-formation') applyFormation(e.target.value);
+    });
+    tacticsPane.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-ml-order]');
+      if (btn) applyOrder(btn.dataset.mlOrder);
+    });
+    renderTactics();
+
     const noteClass = (note) => (note >= 8 ? 'is-great' : note >= 7 ? 'is-good' : note < 6 ? 'is-bad' : '');
 
     const ratingsFor = (lineup, side) => {
@@ -2968,6 +3060,8 @@ let matchLiveHalfTimer = null;
       $('#ml-tab-notes').classList.remove('hidden');
       $('#ml-controls').classList.add('hidden');
       $('#ml-skip').classList.add('hidden');
+      $('#ml-quit-btn').classList.add('hidden');
+      $('#ml-quit').classList.add('hidden');
       $('#ml-close').classList.remove('hidden');
       showTab('notes');
       renderHeader();
@@ -3030,6 +3124,56 @@ let matchLiveHalfTimer = null;
     });
 
     $('#ml-skip').onclick = finish;
+
+    const quitOverlay = $('#ml-quit');
+    let quitWasPaused = false;
+    let quitWasAtHalf = false;
+    const closeQuit = () => {
+      quitOverlay.classList.add('hidden');
+      if (!finished && !quitWasPaused && !quitWasAtHalf && paused && !atHalf) {
+        paused = false;
+        pauseBtn.textContent = 'Pause';
+        startTimer();
+      }
+    };
+    $('#ml-quit-btn').onclick = () => {
+      if (finished) return;
+      quitWasPaused = paused;
+      quitWasAtHalf = atHalf;
+      if (!paused && !atHalf) {
+        paused = true;
+        stopTimer();
+        pauseBtn.textContent = 'Reprendre';
+      }
+      quitOverlay.classList.remove('hidden');
+    };
+    $('#ml-quit-cancel').onclick = closeQuit;
+    quitOverlay.addEventListener('click', (e) => { if (e.target === quitOverlay) closeQuit(); });
+    $('#ml-quit-confirm').onclick = () => {
+      if (finished) return;
+      stopTimer();
+      const snapshot = matchSnapshot;
+      if (!snapshot) {
+        toast('Impossible de récupérer le match.', 'error');
+        closeQuit();
+        return;
+      }
+      const out = E.forfeitRound(snapshot);
+      if (out.error) {
+        toast(out.error, 'error');
+        closeQuit();
+        return;
+      }
+      state = snapshot;
+      E.save(state);
+      matchSnapshot = null;
+      matchLiveActive = false;
+      matchLiveFinished = false;
+      hideModal('match-modal');
+      renderHeader();
+      renderCurrent();
+      toast('Forfait 3-0. Le match est terminé.');
+    };
 
     applyUntil(0);
     updateStats();
@@ -3496,6 +3640,7 @@ let matchLiveHalfTimer = null;
             }
             matchLiveActive = false;
             matchLiveFinished = false;
+            matchSnapshot = null;
             if (matchLiveTimer) { clearInterval(matchLiveTimer); matchLiveTimer = null; }
             if (matchLiveHalfTimer) { clearTimeout(matchLiveHalfTimer); matchLiveHalfTimer = null; }
             hideModal('match-modal');
@@ -3565,6 +3710,7 @@ let matchLiveHalfTimer = null;
         }
         matchLiveActive = false;
         matchLiveFinished = false;
+        matchSnapshot = null;
         if (matchLiveTimer) { clearInterval(matchLiveTimer); matchLiveTimer = null; }
         if (matchLiveHalfTimer) { clearTimeout(matchLiveHalfTimer); matchLiveHalfTimer = null; }
         hideModal('match-modal');

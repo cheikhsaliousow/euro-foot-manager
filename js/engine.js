@@ -656,6 +656,51 @@
     return { fixture, result, userHome };
   }
 
+  function forfeitRound(state) {
+    if (state.seasonOver) return { error: 'La saison est terminée.' };
+    if (state.round >= roundsOf(state)) return { error: 'La saison est terminée.' };
+    const roundNo = state.round + 1;
+    const fixture = userFixtureForRound(state, roundNo);
+    if (!fixture) return { error: 'Aucun match à abandonner.' };
+    if (fixture.played) return { error: 'Ce match est déjà joué.' };
+    const userHome = fixture.home === state.clubId;
+
+    state.fixtures.forEach(f => {
+      if (f.round === roundNo && !f.played) {
+        const q = quickResult(state, f.home, f.away);
+        f.hg = q.hg;
+        f.ag = q.ag;
+        f.played = true;
+      }
+    });
+    fixture.hg = userHome ? 0 : 3;
+    fixture.ag = userHome ? 3 : 0;
+    fixture.played = true;
+
+    state.round = roundNo;
+    touchDate(state, ensureCalendar(state).league[roundNo]);
+    squadOf(state).forEach(player => { if (player.called > 0) player.called -= 1; });
+
+    const result = {
+      hg: fixture.hg,
+      ag: fixture.ag,
+      events: [],
+      homeLineup: [],
+      awayLineup: [],
+      xgH: 0,
+      xgA: 0,
+      homeId: fixture.home,
+      awayId: fixture.away,
+      forfeit: true
+    };
+    applyUserMatch(state, result, userHome, true);
+    state.lastResult = { round: roundNo, homeId: fixture.home, awayId: fixture.away, hg: fixture.hg, ag: fixture.ag, forfeit: true };
+    applyFinances(state, userHome);
+    if (state.round >= roundsOf(state)) endSeason(state);
+    state.updatedAt = Date.now();
+    return { fixture, result, userHome, forfeit: true };
+  }
+
   function applyCallups(state) {
     if (!state.nations) return;
     const windowRounds = [5, 13, 21, 29, 37];
@@ -677,7 +722,7 @@
     }
   }
 
-  function applyUserMatch(state, result, userHome) {
+  function applyUserMatch(state, result, userHome, forfeit) {
     const userSide = userHome ? 'home' : 'away';
     const gf = userHome ? result.hg : result.ag;
     const ga = userHome ? result.ag : result.hg;
@@ -697,23 +742,25 @@
 
     const lineup = lineupPlayers(state).filter(Boolean);
     const goalsByPlayer = {};
-    result.events.filter(e => e.type === 'goal' && e.side === userSide && e.playerId).forEach(e => {
+    (result.events || []).filter(e => e.type === 'goal' && e.side === userSide && e.playerId).forEach(e => {
       goalsByPlayer[e.playerId] = (goalsByPlayer[e.playerId] || 0) + 1;
     });
 
-    lineup.forEach(p => {
-      const rating = clamp(6.3 + (p.overall - 65) * 0.02 + (win ? 0.45 : draw ? 0.05 : -0.35) + (Math.random() * 0.9 - 0.45), 4.4, 9.7);
-      p.apps++;
-      p.ratingSum += rating;
-      p.form = clamp(Math.round(p.form * 0.72 + rating * 10 * 0.28), 20, 96);
-      p.fitness = clamp(p.fitness - (6 + Math.floor(Math.random() * 9)), 30, 100);
-      p.goals += goalsByPlayer[p.id] || 0;
-      p.morale = clamp(p.morale + (win ? 3 : draw ? 0 : -4), 20, 99);
-      if (Math.random() < 0.055) {
-        p.injury = 1 + Math.floor(Math.random() * 3);
-        result.events.push({ min: 15 + Math.floor(Math.random() * 70), side: userSide, type: 'injury', playerId: p.id, playerName: p.name });
-      }
-    });
+    if (!forfeit) {
+      lineup.forEach(p => {
+        const rating = clamp(6.3 + (p.overall - 65) * 0.02 + (win ? 0.45 : draw ? 0.05 : -0.35) + (Math.random() * 0.9 - 0.45), 4.4, 9.7);
+        p.apps++;
+        p.ratingSum += rating;
+        p.form = clamp(Math.round(p.form * 0.72 + rating * 10 * 0.28), 20, 96);
+        p.fitness = clamp(p.fitness - (6 + Math.floor(Math.random() * 9)), 30, 100);
+        p.goals += goalsByPlayer[p.id] || 0;
+        p.morale = clamp(p.morale + (win ? 3 : draw ? 0 : -4), 20, 99);
+        if (Math.random() < 0.055) {
+          p.injury = 1 + Math.floor(Math.random() * 3);
+          result.events.push({ min: 15 + Math.floor(Math.random() * 70), side: userSide, type: 'injury', playerId: p.id, playerName: p.name });
+        }
+      });
+    }
 
     // Récupération des remplaçants
     squadOf(state).forEach(p => {
@@ -724,14 +771,20 @@
       if (p.injury > 0) p.injury = Math.max(0, p.injury - 1);
     });
 
-    result.events.sort((a, b) => a.min - b.min);
+    (result.events || []).sort((a, b) => a.min - b.min);
     const score = gf + '-' + ga;
-    const verb = win ? 'Victoire' : draw ? 'Match nul' : 'Défaite';
-    addNews(state,
-      verb + ' ' + score + ' contre ' + opponent.name,
-      (win ? 'Belle performance de vos hommes. ' : draw ? 'Un point pris au forceps. ' : 'Il faudra réagir dès la prochaine journée. ') +
-      'Votre équipe pointe désormais à la ' + ordPlace(userRow(state).pos) + ' place.',
-      win ? 'good' : draw ? 'info' : 'bad');
+    if (forfeit) {
+      addNews(state, 'Forfait 0-3 contre ' + opponent.name,
+        'Vous avez quitté le match. Le score est entériné à 3-0 pour l\'adversaire. Votre équipe pointe désormais à la ' + ordPlace(userRow(state).pos) + ' place.',
+        'bad');
+    } else {
+      const verb = win ? 'Victoire' : draw ? 'Match nul' : 'Défaite';
+      addNews(state,
+        verb + ' ' + score + ' contre ' + opponent.name,
+        (win ? 'Belle performance de vos hommes. ' : draw ? 'Un point pris au forceps. ' : 'Il faudra réagir dès la prochaine journée. ') +
+        'Votre équipe pointe désormais à la ' + ordPlace(userRow(state).pos) + ' place.',
+        win ? 'good' : draw ? 'info' : 'bad');
+    }
   }
 
   function applyFinances(state, userHome) {
@@ -3240,7 +3293,7 @@
     pickCaptain, autoBench, recordSubstitutes,
     generateSponsorOffers, signSponsor, setTicketPrice, projectedAttendance, projectedGate, INDIVIDUAL_FOCUS,
     strengthFor, tableView, userRow, nextFixture, userFixtureForRound, formOf,
-    playRound, simulateMatch, newSeason,
+    playRound, forfeitRound, simulateMatch, newSeason,
     leagueZone, leagueLegend,
     marketList, generateMarket, marketEntryFor,
     transferValueFor, wageDemandFor, wageBill, ensureWageBudget, loanCount,
