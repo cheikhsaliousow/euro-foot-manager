@@ -825,7 +825,7 @@ let matchLiveHalfTimer = null;
     renderHeader();
   }
 
-  /* ── Match (score, chrono, stats, fil) ─────────────────── */
+  /* ── Match (score, chrono, fil) ────────────────────────── */
   function openMatchLive(res) {
     const home = clubOf(res.fixture.home);
     const away = clubOf(res.fixture.away);
@@ -834,23 +834,6 @@ let matchLiveHalfTimer = null;
     const SPEED = 150;
     const HALF_PAUSE = 2200;
     const events = result.events.slice().sort((a, b) => a.min - b.min);
-    const clampStat = (v, min, max) => Math.max(min, Math.min(max, v));
-
-    /* Statistiques stables du match, dérivées du résultat et des forces */
-    let seed = ((res.fixture.id || 1) * 977 + (state.season || 1) * 31 + (state.round || 0) * 13) >>> 0;
-    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-    const ratingDiff = (home.rating || 70) - (away.rating || 70);
-    const possHome = Math.round(clampStat(50 + ratingDiff * 0.8 + (rnd() * 5 - 2.5), 32, 68));
-    const totalShots = Math.max(5, Math.round((result.xgH + result.xgA) * 6 + 6));
-    const xgShare = (result.xgH + 0.35) / (result.xgH + result.xgA + 0.7);
-    const shotsH = Math.max(result.hg, Math.round(totalShots * xgShare));
-    const shotsA = Math.max(result.ag, totalShots - shotsH);
-    const onTargetH = Math.max(result.hg, Math.round(shotsH * (0.36 + rnd() * 0.1)));
-    const onTargetA = Math.max(result.ag, Math.round(shotsA * (0.36 + rnd() * 0.1)));
-    const cornersH = 2 + Math.round(rnd() * 6);
-    const cornersA = 2 + Math.round(rnd() * 6);
-    const foulsH = 7 + Math.round(rnd() * 8);
-    const foulsA = 7 + Math.round(rnd() * 8);
 
     let idx = 0, minute = 0, sh = 0, sa = 0, htDone = false, finished = false;
 
@@ -859,29 +842,17 @@ let matchLiveHalfTimer = null;
       '<div class="ml-head">' +
         '<div class="ml-top"><span class="ml-comp">' + esc(leagueNameOf(state)) + ' · Journée ' + res.fixture.round + '</span><span class="ml-clock" id="ml-clock">0\'</span></div>' +
         '<div class="ml-score">' +
-          '<div class="ml-team">' + crest(home, 'lg') + '<b>' + esc(home.name) + '</b></div>' +
+          '<div class="ml-team">' + crest(home, 'sm') + '<b>' + esc(home.name) + '</b></div>' +
           '<div class="ml-center"><div class="ml-digits"><span id="ml-h">0</span><i>:</i><span id="ml-a">0</span></div>' +
             '<span class="ml-phase" id="ml-phase">1<sup>re</sup> mi-temps</span></div>' +
-          '<div class="ml-team">' + crest(away, 'lg') + '<b>' + esc(away.name) + '</b></div>' +
+          '<div class="ml-team">' + crest(away, 'sm') + '<b>' + esc(away.name) + '</b></div>' +
         '</div>' +
         '<div class="ml-bar"><span id="ml-bar"></span></div>' +
       '</div>' +
       '<div class="ml-body">' +
         '<div id="ml-summary" class="ml-summary hidden"></div>' +
-        '<div class="ml-grid">' +
-          '<section class="ml-panel">' +
-            '<p class="ml-title">Statistiques</p>' +
-            '<div class="ml-pos">' +
-              '<div class="ml-pos__top"><b id="ml-poss-h">50%</b><span>Possession</span><b id="ml-poss-a">50%</b></div>' +
-              '<div class="ml-pos__bar"><span id="ml-poss-bar"></span></div>' +
-            '</div>' +
-            '<div id="ml-stat-list" class="ml-stat-list"></div>' +
-          '</section>' +
-          '<section class="ml-panel ml-panel--feed">' +
-            '<p class="ml-title">Fil du match</p>' +
-            '<div class="ml-feed" id="ml-feed"><p class="ml-empty">Coup d\'envoi…</p></div>' +
-          '</section>' +
-        '</div>' +
+        '<p class="ml-title">Fil du match</p>' +
+        '<div class="ml-feed" id="ml-feed"><p class="ml-empty">Coup d\'envoi…</p></div>' +
         '<div id="ml-notes-wrap" class="hidden"><p class="ml-notes-title" id="ml-notes-title">Notes</p><div id="ml-notes" class="ml-notes"></div></div>' +
         '<div class="ml-actions">' +
           '<button type="button" id="ml-skip" class="ml-btn">Passer au résultat</button>' +
@@ -943,35 +914,6 @@ let matchLiveHalfTimer = null;
       while (idx < events.length && events[idx].min <= target) handle(events[idx++]);
     };
 
-    const statsRows = (m) => {
-      const p = Math.min(1, m / 90);
-      const cardsH = events.filter(e => e.side === 'home' && (e.type === 'yellow' || e.type === 'red') && e.min <= m).length;
-      const cardsA = events.filter(e => e.side === 'away' && (e.type === 'yellow' || e.type === 'red') && e.min <= m).length;
-      const lineupShotsH = Math.max(sh, Math.round(shotsH * p));
-      const lineupShotsA = Math.max(sa, Math.round(shotsA * p));
-      return [
-        ['Tirs', lineupShotsH, lineupShotsA],
-        ['Tirs cadrés', Math.max(sh, Math.round(onTargetH * p)), Math.max(sa, Math.round(onTargetA * p))],
-        ['Corners', Math.round(cornersH * p), Math.round(cornersA * p)],
-        ['Fautes', Math.round(foulsH * p), Math.round(foulsA * p)],
-        ['Cartons', cardsH, cardsA],
-        ['xG', (result.xgH * p).toFixed(1), (result.xgA * p).toFixed(1)]
-      ];
-    };
-
-    const updateStats = (m) => {
-      const p = Math.min(1, m / 90);
-      const poss = Math.round(clampStat(possHome + Math.sin(m / 9) * 2.2, 30, 70));
-      $('#ml-poss-h').textContent = poss + '%';
-      $('#ml-poss-a').textContent = (100 - poss) + '%';
-      $('#ml-poss-bar').style.width = poss + '%';
-      const rows = statsRows(m);
-      $('#ml-stat-list').innerHTML = rows.map(item =>
-        '<div class="ml-stat"><b>' + item[1] + '</b><span>' + item[0] + '</span><b>' + item[2] + '</b></div>'
-      ).join('');
-      void p;
-    };
-
     const stopTimers = () => {
       if (matchLiveTimer) { clearInterval(matchLiveTimer); matchLiveTimer = null; }
       if (matchLiveHalfTimer) { clearTimeout(matchLiveHalfTimer); matchLiveHalfTimer = null; }
@@ -987,7 +929,6 @@ let matchLiveHalfTimer = null;
       bar.style.width = '100%';
       phaseEl.textContent = 'Terminé';
       phaseEl.className = 'ml-phase is-over';
-      updateStats(90);
 
       const gf = userHome ? result.hg : result.ag;
       const ga = userHome ? result.ag : result.hg;
@@ -1037,7 +978,6 @@ let matchLiveHalfTimer = null;
       clockEl.textContent = minute + "'";
       bar.style.width = (minute / 90 * 100) + '%';
       applyUntil(minute);
-      updateStats(minute);
 
       if (minute >= 45 && !htDone) {
         htDone = true;
@@ -1065,7 +1005,6 @@ let matchLiveHalfTimer = null;
       renderCurrent();
     };
 
-    updateStats(0);
     matchLiveTimer = setInterval(tick, SPEED);
     tick();
   }
