@@ -516,7 +516,7 @@ let matchLiveHalfTimer = null;
       }
       advanceIso = next;
       paintAdvance(next);
-    }, 85);
+    }, 300);
   }
 
   function heroStat(label, value, sub) {
