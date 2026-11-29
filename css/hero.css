@@ -488,3 +488,15 @@
 .cal-event__main { font-size: 10px; font-weight: 600; color: #0f172a; }
 .cal-event__sub { font-size: 8.5px; color: #64748b; }
 .cal-event__state { flex-shrink: 0; font-size: 8px; font-weight: 700; color: #94a3b8; }
+
+/* Classement : zones de qualification */
+.qual-cell { white-space: nowrap; }
+.qual-bar {
+  display: inline-block;
+  width: 4px;
+  height: 14px;
+  border-radius: 2px;
+  vertical-align: middle;
+  margin-right: 6px;
+}
+.qual-text { font-size: 9px; font-weight: 600; color: #64748b; }

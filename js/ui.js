@@ -292,7 +292,7 @@ let matchLiveHalfTimer = null;
     if (me && !rows.includes(me)) rows = rows.concat([me]);
     return '<table class="mini-table"><tbody>' + rows.map(r =>
       '<tr class="' + (r.club.id === state.clubId ? 'bg-amber-50/70' : '') + '">' +
-        '<td class="w-5 text-[9px] font-bold text-slate-400 tabular-nums">' + r.pos + '</td>' +
+        '<td class="w-5 text-[9px] font-bold text-slate-400 tabular-nums"><span class="inline-block w-1.5 h-1.5 rounded-full mr-1" style="background:' + ((E.leagueZone(state, r.pos) || {}).color || 'transparent') + '"></span>' + r.pos + '</td>' +
         '<td><div class="crest-line">' + crest(r.club, 'xs') + '<span class="text-[10.5px] font-semibold text-slate-800 truncate">' + esc(r.club.short) + '</span></div></td>' +
         '<td class="text-right text-[9px] text-slate-500 tabular-nums">' + r.mp + '</td>' +
         '<td class="text-right text-[10px] font-bold text-slate-900 tabular-nums">' + r.pts + '</td>' +
@@ -585,15 +585,28 @@ let matchLiveHalfTimer = null;
   /* ── Classement ─────────────────────────────────────────── */
   function renderClassement() {
     const table = E.tableView(state);
+    const legend = E.leagueLegend(state);
+    const rounds = E.roundsOf(state);
+    const shown = state.seasonOver ? rounds : Math.min(state.round, rounds);
+    const nextFor = clubId => {
+      const fx = state.fixtures.find(f => !f.played && f.round > state.round && (f.home === clubId || f.away === clubId));
+      if (!fx) return '—';
+      const opp = clubOf(fx.home === clubId ? fx.away : fx.home);
+      return (fx.home === clubId ? 'vs ' : '@ ') + (opp ? opp.short : '?');
+    };
+
     const rows = table.map(r => {
       const me = r.club.id === state.clubId;
+      const zone = E.leagueZone(state, r.pos);
       return '<tr class="' + (me ? 'bg-amber-50' : '') + '">' +
-        '<td class="text-center"><span class="inline-grid place-items-center w-6 h-6 rounded-md text-[10px] font-bold ' + (r.pos === 1 ? 'bg-amber-400 text-slate-950' : r.pos <= 3 ? 'bg-emerald-50 text-emerald-700' : r.pos >= 11 ? 'bg-rose-50 text-rose-600' : 'text-slate-500') + '">' + r.pos + '</span></td>' +
+        '<td class="text-center"><span class="inline-grid place-items-center w-6 h-6 rounded-md text-[10px] font-bold" style="' + (zone ? 'background:' + zone.color + '1a;color:' + zone.color : 'color:#64748b') + '">' + r.pos + '</span></td>' +
         '<td><div class="crest-line">' + crest(r.club, 'xs') + '<span class="text-[11px] font-semibold text-slate-900 truncate">' + esc(r.club.name) + (me ? ' <span class="text-[8px] font-bold text-amber-600">VOUS</span>' : '') + '</span></div></td>' +
         '<td class="ctr num">' + r.mp + '</td><td class="ctr num">' + r.w + '</td><td class="ctr num">' + r.d + '</td><td class="ctr num">' + r.l + '</td>' +
         '<td class="ctr num">' + r.gf + '</td><td class="ctr num">' + r.ga + '</td><td class="ctr num">' + (r.gd > 0 ? '+' : '') + r.gd + '</td>' +
         '<td class="ctr"><span class="text-[12px] font-bold text-slate-900 tabular-nums">' + r.pts + '</span></td>' +
+        '<td class="qual-cell">' + (zone ? '<span class="qual-bar" style="background:' + zone.color + '"></span><span class="qual-text">' + esc(zone.label) + '</span>' : '') + '</td>' +
         '<td class="ctr"><div class="flex justify-center gap-0.5">' + formPills(r.form, 5) + '</div></td>' +
+        '<td class="ctr text-[8.5px] font-semibold text-slate-500 whitespace-nowrap">' + nextFor(r.club.id) + '</td>' +
       '</tr>';
     }).join('');
 
@@ -602,18 +615,20 @@ let matchLiveHalfTimer = null;
       return b.goals - a.goals || catRank(b) - catRank(a) || b.overall - a.overall;
     }).slice(0, 5);
 
+    const legendRows = legend.map(z => '<p class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-sm shrink-0" style="background:' + z.color + '"></span><span>' + esc(z.label) + '</span><span class="ml-auto text-[8.5px] text-slate-400">' + z.count + ' place' + (z.count > 1 ? 's' : '') + '</span></p>').join('');
+
     $('#view-classement').innerHTML =
       '<div class="grid grid-cols-1 xl:grid-cols-3 gap-4">' +
-        '<div class="xl:col-span-2 panel overflow-hidden"><div class="panel-head"><div><p class="panel-title">' + leagueNameOf(state) + ' · Saison ' + E.seasonLabel(state) + '</p><p class="panel-sub">Victoire 3 pts · nul 1 pt · les deux derniers sont relégués</p></div></div><div class="overflow-x-auto"><table class="data-table min-w-[680px]"><thead><tr><th class="ctr">#</th><th>Club</th><th class="ctr">J</th><th class="ctr">V</th><th class="ctr">N</th><th class="ctr">D</th><th class="ctr">BP</th><th class="ctr">BC</th><th class="ctr">Diff</th><th class="ctr">Pts</th><th class="ctr">Forme</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>' +
+        '<div class="xl:col-span-2 panel overflow-hidden"><div class="panel-head"><div><p class="panel-title">' + leagueNameOf(state) + ' · Saison ' + E.seasonLabel(state) + '</p><p class="panel-sub">Victoire 3 pts · nul 1 pt · ' + (state.seasonOver ? 'saison terminée' : shown === 0 ? 'avant la 1re journée' : 'après la journée ' + shown + ' / ' + rounds) + '</p></div><span class="ml-auto chip-stat bg-slate-100 text-slate-600">' + (state.seasonOver ? 'Final' : 'En cours') + '</span></div><div class="overflow-x-auto"><table class="data-table min-w-[1080px]"><thead><tr><th class="ctr">#</th><th>Club</th><th class="ctr">J</th><th class="ctr">V</th><th class="ctr">N</th><th class="ctr">D</th><th class="ctr">BP</th><th class="ctr">BC</th><th class="ctr">Diff</th><th class="ctr">Pts</th><th>Qualification</th><th class="ctr">Forme</th><th class="ctr">Prochain</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>' +
         '<div class="space-y-4">' +
           '<div class="panel"><div class="panel-head"><div><p class="panel-title">Vos buteurs</p><p class="panel-sub">Cette saison</p></div></div><div class="p-3">' +
             (scorers.length ? scorers.map(p => '<div class="flex items-center gap-2 py-1.5 border-b border-slate-100 last:border-0">' + ovrBadge(p.overall) + '<div class="min-w-0 flex-1"><p class="text-[10.5px] font-semibold text-slate-800 truncate">' + esc(p.name) + '</p><p class="text-[8.5px] text-slate-400">' + D.ROLE_NAMES[p.pos] + '</p></div><span class="text-[12px] font-bold text-slate-900 tabular-nums">' + p.goals + '</span></div>').join('') : '<p class="text-[10px] text-slate-500">Aucun but marqué.</p>') +
           '</div></div>' +
-          '<div class="panel p-4"><p class="text-[10px] font-semibold text-slate-700">Légende</p><div class="mt-2 space-y-1.5 text-[9.5px] text-slate-500"><p class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-sm bg-amber-400"></span> Champion</p><p class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500"></span> Podium</p><p class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500"></span> Zone de relégation</p></div></div>' +
+          '<div class="panel p-4"><p class="text-[10px] font-semibold text-slate-700">Légende</p><div class="mt-2 space-y-1.5 text-[9.5px] text-slate-500">' + legendRows + '</div></div>' +
+          '<div class="panel p-4"><p class="text-[10px] font-semibold text-slate-700">Barème</p><div class="mt-2 space-y-1 text-[9.5px] text-slate-500"><p class="flex justify-between"><span>Victoire</span><span class="font-semibold text-slate-800">3 points</span></p><p class="flex justify-between"><span>Match nul</span><span class="font-semibold text-slate-800">1 point</span></p><p class="flex justify-between"><span>Défaite</span><span class="font-semibold text-slate-800">0 point</span></p><p class="flex justify-between"><span>Départage</span><span class="font-semibold text-slate-800">Diff. de buts</span></p></div></div>' +
         '</div>' +
       '</div>';
   }
-
   /* ── Transferts ─────────────────────────────────────────── */
   /* ── Transferts : marché, négociations, ventes ─────────── */
   let marketFilter = 'all';

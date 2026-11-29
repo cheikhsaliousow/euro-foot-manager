@@ -356,6 +356,61 @@
   }
 
   /* ── Classement ─────────────────────────────────────────── */
+  /* ── Zones de classement (règles réelles 2026-27) ──────── */
+  const ZONE_META = {
+    ucl: { label: 'Ligue des champions', color: '#2563eb' },
+    uclq: { label: 'Ligue des champions · 3e tour', color: '#60a5fa' },
+    uel: { label: 'Ligue Europa', color: '#ea580c' },
+    uecl: { label: 'Ligue Europa Conférence', color: '#16a34a' },
+    promotion: { label: 'Promotion', color: '#059669' },
+    promotionPlayoff: { label: 'Barrages de promotion', color: '#0284c7' },
+    relegationPlayoff: { label: 'Barrages de relégation', color: '#d97706' },
+    relegation: { label: 'Relégation', color: '#dc2626' }
+  };
+
+  const LEAGUE_ZONES = {
+    en: { ucl: [1, 2, 3, 4], uel: [5], relegation: [18, 19, 20] },
+    en2: { promotion: [1, 2], promotionPlayoff: [3, 4, 5, 6], relegation: [22, 23, 24] },
+    es: { ucl: [1, 2, 3, 4], uel: [5], uecl: [6], relegation: [18, 19, 20] },
+    es2: { promotion: [1, 2], promotionPlayoff: [3, 4, 5, 6], relegation: [19, 20, 21, 22] },
+    it: { ucl: [1, 2, 3, 4], uel: [5], uecl: [6], relegation: [18, 19, 20] },
+    it2: { promotion: [1, 2], promotionPlayoff: [3, 4, 5, 6, 7, 8], relegation: [18, 19, 20] },
+    de: { ucl: [1, 2, 3, 4], uel: [5], uecl: [6], relegationPlayoff: [16], relegation: [17, 18] },
+    de2: { promotion: [1, 2], promotionPlayoff: [3], relegation: [17, 18] },
+    fr: { ucl: [1, 2, 3], uclq: [4], uel: [5], uecl: [6], relegationPlayoff: [16], relegation: [17, 18] },
+    fr2: { promotion: [1, 2], promotionPlayoff: [3, 4, 5], relegation: [17, 18] },
+    pt: { ucl: [1], uclq: [2], uel: [3], uecl: [4], relegationPlayoff: [16], relegation: [17, 18] },
+    pt2: { promotion: [1, 2], promotionPlayoff: [3], relegation: [17, 18] },
+    nl: { ucl: [1, 2], uclq: [3], uel: [4], uecl: [5, 6, 7, 8], relegationPlayoff: [16], relegation: [17, 18] },
+    nl2: { promotion: [1], promotionPlayoff: [2, 3, 4, 5, 6, 7, 8, 9] },
+    be: { ucl: [1], uclq: [2], uel: [3], uecl: [4], relegationPlayoff: [16], relegation: [17, 18] },
+    be2: { promotion: [1], promotionPlayoff: [2, 3, 4, 5, 6], relegation: [15] },
+    tr: { ucl: [1], uclq: [2], uel: [3], uecl: [4], relegation: [16, 17, 18] },
+    tr2: { promotion: [1, 2], promotionPlayoff: [3, 4, 5, 6], relegation: [17, 18, 19, 20] },
+    pl: { ucl: [1], uclq: [2], uel: [3], uecl: [4], relegation: [16, 17, 18] },
+    pl2: { promotion: [1, 2], promotionPlayoff: [3, 4, 5, 6], relegation: [16, 17, 18] }
+  };
+
+  const ZONE_ORDER = ['ucl', 'uclq', 'uel', 'uecl', 'promotion', 'promotionPlayoff', 'relegationPlayoff', 'relegation'];
+
+  function leagueZone(state, pos) {
+    const config = LEAGUE_ZONES[state && state.leagueId] || {};
+    for (let i = 0; i < ZONE_ORDER.length; i += 1) {
+      const key = ZONE_ORDER[i];
+      if ((config[key] || []).indexOf(pos) >= 0) {
+        return { key, label: ZONE_META[key].label, color: ZONE_META[key].color };
+      }
+    }
+    return null;
+  }
+
+  function leagueLegend(state) {
+    const config = LEAGUE_ZONES[state && state.leagueId] || {};
+    return ZONE_ORDER
+      .filter(key => (config[key] || []).length)
+      .map(key => ({ key, label: ZONE_META[key].label, color: ZONE_META[key].color, count: config[key].length }));
+  }
+
   function tableView(state) {
     const rows = D.CLUBS.map(club => ({
       club, mp: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, gd: 0, pts: 0, form: []
@@ -2420,6 +2475,7 @@
     playerById, squadOf, clubOf, lineupPlayers, autoLineup, formationOf,
     strengthFor, tableView, userRow, nextFixture, userFixtureForRound, formOf,
     playRound, simulateMatch, newSeason,
+    leagueZone, leagueLegend,
     marketList, generateMarket, marketEntryFor, buyPlayer, sellPlayer,
     transferValueFor, wageDemandFor, wageBill, ensureWageBudget, loanCount,
     makeTransferOffer, makeLoanOffer, signFreeAgent, generateSaleOffers, acceptSaleOffer, processLoans,
