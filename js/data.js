@@ -137,7 +137,7 @@ window.EFM = window.EFM || {};
     AF: { first: ['Ibrahim','Moussa','Amadou','Youssef','Karim','Ismaël','Cheikh','Adama','Souleymane','Ousmane'], last: ['Diallo','Traoré','Koné','Camara','Touré','Keita','Diop','Ndiaye','Cissé','Coulibaly'] }
   };
 
-  const FOREIGN_POOL = ['BR', 'MA', 'SN', 'NG', 'ENG', 'ES', 'PT', 'FR', 'DE', 'NL', 'IT'];
+  const FOREIGN_POOL = ['BR', 'AR', 'PT', 'FR', 'ES', 'NL', 'BE', 'DE', 'IT', 'ENG', 'MA', 'SN', 'NG', 'EG', 'DZ', 'TN', 'HR', 'RS', 'TR', 'JP', 'KR', 'US', 'MX', 'CO', 'UY'];
 
   /* ── Postes ─────────────────────────────────────────────── */
   const POSITIONS = ['GK','DC','DD','DG','MDF','MC','MOC','AD','AG','BU'];
@@ -478,7 +478,15 @@ window.EFM = window.EFM || {};
   const NAT_NAMES = {
     FR: 'France', ES: 'Espagne', IT: 'Italie', DE: 'Allemagne', PT: 'Portugal',
     NL: 'Pays-Bas', BE: 'Belgique', DK: 'Danemark', PL: 'Pologne', GR: 'Grèce',
-    RS: 'Serbie', ENG: 'Angleterre', BR: 'Brésil', AF: 'Afrique', TR: 'Turquie'
+    RS: 'Serbie', ENG: 'Angleterre', BR: 'Brésil', TR: 'Turquie',
+    HR: 'Croatie', CH: 'Suisse', AT: 'Autriche', SCO: 'Écosse', UA: 'Ukraine',
+    CZ: 'Tchéquie', SE: 'Suède', NO: 'Norvège', HU: 'Hongrie', RO: 'Roumanie',
+    IE: 'Irlande', AR: 'Argentine', UY: 'Uruguay', CO: 'Colombie', EC: 'Équateur',
+    PY: 'Paraguay', US: 'États-Unis', MX: 'Mexique', CA: 'Canada', CR: 'Costa Rica',
+    PA: 'Panama', MA: 'Maroc', SN: 'Sénégal', NG: 'Nigeria', EG: 'Égypte',
+    DZ: 'Algérie', TN: 'Tunisie', JP: 'Japon', KR: 'Corée du Sud', IR: 'Iran',
+    AU: 'Australie', SA: 'Arabie saoudite', QA: 'Qatar', NZ: 'Nouvelle-Zélande',
+    AF: 'International'
   };
 
   function hashString(value) {
@@ -489,6 +497,71 @@ window.EFM = window.EFM || {};
       h = Math.imul(h, 16777619);
     }
     return h >>> 0;
+  }
+
+  /* ── Archétypes de poste ────────────────────────────────── */
+  const ARCHETYPES = {
+    GK: { label: 'Gardien', height: [188, 199], pace: -22, shoot: -28, pass: -14, dribble: -20, defend: -8, physical: 4, reflexes: 9, handling: 8, footLeft: 0.16 },
+    DC: { label: 'Défenseur central', height: [183, 196], pace: -3, shoot: -18, pass: -5, dribble: -9, defend: 10, physical: 9, footLeft: 0.22 },
+    DD: { label: 'Latéral droit', height: [172, 184], pace: 8, shoot: -10, pass: 4, dribble: 3, defend: 5, physical: 0, footLeft: 0.16 },
+    DG: { label: 'Latéral gauche', height: [172, 184], pace: 8, shoot: -10, pass: 4, dribble: 3, defend: 5, physical: 0, footLeft: 0.58 },
+    MDF: { label: 'Milieu défensif', height: [176, 188], pace: -2, shoot: -8, pass: 7, dribble: 1, defend: 8, physical: 7, footLeft: 0.28 },
+    MC: { label: 'Milieu central', height: [172, 186], pace: 0, shoot: 0, pass: 9, dribble: 6, defend: 1, physical: 2, footLeft: 0.32 },
+    MOC: { label: 'Meneur de jeu', height: [168, 182], pace: 4, shoot: 5, pass: 10, dribble: 9, defend: -9, physical: -4, footLeft: 0.3 },
+    AD: { label: 'Ailier droit', height: [168, 181], pace: 10, shoot: 6, pass: 3, dribble: 10, defend: -10, physical: -3, footLeft: 0.18 },
+    AG: { label: 'Ailier gauche', height: [168, 181], pace: 10, shoot: 6, pass: 3, dribble: 10, defend: -10, physical: -3, footLeft: 0.55 },
+    BU: { label: 'Buteur', height: [176, 191], pace: 5, shoot: 11, pass: -3, dribble: 5, defend: -12, physical: 5, footLeft: 0.24 }
+  };
+
+  const ALT_POS = {
+    GK: [], DC: ['MDF'], DD: ['DG', 'AD'], DG: ['DD', 'AG'], MDF: ['MC', 'DC'],
+    MC: ['MDF', 'MOC'], MOC: ['MC', 'AD', 'AG'], AD: ['AG', 'MOC'], AG: ['AD', 'MOC'], BU: ['AD', 'AG']
+  };
+
+  const TRAITS = {
+    GK: ['Relance au pied', 'Sorties aériennes', 'Réflexes'],
+    DC: ['Jeu de tête', 'Anticipation', 'Duel physique'],
+    DD: ['Montées offensives', 'Centre', 'Vitesse'],
+    DG: ['Montées offensives', 'Centre', 'Vitesse'],
+    MDF: ['Récupération', 'Pressing', 'Passes courtes'],
+    MC: ['Passes longues', 'Vision de jeu', 'Tempérament'],
+    MOC: ['Dernière passe', 'Vision de jeu', 'Frappe de loin'],
+    AD: ['Dribble', 'Vitesse', 'Centre'],
+    AG: ['Dribble', 'Vitesse', 'Centre'],
+    BU: ['Finition', 'Appels en profondeur', 'Jeu de tête']
+  };
+
+  function playerValue(p) {
+    const overall = p.overall || 65;
+    const potential = Math.max(overall, p.potential || overall);
+    const age = p.age || 24;
+    const contract = p.contract || 2;
+    const ageFactor = age <= 20 ? 1.2 : age <= 23 ? 1.15 : age <= 26 ? 1.05 : age <= 29 ? 0.9 : age <= 32 ? 0.6 : 0.35;
+    const potentialFactor = 1 + Math.max(0, potential - overall) * 0.014;
+    const contractFactor = contract <= 1 ? 0.65 : contract === 2 ? 0.85 : 1;
+    const base = Math.pow(Math.max(0, overall - 50), 2.4) * 2800;
+    return Math.max(10000, Math.round(base * ageFactor * potentialFactor * contractFactor / 10000) * 10000);
+  }
+
+  function playerWage(p) {
+    const overall = p.overall || 65;
+    const value = p.value || playerValue(p);
+    return Math.max(500, Math.round((value * 0.0005 + Math.pow(Math.max(0, overall - 50), 2) * 6) / 500) * 500);
+  }
+
+  function personalityLabel(p) {
+    const q = p.personality || {};
+    if ((q.professionalism || 10) >= 16 && (q.ambition || 10) >= 14) return 'Professionnel ambitieux';
+    if ((q.leadership || 10) >= 16) return 'Leader';
+    if ((q.professionalism || 10) <= 7) return 'Fantaisiste';
+    if ((q.injuryProne || 5) >= 14) return 'Fragile';
+    if ((q.ambition || 10) >= 16) return 'Ambitieux';
+    return 'Équilibré';
+  }
+
+  function growthLabel(p) {
+    const peak = p.growth ? p.growth.peak : 27;
+    return peak <= 26 ? 'Précoce' : peak >= 29 ? 'Tardive' : 'Normale';
   }
 
   function buildAttributes(overall, detail, r) {
@@ -528,7 +601,8 @@ window.EFM = window.EFM || {};
   function ensureProfile(p) {
     if (!p) return p;
     if (!p.detail) p.detail = DETAIL_BY_POS[p.pos] || p.pos;
-    if (!p.nationality) p.nationality = NAT_NAMES[p.nat] || p.nat;
+    if (NAT_NAMES[p.nat]) p.nationality = NAT_NAMES[p.nat];
+    else if (!p.nationality) p.nationality = p.nat;
     if (!p.attributes) {
       p.attributes = buildAttributes(p.overall || 65, p.detail, makeRng(hashString(p.id)));
     }
@@ -539,10 +613,43 @@ window.EFM = window.EFM || {};
       p.foot = hr() > 0.74 ? 'Gauche' : 'Droit';
     }
     if (!p.foot) p.foot = 'Droit';
+    if (!p.personality) {
+      const pr = makeRng(hashString(p.id + ':pers'));
+      p.personality = {
+        professionalism: rnd(pr, 6, 19),
+        ambition: rnd(pr, 5, 19),
+        consistency: rnd(pr, 5, 19),
+        injuryProne: rnd(pr, 1, 14),
+        leadership: rnd(pr, 3, 18)
+      };
+    }
+    if (!p.growth) {
+      const gr = makeRng(hashString(p.id + ':growth'));
+      const peakBase = p.pos === 'GK' ? 30 : p.pos === 'DC' ? 29 : p.pos === 'MDF' ? 28 : 27;
+      p.growth = { peak: clamp(peakBase + rnd(gr, -2, 2), 24, 32), rate: 0.75 + gr() * 0.5 };
+    }
+    if (!p.altPos) {
+      const ar = makeRng(hashString(p.id + ':alt'));
+      const alts = (ALT_POS[p.pos] || []).filter(x => x !== p.pos);
+      p.altPos = alts.length && ar() < 0.55 ? [alts[Math.floor(ar() * alts.length)]] : [];
+    }
+    if (!p.traits) {
+      const tr = makeRng(hashString(p.id + ':trait'));
+      const pool = (TRAITS[p.pos] || []).slice();
+      p.traits = [];
+      const count = 1 + (tr() < 0.35 ? 1 : 0);
+      for (let i = 0; i < count && pool.length; i += 1) {
+        p.traits.push(pool.splice(Math.floor(tr() * pool.length), 1)[0]);
+      }
+    }
+    if (p.potential == null) p.potential = Math.max(p.overall || 65, (p.overall || 65) + (p.age <= 22 ? 6 : 0));
+    if (!p.value) p.value = playerValue(p);
+    if (!p.wage) p.wage = playerWage(p);
     return p;
   }
 
-  function buildPlayer(r, club, index, pos, overall, usedNames) {
+  function buildPlayer(r, club, index, pos, overall, usedNames, options) {
+    const opts = options || {};
     const used = usedNames || new Set();
     const localNat = club.nat || (club.flag === '🇫🇷' ? 'FR'
       : club.flag === '🇪🇸' ? 'ES'
@@ -557,69 +664,96 @@ window.EFM = window.EFM || {};
       : club.flag === '🇷🇸' ? 'RS'
       : 'ENG');
 
-    const nat = r() < 0.62 ? localNat : pick(r, FOREIGN_POOL);
-    const pool = NAMES[nat] || NAMES.EN;
+    const foreignChance = opts.foreignChance != null ? opts.foreignChance : 0.35;
+    const nat = r() < (1 - foreignChance) ? localNat : pick(r, FOREIGN_POOL);
+    const pool = NAMES[nat] || NAMES.ENG || NAMES.FR;
     let first = pick(r, pool.first);
     let last = pick(r, pool.last);
     let fullName = first + ' ' + last;
     let guard = 0;
-    while (used.has(fullName) && guard++ < 60) {
+    while (used.has(fullName) && guard++ < 80) {
       first = pick(r, pool.first);
       last = pick(r, pool.last);
       fullName = first + ' ' + last;
     }
     used.add(fullName);
-    const name = fullName;
-    const cat = POS_CAT[pos];
-    const age = rnd(r, 18, 35);
 
-    const attr = (bonus) => clamp(overall + bonus + rnd(r, -5, 5), 30, 95);
+    const cat = POS_CAT[pos] || 'MIL';
+    const youth = opts.youth != null ? !!opts.youth : r() < 0.14;
+    const age = opts.age != null ? opts.age : (youth ? rnd(r, 16, 19) : (r() < 0.18 ? rnd(r, 30, 34) : rnd(r, 19, 29)));
+    const arch = ARCHETYPES[pos] || ARCHETYPES.MC;
+    const gk = pos === 'GK';
+
     const attrs = {
-      pace: attr(cat === 'ATT' ? 7 : cat === 'DEF' ? -2 : 1),
-      shoot: attr(cat === 'ATT' ? 8 : cat === 'MIL' ? 1 : -10),
-      pass: attr(cat === 'MIL' ? 7 : cat === 'ATT' ? 1 : -6),
-      dribble: attr(cat === 'ATT' ? 6 : cat === 'MIL' ? 2 : -5),
-      defend: attr(cat === 'DEF' ? 8 : cat === 'MIL' ? 2 : -12),
-      physical: attr(cat === 'DEF' ? 7 : cat === 'ATT' ? 3 : 2),
-      // gardien
-      reflexes: pos === 'GK' ? clamp(overall + rnd(r, -3, 5), 40, 95) : 20,
-      handling: pos === 'GK' ? clamp(overall + rnd(r, -5, 4), 40, 95) : 20
+      pace: gk ? rnd(r, 20, 42) : clamp(overall + (arch.pace || 0) + rnd(r, -5, 5), 20, 95),
+      shoot: gk ? rnd(r, 15, 35) : clamp(overall + (arch.shoot || 0) + rnd(r, -5, 5), 20, 95),
+      pass: gk ? rnd(r, 30, 55) : clamp(overall + (arch.pass || 0) + rnd(r, -5, 5), 20, 95),
+      dribble: gk ? rnd(r, 20, 45) : clamp(overall + (arch.dribble || 0) + rnd(r, -5, 5), 20, 95),
+      defend: gk ? rnd(r, 20, 40) : clamp(overall + (arch.defend || 0) + rnd(r, -5, 5), 20, 95),
+      physical: clamp(overall + (arch.physical || 0) + rnd(r, -5, 5), 20, 95),
+      reflexes: gk ? clamp(overall + (arch.reflexes || 0) + rnd(r, -4, 4), 40, 95) : 20,
+      handling: gk ? clamp(overall + (arch.handling || 0) + rnd(r, -4, 4), 40, 95) : 20
     };
 
-    const value = Math.round(Math.pow(Math.max(0, overall - 51), 2.38) * 4200 + rnd(r, 0, 60000));
-    const wage = Math.round((value * 0.00042 + Math.pow(Math.max(0, overall - 50), 2) * 7) / 500) * 500;
-    const potential = age <= 22 ? clamp(overall + rnd(r, 3, 11), overall, 92)
-      : age <= 26 ? clamp(overall + rnd(r, 1, 5), overall, 90)
-      : overall;
+    const potential = opts.potential != null
+      ? clamp(opts.potential, overall, 96)
+      : clamp(overall + (age <= 18 ? rnd(r, 10, 22) : age <= 21 ? rnd(r, 6, 15) : age <= 24 ? rnd(r, 2, 8) : age <= 27 ? rnd(r, 0, 4) : 0), overall, 95);
+
+    const personality = {
+      professionalism: rnd(r, 6, 19),
+      ambition: rnd(r, 5, 19),
+      consistency: rnd(r, 5, 19),
+      injuryProne: rnd(r, 1, 14),
+      leadership: rnd(r, 3, 18)
+    };
+
+    const peakBase = pos === 'GK' ? 30 : pos === 'DC' ? 29 : pos === 'MDF' ? 28 : 27;
+    const growth = {
+      peak: clamp(peakBase + rnd(r, -2, 2), 24, 32),
+      rate: 0.75 + r() * 0.5
+    };
 
     const detail = DETAIL_BY_POS[pos] || pos;
-    const attributes = buildAttributes(clamp(overall, 45, 90), detail, r);
-    const height = detail === 'GK' ? 188 + rnd(r, 0, 10) : 172 + rnd(r, 0, 18);
-    const weight = Math.round(height - 100 + (r() - 0.5) * 8);
-    const foot = r() > 0.74 ? 'Gauche' : 'Droit';
-    const nationality = NAT_NAMES[nat] || nat;
+    const attributes = buildAttributes(clamp(overall, 45, 92), detail, r);
+    const height = rnd(r, arch.height[0], arch.height[1]);
+    const weight = Math.round(height - 100 + (r() - 0.5) * 9);
+    const foot = r() < (arch.footLeft || 0.2) ? 'Gauche' : 'Droit';
+    const alts = (ALT_POS[pos] || []).filter(x => x !== pos);
+    const altPos = alts.length && r() < 0.55 ? [alts[Math.floor(r() * alts.length)]] : [];
+    const traitPool = (TRAITS[pos] || []).slice();
+    const traits = [];
+    const traitCount = 1 + (r() < 0.35 ? 1 : 0);
+    for (let i = 0; i < traitCount && traitPool.length; i += 1) {
+      traits.push(traitPool.splice(Math.floor(r() * traitPool.length), 1)[0]);
+    }
 
-    return {
+    const contract = youth ? rnd(r, 1, 3) : rnd(r, 1, 4);
+    const player = {
       id: club.id + '-' + index,
       clubId: club.id,
       first, last,
       name: first + ' ' + last,
       nat,
+      nationality: NAT_NAMES[nat] || nat,
       pos,
       posCat: cat,
+      detail,
+      altPos,
       age,
-      overall: clamp(overall, 45, 90),
+      overall: clamp(overall, 40, 95),
       potential,
       attrs,
-      detail,
-      nationality,
       attributes,
       height,
       weight,
       foot,
-      value,
-      wage,
-      contract: rnd(r, 1, 4),
+      value: 0,
+      wage: 0,
+      contract,
+      personality,
+      growth,
+      traits,
+      youth,
       form: rnd(r, 52, 82),
       morale: rnd(r, 58, 90),
       fitness: rnd(r, 86, 100),
@@ -627,23 +761,34 @@ window.EFM = window.EFM || {};
       goals: 0, assists: 0, apps: 0, ratingSum: 0,
       injury: 0
     };
+    player.value = playerValue(player);
+    player.wage = playerWage(player);
+    return player;
   }
+
+  const ROSTER_PLAN = [
+    ['GK', 3], ['DC', 4], ['DD', 2], ['DG', 2], ['MDF', 2],
+    ['MC', 3], ['MOC', 2], ['AD', 2], ['AG', 2], ['BU', 2]
+  ];
 
   function buildSquad(club, seed, usedNames) {
     const r = makeRng(seed);
-    const players = [];
-    let index = 0;
+    const positions = [];
+    ROSTER_PLAN.forEach(item => {
+      for (let i = 0; i < item[1]; i += 1) positions.push(item[0]);
+    });
     const base = club.rating;
-
-    // Les titulaires sont générés en premier (meilleure note),
-    // puis les remplaçants, pour un effectif réaliste.
-    SQUAD_TEMPLATE.forEach((pos, i) => {
-      const rank = i / SQUAD_TEMPLATE.length;
-      const overall = clamp(base + 6 - rank * 15 + rnd(r, -2, 2), 48, 90);
-      players.push(buildPlayer(r, club, index++, pos, overall, usedNames));
+    const isNation = String(club.id).indexOf('nt-') === 0;
+    const players = positions.map((pos, i) => {
+      const rank = i / positions.length;
+      const youth = !isNation && r() < 0.16;
+      const age = isNation ? rnd(r, 21, 33) : (youth ? rnd(r, 16, 19) : (i < 11 ? rnd(r, 24, 30) : rnd(r, 20, 29)));
+      let overall = clamp(base + 6 - rank * 14 + rnd(r, -2, 2), 46, 90);
+      if (youth) overall = clamp(overall - rnd(r, 5, 11), 42, 70);
+      const potential = youth ? clamp(overall + rnd(r, 12, 22), overall, 93) : undefined;
+      return buildPlayer(r, club, i, pos, overall, usedNames, { age, potential, youth, foreignChance: isNation ? 0 : 0.35 });
     });
 
-    // Tri par note décroissante puis numéros de maillot
     players.sort((a, b) => b.overall - a.overall);
     const used = new Set();
     players.forEach((p) => {
@@ -653,7 +798,7 @@ window.EFM = window.EFM || {};
       } else {
         let n = rnd(r, 2, 29);
         let guard = 0;
-        while (used.has(n) && guard++ < 60) n = rnd(r, 2, 29);
+        while (used.has(n) && guard++ < 80) n = rnd(r, 2, 29);
         p.shirt = n;
       }
       used.add(p.shirt);
@@ -689,8 +834,9 @@ window.EFM = window.EFM || {};
 
   window.EFM.data = {
     CLUBS, CLUB_BY_ID, LEAGUES: LEAGUE_LIST, LEAGUE_BY_ID, setActiveLeague, activeLeagueOf, leagueClubs, findClub,
-    NAMES, POSITIONS, POS_CAT, NAT_FLAGS, ROLE_NAMES, FORMATIONS,
-    makeRng, rnd, pick, generateWorld, buildSquad, ensureProfile, buildAttributes,
+    NAMES, NAT_NAMES, POSITIONS, POS_CAT, NAT_FLAGS, ROLE_NAMES, FORMATIONS,
+    makeRng, rnd, pick, generateWorld, buildSquad, buildPlayer, ensureProfile, buildAttributes,
+    playerValue, playerWage, personalityLabel, growthLabel, ARCHETYPES, ROSTER_PLAN,
     money, moneyFull, posCategory, ovrClass
   };
 })();

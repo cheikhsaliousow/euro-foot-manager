@@ -574,7 +574,7 @@ let matchLiveHalfTimer = null;
     const rows = filtered.map(p => {
       const isStarter = starters.has(p.id);
       return '<tr class="row-btn" data-action="open-player" data-pid="' + p.id + '" data-context="squad">' +
-        '<td><div class="flex items-center gap-2"><span class="w-5 text-[9px] font-bold text-slate-400 tabular-nums text-right">' + p.shirt + '</span><div><p class="text-[11px] font-semibold text-slate-900">' + esc(p.name) + (p.injury ? ' <i data-lucide="cross" class="inline w-3 h-3 text-rose-500"></i>' : '') + (p.called ? ' <span class="sel-tag">Sél.</span>' : '') + (p.loanFrom ? ' <span class="sel-tag">Prêt</span>' : '') + '</p><p class="text-[8.5px] text-slate-400 flex items-center gap-1">' + natLabel(p.nat) + '<span>·</span><span>' + D.ROLE_NAMES[p.pos] + '</span></p></div></div></td>' +
+        '<td><div class="flex items-center gap-2"><span class="w-5 text-[9px] font-bold text-slate-400 tabular-nums text-right">' + p.shirt + '</span><div><p class="text-[11px] font-semibold text-slate-900">' + esc(p.name) + (p.injury ? ' <i data-lucide="cross" class="inline w-3 h-3 text-rose-500"></i>' : '') + (p.called ? ' <span class="sel-tag">Sél.</span>' : '') + (p.loanFrom ? ' <span class="sel-tag">Prêt</span>' : '') + (p.youth ? ' <span class="sel-tag">JEUNE</span>' : '') + '</p><p class="text-[8.5px] text-slate-400 flex items-center gap-1">' + natLabel(p.nat) + '<span>·</span><span>' + D.ROLE_NAMES[p.pos] + '</span>' + (p.age <= 21 ? '<span>·</span><span>POT ' + p.potential + '</span>' : '') + '</p></div></div></td>' +
         '<td>' + posBadge(p.pos) + '</td>' +
         '<td class="num">' + p.age + '</td>' +
         '<td class="ctr">' + ovrBadge(p.overall) + '</td>' +
@@ -1808,6 +1808,23 @@ let matchLiveHalfTimer = null;
       '</div>'
       : '';
     const rating = p.apps ? avRating(p) : '—';
+    const pers = p.personality || {};
+    const potLow = Math.max(p.overall, (p.potential || p.overall) - 4);
+    const potText = potLow >= p.potential ? String(p.potential) : potLow + '–' + p.potential;
+    const devBlock =
+      '<div class="efm-profile__block"><p class="efm-profile__title">Développement</p>' +
+        '<div class="flex flex-wrap gap-1.5 mb-2">' +
+          '<span class="chip-stat bg-slate-100 text-slate-700">' + esc(D.personalityLabel(p)) + '</span>' +
+          '<span class="chip-stat bg-slate-100 text-slate-700">Courbe ' + esc(D.growthLabel(p)) + '</span>' +
+          '<span class="chip-stat bg-slate-100 text-slate-700">Potentiel ' + potText + '</span>' +
+          (p.altPos && p.altPos.length ? '<span class="chip-stat bg-slate-100 text-slate-700">' + esc([p.pos].concat(p.altPos).join(' / ')) + '</span>' : '') +
+        '</div>' +
+        profileBar('Professionnalisme', (pers.professionalism || 10) * 5) +
+        profileBar('Ambition', (pers.ambition || 10) * 5) +
+        profileBar('Régularité', (pers.consistency || 10) * 5) +
+        profileBar('Risque blessure', (pers.injuryProne || 8) * 5) +
+        (p.traits && p.traits.length ? '<p class="text-[9px] text-slate-500 mt-2">Traits : ' + esc(p.traits.join(' · ')) + '</p>' : '') +
+      '</div>';
 
     $('#player-modal-card').innerHTML =
       '<div class="efm-profile">' +
@@ -1826,6 +1843,8 @@ let matchLiveHalfTimer = null;
           block('Physique', a.physique) +
           block('Gardien', a.gardien) +
         '</div>' +
+
+        devBlock +
 
         '<div class="efm-profile__stats">' +
           '<div><span>Matchs</span><b>' + (p.apps || 0) + '</b></div>' +

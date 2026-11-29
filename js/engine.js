@@ -698,6 +698,134 @@
     );
   }
 
+  const POS_ATTR_KEYS = {
+    GK: ['reflexes', 'handling', 'physical'],
+    DC: ['defend', 'physical', 'pass'],
+    DD: ['pace', 'defend', 'pass'],
+    DG: ['pace', 'defend', 'pass'],
+    MDF: ['defend', 'pass', 'physical'],
+    MC: ['pass', 'dribble', 'physical'],
+    MOC: ['pass', 'dribble', 'shoot'],
+    AD: ['pace', 'dribble', 'shoot'],
+    AG: ['pace', 'dribble', 'shoot'],
+    BU: ['shoot', 'pace', 'physical']
+  };
+
+  function developPlayers(state) {
+    const facilities = state.facilities || {};
+    state.players.forEach(p => {
+      const isNation = String(p.clubId).indexOf('nt-') === 0;
+      const age = p.age || 24;
+      if (!p.personality) p.personality = { professionalism: 10, ambition: 10, consistency: 10, injuryProne: 8, leadership: 8 };
+      if (!p.growth) p.growth = { peak: 27, rate: 1 };
+
+      if (!isNation) {
+        const potential = Math.max(p.overall, p.potential || p.overall);
+        const gap = Math.max(0, potential - p.overall);
+        const apps = p.apps || 0;
+        const prof = (p.personality.professionalism || 10) / 20;
+        const peak = p.growth.peak || 27;
+        const rate = p.growth.rate || 1;
+        let base;
+        if (age <= 18) base = 1.9;
+        else if (age <= 21) base = 1.35;
+        else if (age <= 23) base = 0.9;
+        else if (age <= 25) base = 0.45;
+        else if (age <= peak) base = 0.12;
+        else if (age <= peak + 2) base = -0.45;
+        else if (age <= peak + 4) base = -0.9;
+        else base = -1.4;
+
+        const minutes = Math.min(1, apps / 26);
+        const training = (facilities.entrainement || 1) / 5;
+        let delta = base * (0.45 + minutes * 0.95) * (0.7 + prof * 0.6) * (0.85 + training * 0.3) * rate;
+        if (gap <= 0 && delta > 0) delta = 0;
+        if (delta > 0) delta = Math.min(delta, gap);
+        let change = delta >= 0 ? Math.floor(delta + Math.random()) : Math.ceil(delta - Math.random());
+        change = clamp(change, -3, 3);
+        if (change > 0 && gap < 1) change = 0;
+
+        if (change !== 0) {
+          p.overall = clamp(p.overall + change, 40, 95);
+          const keys = POS_ATTR_KEYS[p.pos] || ['pass', 'physical'];
+          const points = Math.max(1, Math.round(Math.abs(change) * 2));
+          for (let k = 0; k < points; k += 1) {
+            const key = keys[Math.floor(Math.random() * keys.length)];
+            if (p.attrs && p.attrs[key] != null) p.attrs[key] = clamp(p.attrs[key] + (change > 0 ? 1 : -1), 20, 95);
+          }
+        }
+
+        if (age <= 23 && facilities.formation > 1 && p.potential < 95 && Math.random() < 0.18) {
+          p.potential = Math.min(95, p.potential + 1);
+        }
+
+        p.contract = Math.max(0, (p.contract || 2) - 1);
+        if (p.contract === 0) {
+          const userClub = p.clubId === state.clubId;
+          if ((userClub && Math.random() < 0.65) || (!userClub && Math.random() < 0.5)) {
+            p.contract = 1 + Math.floor(Math.random() * 3);
+          } else {
+            p.clubId = '__free__';
+          }
+        }
+        if (age >= 35 && p.clubId !== '__free__' && Math.random() < 0.3) p.clubId = '__free__';
+
+        p.value = D.playerValue(p);
+        p.wage = D.playerWage(p);
+      }
+
+      p.age = age + 1;
+      p.apps = 0; p.goals = 0; p.assists = 0; p.ratingSum = 0;
+      p.fitness = 92; p.injury = 0; p.form = 60;
+    });
+  }
+
+  function youthPosition(state, clubId) {
+    const counts = { GK: 0, DEF: 0, MIL: 0, ATT: 0 };
+    state.players.filter(p => p.clubId === clubId).forEach(p => { counts[p.posCat] = (counts[p.posCat] || 0) + 1; });
+    const pools = [];
+    if (counts.GK < 2) pools.push('GK');
+    if (counts.DEF < 7) pools.push('DC', 'DD', 'DG');
+    if (counts.MIL < 7) pools.push('MDF', 'MC', 'MOC');
+    if (counts.ATT < 5) pools.push('AD', 'AG', 'BU');
+    return pools.length ? pools[Math.floor(Math.random() * pools.length)] : 'MC';
+  }
+
+  function youthIntake(state) {
+    const used = new Set(state.players.map(p => p.name));
+    const promoted = [];
+    D.CLUBS.forEach((club, ci) => {
+      const existing = state.players.filter(p => p.clubId === club.id).length;
+      const isUser = club.id === state.clubId;
+      const room = Math.max(0, 25 - existing);
+      if (!room) return;
+      const count = Math.min(room, isUser ? 2 : 1);
+      for (let i = 0; i < count; i += 1) {
+        const r = D.makeRng((state.season * 7919 + ci * 131 + i * 17) >>> 0);
+        const pos = youthPosition(state, club.id);
+        const overall = clamp(club.rating - D.rnd(r, 8, 16 + i * 2), 42, 68);
+        const potential = clamp(overall + D.rnd(r, 10, 22), overall, 93);
+        const index = 9000 + state.season * 50 + ci * 3 + i;
+        const player = D.buildPlayer(r, club, index, pos, overall, used, {
+          age: D.rnd(r, 16, 18),
+          potential,
+          youth: true,
+          foreignChance: 0.12
+        });
+        state.players.push(player);
+        if (isUser) promoted.push(player);
+      }
+    });
+    if (promoted.length) {
+      addNews(
+        state,
+        'Centre de formation : ' + promoted.length + ' jeune' + (promoted.length > 1 ? 's' : '') + ' promu' + (promoted.length > 1 ? 's' : ''),
+        promoted.map(p => p.name + ' (' + p.pos + ', ' + p.overall + ' OVR, potentiel élevé)').join(' · ') + '.',
+        'good'
+      );
+    }
+  }
+
   function newSeason(state) {
     state.season += 1;
     processLoans(state);
@@ -716,20 +844,8 @@
     state.training.usedRound = -1;
     state.training.sessions = 0;
 
-    state.players.forEach(p => {
-      p.age += 1;
-      p.contract = Math.max(1, p.contract - 1);
-      p.apps = 0; p.goals = 0; p.assists = 0; p.ratingSum = 0;
-      p.fitness = 92;
-      p.injury = 0;
-      p.form = 60;
-      if (p.age <= 24 && p.overall < p.potential) p.overall = Math.min(p.potential, p.overall + 1 + Math.floor(Math.random() * 2));
-      else if (p.age >= 32) p.overall = Math.max(46, p.overall - 1);
-      if (p.age <= 23 && state.facilities.formation > 1) {
-        p.potential = Math.min(95, p.potential + Math.floor((state.facilities.formation - 1) / 2) + (Math.random() < 0.4 ? 1 : 0));
-      }
-      if (p.age >= 36 && String(p.clubId).indexOf('nt-') !== 0 && Math.random() < 0.35) p.clubId = '__free__';
-    });
+    developPlayers(state);
+    youthIntake(state);
 
     addNews(state, 'Coup d\'envoi de la saison ' + seasonLabel(state), 'Les joueurs sont de retour à l\'entraînement. Le mercato est ouvert et votre effectif a évolué.', 'info');
     state.lineup = autoLineup(state);
@@ -2519,7 +2635,7 @@
   /* ── Export ─────────────────────────────────────────────── */
   window.EFM.engine = {
     ROUNDS, roundsFor, roundsOf, SAVE_KEY, TRAINING_FOCUS, FACILITIES,
-    newGame, seasonLabel, objectiveFor, computeAwards, applyCallups, createAllCups, cupMetaFor, cupUserTieFor, simulateCups,
+    newGame, seasonLabel, objectiveFor, computeAwards, applyCallups, developPlayers, youthIntake, createAllCups, cupMetaFor, cupUserTieFor, simulateCups,
     ensureCalendar, todayISO, fmtDateLong, fmtDateShort, parseISO, isoOf, addDays, daysBetween,
     leagueDue, nextStopDate, advanceTo,
     calendarEvents, nextEvent, mercatoInfo, isMercatoOpen, touchDate, createNations, ensureNations, createEuro, createWorldCup, euroGroupTable, wcGroupTable, euroMeta, worldCupMeta, playEuroRound, playWorldCupRound, createCup, cupCurrentMeta, cupUserTie, playCupRound, createEurope, createEuropa, europeTable, europeMeta, europeUserMatch, playEuropeRound, europaTable, europaMeta, europaUserMatch, playEuropaRound, superCupInfo, playSuperCup,
