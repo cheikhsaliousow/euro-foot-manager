@@ -36,7 +36,8 @@ recommandé pour une sauvegarde fiable.
 - **Matchs** : calendrier aller-retour de 22 journées, match animé minute par
   minute avec buts, passeurs, cartons et blessures, simulation des autres
   rencontres, classement mis à jour.
-- **Transferts** : marché de 22 joueurs, achats et ventes, budget et limite
+- **Transferts** : marché dynamique de 300 à 420 joueurs, filtres nom/club/
+  poste/âge/note, prêts et agents libres, achats et ventes, budget et limite
   d’effectif.
 - **Finances** : billetterie, sponsors, salaires, frais, compte de résultat.
 - **Entraînement** : 5 axes, 3 intensités, une séance par journée.

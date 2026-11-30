@@ -1009,6 +1009,8 @@ let matchLiveHalfTimer = null;
   let marketPot = 'all';
   let marketContract = 'all';
   let marketNat = 'all';
+  let marketName = '';
+  let marketClub = 'all';
   let marketSort = 'ovr';
   const MARKET_PER_PAGE = 24;
   let offerPid = null;
@@ -1314,8 +1316,14 @@ let matchLiveHalfTimer = null;
       free: all.filter(m => m.kind === 'free').length
     };
     const natCounts = {};
-    all.forEach(m => { natCounts[m.player.nat] = (natCounts[m.player.nat] || 0) + 1; });
+    const clubCounts = {};
+    all.forEach(m => {
+      natCounts[m.player.nat] = (natCounts[m.player.nat] || 0) + 1;
+      const cid = m.player.clubId;
+      if (cid && cid !== '__free__') clubCounts[cid] = (clubCounts[cid] || 0) + 1;
+    });
     if (marketNat !== 'all' && !natCounts[marketNat]) marketNat = 'all';
+    if (marketClub !== 'all' && !clubCounts[marketClub]) marketClub = 'all';
 
     let market = marketFilter === 'all' ? all.slice() : all.filter(m => (m.kind || 'transfer') === marketFilter);
     if (marketPos !== 'all') market = market.filter(m => m.player.pos === marketPos);
@@ -1340,6 +1348,11 @@ let matchLiveHalfTimer = null;
     if (marketContract === 'expiring') market = market.filter(m => m.kind !== 'free' && (m.player.contract || 0) <= 1);
     if (marketContract === 'long') market = market.filter(m => (m.player.contract || 0) >= 3);
     if (marketNat !== 'all') market = market.filter(m => m.player.nat === marketNat);
+    if (marketClub !== 'all') market = market.filter(m => String(m.player.clubId) === String(marketClub));
+    if (marketName.trim()) {
+      const q = marketName.trim().toLowerCase();
+      market = market.filter(m => String(m.player.name || '').toLowerCase().includes(q));
+    }
 
     market.sort((a, b) => {
       const pa = a.player, pb = b.player;
@@ -1418,11 +1431,18 @@ let matchLiveHalfTimer = null;
         .sort((a, b) => natCounts[b] - natCounts[a] || String(a).localeCompare(String(b)))
         .map(nat => [nat, D.NAT_NAMES[nat] || nat])
     );
+    const clubOptions = [['all', 'Tous les clubs']].concat(
+      Object.keys(clubCounts)
+        .map(id => [id, (clubOf(id) || {}).name || id, clubCounts[id]])
+        .sort((a, b) => b[2] - a[2] || String(a[1]).localeCompare(String(b[1])))
+        .map(x => [x[0], x[1]])
+    );
     const sortOptions = [
       ['ovr', 'Note'], ['potential', 'Potentiel'], ['price-asc', 'Prix croissant'],
       ['price-desc', 'Prix décroissant'], ['age-asc', 'Âge croissant'], ['value-asc', 'Valeur croissante']
     ];
-    const activeFilters = [marketPos, marketAge, marketOvr, marketPot, marketContract, marketNat].filter(v => v !== 'all').length;
+    const activeFilters = [marketPos, marketAge, marketOvr, marketPot, marketContract, marketNat, marketClub].filter(v => v !== 'all').length
+      + (marketName.trim() ? 1 : 0);
 
     const selectField = (key, value, options, label) =>
       '<div class="block"><span class="block text-[8px] uppercase tracking-wider text-slate-400 font-semibold mb-1">' + label + '</span>' +
@@ -1431,6 +1451,10 @@ let matchLiveHalfTimer = null;
 
     const filterPanel = '<div class="panel p-3 mb-3">' +
       '<div class="grid grid-cols-2 md:grid-cols-3 gap-2.5">' +
+        '<div class="block"><span class="block text-[8px] uppercase tracking-wider text-slate-400 font-semibold mb-1">Nom</span>' +
+          '<input type="search" data-market-param="name" value="' + esc(marketName) + '" placeholder="Rechercher un joueur…" class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] text-slate-800 outline-none focus:border-slate-400">' +
+        '</div>' +
+        selectField('club', marketClub, clubOptions, 'Club') +
         selectField('pos', marketPos, posOptions, 'Poste') +
         selectField('age', marketAge, ageOptions, 'Âge') +
         selectField('ovr', marketOvr, ovrOptions, 'Note minimum') +
@@ -1462,7 +1486,8 @@ let matchLiveHalfTimer = null;
       const kind = m.kind || 'transfer';
       const from = p.clubId === '__free__' ? null : clubOf(p.clubId);
       const demand = E.wageDemandFor(state, p);
-      const kindBadge = '<span class="chip-stat ' + (kind === 'loan' ? 'bg-blue-50 text-blue-700' : kind === 'free' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600') + '">' + (kind === 'loan' ? 'Prêt' : kind === 'free' ? 'Libre' : 'Transfert') + '</span>';
+      const kindBadge = '<span class="chip-stat ' + (kind === 'loan' ? 'bg-blue-50 text-blue-700' : kind === 'free' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600') + '">' + (kind === 'loan' ? 'Prêt' : kind === 'free' ? 'Libre' : 'Transfert') + '</span>' +
+        (m.listed ? '<span class="chip-stat bg-amber-50 text-amber-700">Listé</span>' : '');
       const open = kind === 'free' || mercato.open;
       const priceLabel = kind === 'free' ? 'Sans indemnité' : kind === 'loan' ? 'Prêt · ' + money(m.price) : money(m.price);
       const contractLabel = kind === 'free' ? 'libre de tout contrat' : p.contract + ' an' + (p.contract > 1 ? 's' : '') + ' de contrat';
@@ -3958,7 +3983,7 @@ let matchLiveHalfTimer = null;
           case 'market-page': marketPage = Number(actionEl.dataset.page) || 0; renderCurrent(); return;
           case 'market-reset-filters':
             marketFilter = 'all'; marketPos = 'all'; marketAge = 'all'; marketOvr = 'all'; marketPot = 'all';
-            marketContract = 'all'; marketNat = 'all'; marketSort = 'ovr'; marketPage = 0;
+            marketContract = 'all'; marketNat = 'all'; marketClub = 'all'; marketName = ''; marketSort = 'ovr'; marketPage = 0;
             renderCurrent(); return;
           case 'open-offer': openOffer(actionEl.dataset.pid); return;
           case 'submit-offer': submitOffer(); return;
@@ -4232,6 +4257,8 @@ let matchLiveHalfTimer = null;
       else if (key === 'pot') marketPot = sel.value;
       else if (key === 'contract') marketContract = sel.value;
       else if (key === 'nat') marketNat = sel.value;
+      else if (key === 'club') marketClub = sel.value;
+      else if (key === 'name') marketName = sel.value;
       else if (key === 'sort') marketSort = sel.value;
       marketPage = 0;
       renderCurrent();
