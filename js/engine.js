@@ -178,6 +178,7 @@
     state.asianCup = createContinental(state, 'asian');
     state.calendar = buildSeasonCalendar(state, state.season, state.rounds);
     generateIncomingOffers(state);
+    state.__lastOfferTick = state.date;
     processOffers(state);
 
     addNews(state, 'Bienvenue sur le banc !',
@@ -674,7 +675,7 @@
     generateIncomingOffers(state, win);
   }
 
-  function generateIncomingOffers(state, window) {
+  function generateIncomingOffers(state, window, maxCount) {
     if (!Array.isArray(state.offers)) state.offers = [];
     const win = window || incomingWindow(state);
     if (!win || !win.open || !win.close) return [];
@@ -686,7 +687,7 @@
     const seed = ((state.season || 2026) * 7919 + Number(String(win.open).replace(/-/g, ''))) >>> 0;
     const rng = D.makeRng(seed);
     const alreadyOffered = new Set((state.offers || []).filter(o => o.status === 'pending').map(o => o.pid));
-    const squad = squadOf(state).filter(p => !p.loanFrom && p.age >= 18 && p.overall >= 58 && !alreadyOffered.has(p.id));
+    const squad = squadOf(state).filter(p => !p.loanFrom && p.age >= 18 && p.overall >= 58 && !alreadyOffered.has(p.id) && p.joinedSeason !== state.season);
     if (!squad.length) return [];
 
     const candidates = squad.slice().sort((a, b) => b.value - a.value).slice(0, 12);
@@ -694,7 +695,8 @@
       const j = Math.floor(rng() * (i + 1));
       const t = candidates[i]; candidates[i] = candidates[j]; candidates[j] = t;
     }
-    const count = Math.min(4, Math.max(2, 2 + Math.floor(rng() * 3)));
+    const limit = Math.max(1, Math.min(6, maxCount || 4));
+    const count = limit === 1 ? 1 : Math.min(limit, Math.max(2, 2 + Math.floor(rng() * 3)));
     const picked = candidates.slice(0, count);
     const clubs = [];
     D.LEAGUES.forEach(l => l.clubs.forEach(c => { if (c.id !== state.clubId) clubs.push(c); }));
@@ -1488,6 +1490,7 @@
     state.calendar = buildSeasonCalendar(state, state.season, roundsOf(state));
     state.offers = [];
     generateIncomingOffers(state);
+    state.__lastOfferTick = state.date;
     processOffers(state);
     state.cups = createAllCups(state);
     state.cup = state.cups[userCupId(state)] || createCup(state);
@@ -3593,6 +3596,7 @@
         state.market = generateMarket(state);
         const pendingForWindow = (state.offers || []).filter(o => o.status === 'pending' && o.window === w.label).length;
         if (pendingForWindow < 2) generateIncomingOffers(state, w);
+        state.__lastOfferTick = state.date;
         addNews(state, w.label + ' : ouverture',
           'Le ' + w.label.toLowerCase() + ' est ouvert jusqu\'au ' + fmtDateLong(w.close) + '. ' + state.market.length + ' joueurs sont disponibles.', 'good');
       }
@@ -3601,6 +3605,20 @@
           'Les transferts sont bloqués jusqu\'à la prochaine fenêtre de transferts.', 'info');
       }
     });
+
+    /* Les clubs IA ne attendent pas la fin du mercato : une offre peut
+       arriver tous les 5 jours, dans la limite de 5 offres en attente. */
+    if (isMercatoOpen(state)) {
+      const lastTick = state.__lastOfferTick || '';
+      if (!lastTick || daysBetween(lastTick, state.date) >= 5) {
+        const pending = (state.offers || []).filter(o => o.status === 'pending').length;
+        if (pending < 5 && Math.random() < 0.65) {
+          generateIncomingOffers(state, incomingWindow(state), 1);
+        }
+        state.__lastOfferTick = state.date;
+      }
+    }
+
     processOffers(state);
     if (!state.__simulatingCups) simulateCups(state);
   }

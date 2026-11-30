@@ -15,7 +15,7 @@ qui passent les filtres :
 - nom ;
 - tri par rôle, âge, note ou valeur.
 
-Le marché n'est donc pas une liste inventée : c'est la base réelle, filtrée.
+Le marché n’est donc pas une liste inventée : c’est la base réelle, filtrée.
 
 ## 2. Les quatre statuts
 
@@ -52,7 +52,7 @@ Puis :
 
 ## 4. Le prix demandé
 
-Le prix n'est pas la valeur marchande brute. C'est :
+Le prix n’est pas la valeur marchande brute. C’est :
 
 ```
 prix = valeur_marchande × importance_ask
@@ -60,13 +60,13 @@ prix = valeur_marchande × importance_ask
 
 `importance_ask` dépend :
 
-- de l'écart entre le joueur et le niveau du club ;
-- de l'âge ;
+- de l’écart entre le joueur et le niveau du club ;
+- de l’âge ;
 - du statut « sur la liste » (`× 0,8`) ;
 - de la rivalité (`× 1,33`).
 
 Exemple : un club faible qui possède une star demande beaucoup plus que la
-valeur du joueur. C'est pour ça que Šeško valait 78 M€ dans le pack mais a coûté
+valeur du joueur. C’est pour ça que Šeško valait 78 M€ dans le pack mais a coûté
 111 M€.
 
 ## 5. La négociation
@@ -93,8 +93,8 @@ Le contrat se négocie séparément :
 Un prêt peut inclure :
 
 - 50 à 100 % du salaire pris en charge ;
-- une option d'achat ;
-- une obligation d'achat ;
+- une option d’achat ;
+- une obligation d’achat ;
 - une indemnité de prêt.
 
 Les jeunes et les remplaçants sont les cibles naturelles.
@@ -104,13 +104,13 @@ Les jeunes et les remplaçants sont les cibles naturelles.
 Pendant le mercato, les clubs IA :
 
 - analysent leurs besoins par rôle ;
-- regardent la profondeur de l'effectif ;
+- regardent la profondeur de l’effectif ;
 - choisissent une cible ;
 - paient 80–95 % du prix demandé ;
 - utilisent le prêt pour les jeunes/remplaçants ;
 - doivent avoir le budget pour les frais **et** un an de salaire.
 
-Le joueur reçoit des offres pour ses propres joueurs, avec une date d'expiration.
+Le joueur reçoit des offres pour ses propres joueurs, avec une date d’expiration.
 
 ## 8. Ce qui a été repris dans EFM
 
@@ -121,7 +121,7 @@ Le joueur reçoit des offres pour ses propres joueurs, avec une date d'expiratio
 dans la partie :
 
 - tous les clubs de la ligue active ;
-- l'autre division du même pays ;
+- l’autre division du même pays ;
 - les agents libres.
 
 Taille typique : **300 à 420 joueurs**.
@@ -150,7 +150,7 @@ Bonus :
 - club plus faible que le joueur : −10 % ;
 - club plus fort que le joueur : +5 %.
 
-### Prix d'importance
+### Prix d’importance
 
 EFM utilise la même logique :
 
@@ -172,11 +172,11 @@ Les jeunes et les joueurs de complément peuvent apparaître en prêt :
 ### Agents libres
 
 Les agents libres sont toujours disponibles et sans indemnité. Ils apparaissent
-dans l'onglet « Agents libres ».
+dans l’onglet « Agents libres ».
 
 ### Filtres
 
-L'onglet Transferts propose maintenant :
+L’onglet Transferts propose maintenant :
 
 - recherche par nom ;
 - filtre par club ;
@@ -191,10 +191,69 @@ L'onglet Transferts propose maintenant :
 ### Offres entrantes
 
 EFM conserve ses offres entrantes pour les joueurs du club. Elles sont
-générées pendant le mercato, avec une date d'expiration, et les clubs
-acheteurs doivent être d'un niveau cohérent.
+générées pendant le mercato, avec une date d’expiration, et les clubs
+acheteurs doivent être d’un niveau cohérent.
 
-## 9. Différences avec FootLord
+### Cadence des offres IA
+
+Les offres n’arrivent plus uniquement à l’ouverture du mercato. Tous les 5
+jours, il y a 65 % de chances qu’un club fasse une offre, dans la limite de
+5 offres en attente. C’est plus vivant, sans noyer le joueur.
+
+## 9. Tests avant implémentation
+
+Trois modèles ont été testés sur plusieurs milliers de négociations.
+
+### Négociation sans suivre les contre-offres
+
+| Stratégie | EFM | FootLord | Hybride |
+|---|---:|---:|---:|
+| Patient 65→100 | 100 % | 1,9 % | 100 % |
+| Fair 95 | 100 % | 65,3 % | 34,4 % |
+| Fair 99 | 100 % | 100 % | 100 % |
+| Réaliste 90→100 | 100 % | 74,7 % | 100 % |
+| Lowball 70 ×5 | 0 % | 1,9 % | 0 % |
+
+Conclusion : le modèle FootLord est **très punitif** si on commence bas. Il
+force pratiquement à offrir 99 % du prix. Ce n’est pas agréable pour EFM.
+
+### Négociation en suivant les contre-offres
+
+| Départ | EFM | FootLord | Hybride |
+|---|---:|---:|---:|
+| 60 % | 0 % | 100 % (97,3 % du prix) | 100 % (100 % du prix) |
+| 70 % | 0 % | 100 % (97,6 % du prix) | 100 % (100 % du prix) |
+| 80 % | 100 % (100 % du prix) | 100 % (92,3 % du prix) | 100 % (100 % du prix) |
+| 90 % | 100 % (100 % du prix) | 100 % (92,5 % du prix) | 100 % (100 % du prix) |
+| 95 % | 100 % (95 % du prix) | 100 % (96,2 % du prix) | 100 % (100 % du prix) |
+
+Conclusion : quand le joueur accepte les contre-offres, FootLord donne parfois
+**7 à 8 % de remise**, mais au prix d’un risque de blocage. EFM est plus simple
+et plus prévisible. La jauge de tension n’apporte pas assez de bénéfice pour
+le risque de frustration.
+
+### Fréquence des offres reçues
+
+Sur une fenêtre de 60 jours, avec un effectif de 25 joueurs :
+
+| Modèle | Offres reçues |
+|---|---:|
+| EFM avant | 3 en moyenne |
+| FootLord | 18 en moyenne |
+| Hebdomadaire proposé | 7,8 en moyenne |
+
+Conclusion : EFM était **trop calme**. Une offre tous les 5 jours, avec 65 % de
+chance et un maximum de 5 offres en attente, donne 3 à 6 offres réelles sur
+60 jours. C’est plus vivant sans noyer le joueur.
+
+### Décision
+
+- On ne copie pas la jauge de tension FootLord : trop punitive.
+- On garde les contre-offres simples d’EFM.
+- On ajoute une **cadence d’offres IA** pendant le mercato.
+- Les clauses de prêt (option/obligation) restent à tester séparément.
+
+## 10. Différences avec FootLord
 
 | Point | FootLord | EFM |
 |---|---|---|
@@ -207,7 +266,7 @@ acheteurs doivent être d'un niveau cohérent.
 | Prêts | Option/obligation | Prêt simple |
 | IA | Transferts CPU complets | Offres entrantes + marché |
 
-## 10. Pourquoi ne pas importer les 45 622 joueurs dans une partie
+## 11. Pourquoi ne pas importer les 45 622 joueurs dans une partie
 
 EFM sauvegarde tous les joueurs dans `localStorage`. Charger 45 622 joueurs
 ferait :
@@ -218,19 +277,22 @@ ferait :
 
 On garde donc la base réelle **des clubs EFM**, et le marché pioche dedans.
 
-## 11. Fichiers
+## 12. Fichiers
 
 | Fichier | Rôle |
 |---|---|
-| `js/engine.js` | `generateMarket`, disponibilité, prix d'importance, prêts |
+| `js/engine.js` | `generateMarket`, disponibilité, prix d’importance, prêts, offres IA |
 | `js/ui.js` | filtres nom/club, badge « Listé », affichage |
 | `js/data-footlord-players.js` | base réelle |
 | `docs/footlord-player-import.md` | import et nettoyage |
+| `tests/market-sim.mjs` | test des modèles de négociation |
+| `tests/market-negotiation-sim.mjs` | test avec suivi des contre-offres |
+| `tests/ai-offers-sim.mjs` | test de la fréquence des offres |
 
-## 12. Limites
+## 13. Limites
 
 - Le marché ne couvre que le pays de la carrière.
-- Les valeurs/salaires sont ceux d'EFM, pas ceux de FootLord.
-- La tension de négociation n'est pas encore une jauge complète.
-- Les prêts n'ont pas encore d'option/obligation d'achat.
+- Les valeurs/salaires sont ceux d’EFM, pas ceux de FootLord.
+- La tension de négociation n’est pas encore une jauge complète.
+- Les prêts n’ont pas encore d’option/obligation d’achat.
 - Les clubs IA ne font pas encore de transferts entre eux pendant la saison.
