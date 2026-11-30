@@ -28,9 +28,33 @@
   <div class="studio-stage">
     <div class="studio-rule" aria-hidden="true"><i></i><i></i><i></i></div>
     <p class="studio-name">REBELLION <b>DEV</b></p>
-    <p class="studio-role">Le terrain décide.</p>
+    <p class="studio-role">If you're not happy, leave.</p>
   </div>
 </div>
+<script>
+  (function () {
+    const splash = document.getElementById('studio-splash');
+    if (!splash) return;
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const HOLD_MS = reduce ? 1500 : 4000;
+    const FADE_MS = 560;
+    let closed = false;
+
+    function close() {
+      if (closed) return;
+      closed = true;
+      splash.classList.add('is-done');
+      setTimeout(function () { if (splash.parentElement) splash.remove(); }, FADE_MS);
+    }
+
+    setTimeout(close, HOLD_MS);
+    /* Un appui écourte l'ouverture, jamais avant 700 ms. */
+    const skipAt = performance.now() + 700;
+    function trySkip() { if (performance.now() >= skipAt) close(); }
+    window.addEventListener('pointerdown', trySkip, { once: true });
+    window.addEventListener('keydown', trySkip, { once: true });
+  })();
+</script>
 
 <!-- ══════════════ ÉCRAN DE CRÉATION DE CARRIÈRE (style Euro Coach) ══════════════ -->
 <div id="start-screen" class="start-screen hidden fixed inset-0 z-[60] overflow-y-auto">
