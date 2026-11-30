@@ -167,7 +167,14 @@ Les jeunes et les joueurs de complément peuvent apparaître en prêt :
 
 - 50, 75 ou 100 % du salaire ;
 - indemnité de prêt ;
-- le club peut refuser si la part de salaire est trop faible.
+- **prêt simple** : seulement pour les joueurs déjà prêtables ;
+- **option d’achat** : possible pour un joueur prêté ou listé ;
+- **obligation d’achat** : possible pour n’importe quel joueur, mais plus chère ;
+- le club peut refuser si la part de salaire ou le prix de l’option est trop faible.
+
+À la fin de la saison, l’obligation est automatiquement levée. L’option est
+levée automatiquement si le joueur est bon et que le budget le permet, sinon
+il retourne dans son club.
 
 ### Agents libres
 
@@ -246,12 +253,26 @@ Conclusion : EFM était **trop calme**. Une offre tous les 5 jours, avec 65 % de
 chance et un maximum de 5 offres en attente, donne 3 à 6 offres réelles sur
 60 jours. C’est plus vivant sans noyer le joueur.
 
+### Clauses de prêt
+
+Test sur 20 000 dossiers de prêt :
+
+| Stratégie | Accords | Apport | Coût futur | Coût total |
+|---|---:|---:|---:|---:|
+| Prêt simple | 39,7 % | 0,30 M€ | 0,00 M€ | 0,30 M€ |
+| Option | 69,9 % | 0,31 M€ | 1,55 M€ | 1,87 M€ |
+| Obligation | 100 % | 0,38 M€ | 9,00 M€ | 9,38 M€ |
+| Intelligente | 100 % | 0,33 M€ | 3,80 M€ | 4,13 M€ |
+
+Conclusion : les clauses permettent de recruter des joueurs autrement
+inaccessibles, avec un coût futur maîtrisé. L’option est le meilleur compromis.
+
 ### Décision
 
 - On ne copie pas la jauge de tension FootLord : trop punitive.
 - On garde les contre-offres simples d’EFM.
 - On ajoute une **cadence d’offres IA** pendant le mercato.
-- Les clauses de prêt (option/obligation) restent à tester séparément.
+- On ajoute les **clauses de prêt** : simple, option, obligation.
 
 ## 10. Différences avec FootLord
 
@@ -288,11 +309,12 @@ On garde donc la base réelle **des clubs EFM**, et le marché pioche dedans.
 | `tests/market-sim.mjs` | test des modèles de négociation |
 | `tests/market-negotiation-sim.mjs` | test avec suivi des contre-offres |
 | `tests/ai-offers-sim.mjs` | test de la fréquence des offres |
+| `tests/loan-sim.mjs` | test des clauses de prêt |
 
 ## 13. Limites
 
 - Le marché ne couvre que le pays de la carrière.
 - Les valeurs/salaires sont ceux d’EFM, pas ceux de FootLord.
-- La tension de négociation n’est pas encore une jauge complète.
-- Les prêts n’ont pas encore d’option/obligation d’achat.
+- La tension de négociation n'est pas encore une jauge complète.
+- Les options d’achat sont levées automatiquement, sans choix manuel à la fin de saison.
 - Les clubs IA ne font pas encore de transferts entre eux pendant la saison.

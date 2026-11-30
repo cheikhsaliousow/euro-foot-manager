@@ -1156,7 +1156,13 @@ let matchLiveHalfTimer = null;
           id: 'offer-share',
           value: share,
           options: [50, 75, 100].map(v => [v, v + ' %'])
-        }))
+        })) +
+        offerField('Clause de prêt', dropdownHTML({
+          id: 'offer-clause',
+          value: 0,
+          options: [[0, 'Prêt simple'], [1, 'Option d\'achat'], [2, 'Obligation d\'achat']]
+        })) +
+        offerField('Prix de l\'option / obligation (€)', offerInput('offer-option-fee', Math.round(p.value * 1.1 / 10000) * 10000))
       : offerField('Salaire hebdomadaire (€)', offerInput('offer-wage', demand, 500, 500)) +
         offerField('Durée du contrat', dropdownHTML({
           id: 'offer-years',
@@ -1215,7 +1221,12 @@ let matchLiveHalfTimer = null;
     };
     let out;
     if (kind === 'loan') {
-      out = E.makeLoanOffer(state, offerPid, { fee: val('offer-fee'), share: val('offer-share') });
+      out = E.makeLoanOffer(state, offerPid, {
+        fee: val('offer-fee'),
+        share: val('offer-share'),
+        clause: val('offer-clause'),
+        optionFee: val('offer-option-fee')
+      });
     } else if (kind === 'free') {
       out = E.signFreeAgent(state, offerPid, { wage: val('offer-wage'), years: val('offer-years'), bonus: val('offer-bonus') });
     } else {

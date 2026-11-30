@@ -37,8 +37,8 @@ recommandé pour une sauvegarde fiable.
   minute avec buts, passeurs, cartons et blessures, simulation des autres
   rencontres, classement mis à jour.
 - **Transferts** : marché dynamique de 300 à 420 joueurs, filtres nom/club/
-  poste/âge/note, prêts et agents libres, achats et ventes, budget et limite
-  d’effectif.
+  poste/âge/note, prêts avec option ou obligation d’achat, agents libres,
+  achats et ventes, budget et limite d’effectif.
 - **Finances** : billetterie, sponsors, salaires, frais, compte de résultat.
 - **Entraînement** : 5 axes, 3 intensités, une séance par journée.
 - **Club** : infrastructures améliorables (stade, centre d’entraînement, centre

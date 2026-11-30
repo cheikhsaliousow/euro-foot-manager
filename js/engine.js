@@ -1635,10 +1635,42 @@
     state.players.forEach(p => {
       if (!p.loanFrom) return;
       if (p.loanSeason === state.season) return;
+
+      const clause = Number(p.loanClause) || 0;
+      const optionFee = Number(p.loanOptionFee) || 0;
+      if (clause === 2) {
+        // Obligation d'achat : le transfert devient définitif.
+        state.budget -= optionFee;
+        delete p.loanFrom;
+        delete p.loanShare;
+        delete p.loanSeason;
+        delete p.loanClause;
+        delete p.loanOptionFee;
+        addTx(state, 'Achat obligatoire · ' + p.name, -optionFee, 'user-plus');
+        addNews(state, 'Option obligatoire levée : ' + p.name,
+          'Le prêt se transforme en transfert définitif pour ' + D.money(optionFee) + '.', 'info');
+        return;
+      }
+      if (clause === 1 && p.overall >= 76 && state.budget >= optionFee && squadOf(state).length < 25) {
+        // Option d'achat : le club lève l'option si le joueur est bon et abordable.
+        state.budget -= optionFee;
+        delete p.loanFrom;
+        delete p.loanShare;
+        delete p.loanSeason;
+        delete p.loanClause;
+        delete p.loanOptionFee;
+        addTx(state, 'Option d\'achat levée · ' + p.name, -optionFee, 'user-plus');
+        addNews(state, 'Option d\'achat levée : ' + p.name,
+          'Le club conserve le joueur pour ' + D.money(optionFee) + '.', 'good');
+        return;
+      }
+
       p.clubId = p.loanFrom;
       delete p.loanFrom;
       delete p.loanShare;
       delete p.loanSeason;
+      delete p.loanClause;
+      delete p.loanOptionFee;
     });
   }
 
@@ -1799,6 +1831,7 @@
           price: Math.max(10000, Math.round(transferValueFor(p) * (0.02 + rng() * 0.04) / 10000) * 10000),
           wageShare: D.pick(rng, [50, 75, 100]),
           listed,
+          loanListed: rng() < 0.65,
           importance: 1
         });
       } else {
@@ -1921,13 +1954,14 @@
   function makeLoanOffer(state, pid, offer) {
     const entry = marketEntryFor(state, pid);
     const p = playerById(state, pid);
-    if (!entry || !p || entry.kind !== 'loan') return { error: 'Joueur indisponible.' };
+    if (!entry || !p || entry.kind !== 'loan') return { error: 'Joueur indisponible au prêt.' };
     if (!isMercatoOpen(state)) {
       const info = mercatoInfo(state);
       return { error: 'Mercato fermé. Ouverture le ' + fmtDateLong(info.openDate) + '.' };
     }
     if (loanCount(state) >= 3) return { error: 'Trois prêts maximum dans l\'effectif.' };
 
+    const clause = Math.max(0, Math.min(2, Number(offer.clause) || 0));
     const fee = Math.max(0, Math.round(Number(offer.fee) || 0));
     const share = Math.min(100, Math.max(0, Math.round(Number(offer.share) || 100)));
     const wageCost = Math.round(p.wage * share / 100);
@@ -1940,19 +1974,43 @@
       return { status: 'counter', counterFee: entry.price, message: 'Indemnité de prêt refusée. Le club demande ' + D.money(entry.price) + '.' };
     }
 
-    state.budget -= fee;
+    const loanListed = !!entry.loanListed;
+    const transferListed = !!entry.listed;
+    if (clause === 0 && !loanListed) {
+      return { status: 'rejected', message: 'Le club refuse un prêt simple : il faut une option ou une obligation d\'achat.' };
+    }
+    if (clause === 1 && !loanListed && !transferListed) {
+      return { status: 'rejected', message: 'Le club refuse l\'option d\'achat : le joueur n\'est pas listé.' };
+    }
+
+    const defaultOption = Math.max(10000, Math.round(p.value * 1.1 / 10000) * 10000);
+    const optionFee = Math.max(0, Math.round(Number(offer.optionFee) || defaultOption));
+    if (clause === 1 && optionFee < p.value * 0.9) {
+      return { status: 'rejected', message: 'Option d\'achat trop basse : le club demande au moins ' + D.money(Math.round(p.value * 0.9 / 10000) * 10000) + '.' };
+    }
+    if (clause === 2 && optionFee < p.value * 0.95) {
+      return { status: 'rejected', message: 'Obligation d\'achat trop basse : le club demande au moins ' + D.money(Math.round(p.value * 0.95 / 10000) * 10000) + '.' };
+    }
+
+    const upfront = clause === 2 ? Math.round(fee * 1.20) : clause === 1 ? Math.round(fee * 1.10) : fee;
+    if (upfront > state.budget) return { error: 'Budget insuffisant pour l\'indemnité de prêt avec clause.' };
+
+    state.budget -= upfront;
     p.loanFrom = p.clubId;
     p.loanShare = share;
     p.loanSeason = state.season;
+    p.loanClause = clause;
+    p.loanOptionFee = clause > 0 ? optionFee : 0;
     p.clubId = state.clubId;
     p.morale = 76;
     state.market = state.market.filter(m => m.pid !== pid);
-    addTx(state, 'Prêt · ' + p.name, -fee, 'user-plus');
+    addTx(state, 'Prêt · ' + p.name, -upfront, 'user-plus');
     addNews(state, 'Prêt conclu : ' + p.name,
-      'Le joueur arrive en prêt jusqu\'à la fin de la saison. Indemnité : ' + D.money(fee) + ', salaire pris en charge à ' + share + ' %.', 'good');
+      'Le joueur arrive en prêt jusqu\'à la fin de la saison. Indemnité : ' + D.money(upfront) + ', salaire pris en charge à ' + share + ' %' +
+      (clause === 1 ? ', option d\'achat à ' + D.money(optionFee) : clause === 2 ? ', obligation d\'achat à ' + D.money(optionFee) : '') + '.', 'good');
     state.lineup = autoLineup(state);
     state.updatedAt = Date.now();
-    return { status: 'accepted', fee, share, player: p };
+    return { status: 'accepted', fee: upfront, share, clause, optionFee: clause > 0 ? optionFee : 0, player: p };
   }
 
   function signFreeAgent(state, pid, offer) {
