@@ -68,7 +68,10 @@ let matchLiveHalfTimer = null;
 
   function crest(club, size, extra) {
     if (!club) return '';
-    return '<span class="club-crest club-crest--' + (size || 'sm') + ' ' + (extra || '') + '" style="--c1:' + club.c1 + ';--c2:' + club.c2 + ';--ink:' + inkFor(club) + '">' + club.short + '</span>';
+    const cls = 'club-crest club-crest--' + (size || 'sm') + (club.logo ? ' club-crest--logo' : '') + ' ' + (extra || '');
+    const style = '--c1:' + club.c1 + ';--c2:' + club.c2 + ';--ink:' + inkFor(club);
+    if (club.logo) return '<span class="' + cls + '" style="' + style + '"><img src="' + club.logo + '" alt="' + esc(club.name) + '" loading="lazy"></span>';
+    return '<span class="' + cls + '" style="' + style + '">' + club.short + '</span>';
   }
   function sponsorLogo(sponsor, size) {
     if (!sponsor) return '';
@@ -186,7 +189,13 @@ let matchLiveHalfTimer = null;
     topCrest.style.setProperty('--c1', club.c1);
     topCrest.style.setProperty('--c2', club.c2);
     topCrest.style.setProperty('--ink', inkFor(club));
-    topCrest.textContent = club.short;
+    if (club.logo) {
+      topCrest.style.background = 'transparent';
+      topCrest.innerHTML = '<img src="' + club.logo + '" alt="' + esc(club.name) + '" style="width:100%;height:100%;object-fit:contain;display:block">';
+    } else {
+      topCrest.style.background = '#0f172a';
+      topCrest.textContent = club.short;
+    }
     $('#top-club-name').textContent = club.short + ' · ' + club.country;
     $('#topSeason').textContent = 'Saison ' + E.seasonLabel(state);
     const gameDate = document.getElementById('gameDate');

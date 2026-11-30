@@ -33,6 +33,15 @@ window.EFM = window.EFM || {};
     ['#4d7c0f', '#ffffff'], ['#1e3a8a', '#93c5fd'], ['#c2410c', '#111827']
   ];
 
+  /* Écussons réels fournis pour certains clubs. */
+  const CLUB_LOGOS = {
+    en2: 'assets/clubs/arsenall.png',
+    fr1: 'assets/clubs/auxerre.png',
+    fr10: 'assets/clubs/marseille.png',
+    fr12: 'assets/clubs/psg.png',
+    fr13: 'assets/clubs/lens.png'
+  };
+
   function shortOfClub(name) {
     const clean = name
       .replace(/\b(FC|CF|AC|AS|SC|SK|AFC|CD|UD|SV|VfB|VfL|TSG|FSV|BK|IF|FK|CS|US|RC|RCD|CA|SS|SSC|SSV|1\.)$/gi, ' ')
@@ -66,6 +75,7 @@ window.EFM = window.EFM || {};
         stadium: club.capacity || 15000,
         stadiumName: club.stadium || (club.city + ' Arena'),
         ticket: Math.round(12 + club.strength / 5),
+        logo: CLUB_LOGOS[club.id] || null,
         leagueId: league.id,
         leagueName: league.name
       };

@@ -127,6 +127,21 @@ body { background: #fafafa; }
 .club-crest--xs { width: 22px; height: 22px; border-radius: 7px; font-size: 7px; border-width: 1px; border-bottom-width: 2px; }
 .club-crest--sm { width: 34px; height: 34px; border-radius: 10px; font-size: 9px; border-bottom-width: 2px; }
 .club-crest--md { width: 48px; height: 48px; border-radius: 13px; font-size: 12px; border-bottom-width: 3px; }
+.club-crest--logo {
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.club-crest--logo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 1px 2px rgba(15, 23, 42, .18));
+}
+.club-crest--xs.club-crest--logo img,
+.club-crest--sm.club-crest--logo img { transform: scale(1.18); transform-origin: center; }
 
 .sponsor-logo {
   display: inline-flex;
