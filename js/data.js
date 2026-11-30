@@ -781,7 +781,168 @@ window.EFM = window.EFM || {};
     ['MC', 3], ['MOC', 2], ['AD', 2], ['AG', 2], ['BU', 2]
   ];
 
+  /* ── Base réelle FootLord ──────────────────────────────── */
+  function footlordSquadFor(clubId) {
+    const squads = (window.EFM && window.EFM.footlordSquads) || null;
+    return squads && squads[clubId] ? squads[clubId] : null;
+  }
+
+  function splitFullName(fullName) {
+    const parts = String(fullName || '').trim().split(/\s+/).filter(Boolean);
+    if (parts.length <= 1) return { first: '', last: parts[0] || '' };
+    return { first: parts[0], last: parts.slice(1).join(' ') };
+  }
+
+  function buildFootlordPlayer(club, raw, index) {
+    const pos = POS_CAT[raw.p] ? raw.p : 'MC';
+    const cat = POS_CAT[pos] || 'MIL';
+    const overall = clamp(Number(raw.o) || 40, 40, 95);
+    const age = clamp(Number(raw.a) || 24, 16, 40);
+    const name = splitFullName(raw.n);
+    const r = makeRng((hashString('fl-' + raw.id + '-' + index) ^ 0x9e3779b9) >>> 0);
+    const arch = ARCHETYPES[pos] || ARCHETYPES.MC;
+    const gk = pos === 'GK';
+
+    const attrs = {
+      pace: gk ? rnd(r, 20, 42) : clamp(overall + (arch.pace || 0) + rnd(r, -5, 5), 20, 95),
+      shoot: gk ? rnd(r, 15, 35) : clamp(overall + (arch.shoot || 0) + rnd(r, -5, 5), 20, 95),
+      pass: gk ? rnd(r, 30, 55) : clamp(overall + (arch.pass || 0) + rnd(r, -5, 5), 20, 95),
+      dribble: gk ? rnd(r, 20, 45) : clamp(overall + (arch.dribble || 0) + rnd(r, -5, 5), 20, 95),
+      defend: gk ? rnd(r, 20, 40) : clamp(overall + (arch.defend || 0) + rnd(r, -5, 5), 20, 95),
+      physical: clamp(overall + (arch.physical || 0) + rnd(r, -5, 5), 20, 95),
+      reflexes: gk ? clamp(overall + (arch.reflexes || 0) + rnd(r, -4, 4), 40, 95) : 20,
+      handling: gk ? clamp(overall + (arch.handling || 0) + rnd(r, -4, 4), 40, 95) : 20
+    };
+
+    const potential = clamp(Number(raw.po) || overall, overall, 95);
+    const personality = {
+      professionalism: rnd(r, 6, 19),
+      ambition: rnd(r, 5, 19),
+      consistency: rnd(r, 5, 19),
+      injuryProne: rnd(r, 1, 14),
+      leadership: rnd(r, 3, 18)
+    };
+    const peakBase = pos === 'GK' ? 30 : pos === 'DC' ? 29 : pos === 'MDF' ? 28 : 27;
+    const growth = {
+      peak: clamp(peakBase + rnd(r, -2, 2), 24, 32),
+      rate: 0.75 + r() * 0.5
+    };
+    const detail = DETAIL_BY_POS[pos] || pos;
+    const attributes = buildAttributes(clamp(overall, 45, 92), detail, r);
+    const height = clamp(Number(raw.h) || rnd(r, arch.height[0], arch.height[1]), 155, 210);
+    const weight = Math.round(height - 100 + (r() - 0.5) * 9);
+    const foot = raw.f === 'Gauche' ? 'Gauche' : raw.f === 'Ambidextre' ? 'Ambidextre' : 'Droit';
+    const altPos = (raw.alt || []).map(p => POS_CAT[p] ? p : null).filter(Boolean).filter(p => p !== pos).slice(0, 2);
+    const traitPool = (TRAITS[pos] || []).slice();
+    const traits = [];
+    const traitCount = 1 + (r() < 0.35 ? 1 : 0);
+    for (let i = 0; i < traitCount && traitPool.length; i += 1) {
+      traits.push(traitPool.splice(Math.floor(r() * traitPool.length), 1)[0]);
+    }
+
+    const player = {
+      id: club.id + '-fl-' + raw.id,
+      clubId: club.id,
+      first: name.first,
+      last: name.last,
+      name: raw.n,
+      nat: raw.nat || 'AF',
+      nationality: raw.nationality || NAT_NAMES[raw.nat] || raw.nat || 'International',
+      pos,
+      posCat: cat,
+      detail,
+      altPos,
+      age,
+      overall,
+      potential,
+      attrs,
+      attributes,
+      height,
+      weight,
+      foot,
+      value: 0,
+      wage: 0,
+      contract: clamp(Number(raw.c) || 2, 1, 5),
+      personality,
+      growth,
+      traits,
+      youth: age <= 19,
+      form: rnd(r, 52, 82),
+      morale: rnd(r, 58, 90),
+      fitness: rnd(r, 86, 100),
+      shirt: 0,
+      goals: 0, assists: 0, apps: 0, ratingSum: 0,
+      injury: 0
+    };
+    player.value = playerValue(player);
+    player.wage = playerWage(player);
+    return player;
+  }
+
+  function buildFootlordSquad(club, rawList, usedNames) {
+    const players = rawList.map((raw, i) => buildFootlordPlayer(club, raw, i));
+    const used = new Set();
+    const r = makeRng(hashString('shirts-' + club.id));
+    players.sort((a, b) => b.overall - a.overall || a.age - b.age);
+    if (usedNames) players.forEach(p => usedNames.add(p.name));
+
+    /* Certains clubs du pack n'ont qu'un gardien ou 4 milieux.
+       On complète avec de jeunes joueurs, sans dépasser 25. */
+    const mins = { GK: 2, DEF: 5, MIL: 5, ATT: 3 };
+    const fillPos = { GK: 'GK', DEF: 'DC', MIL: 'MC', ATT: 'BU' };
+    const countCats = () => {
+      const c = { GK: 0, DEF: 0, MIL: 0, ATT: 0 };
+      for (const p of players) c[p.posCat]++;
+      return c;
+    };
+    let missing = [];
+    let cats = countCats();
+    for (const key of Object.keys(mins)) {
+      for (let i = cats[key]; i < mins[key]; i += 1) missing.push(key);
+    }
+    while (missing.length && players.length + missing.length > 25) {
+      cats = countCats();
+      let idx = -1;
+      for (let i = players.length - 1; i >= 0; i -= 1) {
+        const p = players[i];
+        if (cats[p.posCat] > mins[p.posCat]) { idx = i; break; }
+      }
+      if (idx < 0) idx = players.length - 1;
+      players.splice(idx, 1);
+    }
+    missing.forEach((key, i) => {
+      const pos = fillPos[key];
+      const overall = clamp(52 + rnd(r, 0, 12), 50, 66);
+      const age = rnd(r, 18, 21);
+      const p = buildPlayer(r, club, 1000 + i, pos, overall, usedNames, {
+        age,
+        potential: clamp(overall + rnd(r, 6, 14), overall, 80),
+        youth: true
+      });
+      p.clubId = club.id;
+      players.push(p);
+    });
+
+    players.forEach((p) => {
+      if (p.pos === 'GK') {
+        const gkNum = [1, 12, 30].find(n => !used.has(n));
+        p.shirt = gkNum || 1;
+      } else {
+        let n = rnd(r, 2, 29);
+        let guard = 0;
+        while (used.has(n) && guard++ < 80) n = rnd(r, 2, 29);
+        p.shirt = n;
+      }
+      used.add(p.shirt);
+      if (usedNames) usedNames.add(p.name);
+    });
+    return players;
+  }
+
   function buildSquad(club, seed, usedNames) {
+    const real = footlordSquadFor(club.id);
+    if (real && real.length >= 18) return buildFootlordSquad(club, real, usedNames);
+
     const r = makeRng(seed);
     const positions = [];
     ROSTER_PLAN.forEach(item => {

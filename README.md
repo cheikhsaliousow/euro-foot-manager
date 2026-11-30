@@ -1,14 +1,14 @@
 # Euro Foot Manager
 
-Jeu de gestion de football dans le navigateur, construit sur l'identité visuelle
-d'**Euro Coach Manager** : même header dock, mêmes panneaux arrondis, palette
+Jeu de gestion de football dans le navigateur, construit sur l’identité visuelle
+d’**Euro Coach Manager** : même header dock, mêmes panneaux arrondis, palette
 slate/ambre, police Inter et icônes Lucide. Les noms, clubs et écrans ont été
 adaptés au football.
 
 ## Lancer le jeu
 
 Double-cliquez sur **`lancer.bat`** (Windows) : un petit serveur local démarre et
-le navigateur s'ouvre sur `http://localhost:4351/`.
+le navigateur s’ouvre sur `http://localhost:4351/`.
 
 Ou en ligne de commande :
 
@@ -22,8 +22,10 @@ recommandé pour une sauvegarde fiable.
 
 ## Ce que contient le jeu
 
-- **12 clubs fictifs européens**, 21 joueurs par club (noms, nationalités, postes,
-  attributs, valeur, salaire, contrat, forme, moral, condition).
+- **Base réelle FootLord** : 8 965 joueurs pour les 360 clubs couverts par le
+  pack (les 18 clubs de `pl2` et 1 club portugais restent générés faute de
+  données), avec noms, âges, postes, notes, valeurs, salaires, contrats, forme,
+  moral et condition.
 - **Création de carrière en 3 étapes** : manager, club, objectif du président.
 - **Tableau de bord** : prochain match, classement, budget, moral, confiance du
   conseil, derniers résultats, actualités.
@@ -35,10 +37,10 @@ recommandé pour une sauvegarde fiable.
   minute avec buts, passeurs, cartons et blessures, simulation des autres
   rencontres, classement mis à jour.
 - **Transferts** : marché de 22 joueurs, achats et ventes, budget et limite
-  d'effectif.
+  d’effectif.
 - **Finances** : billetterie, sponsors, salaires, frais, compte de résultat.
 - **Entraînement** : 5 axes, 3 intensités, une séance par journée.
-- **Club** : infrastructures améliorables (stade, centre d'entraînement, centre
+- **Club** : infrastructures améliorables (stade, centre d’entraînement, centre
   de formation), objectif, palmarès.
 - **Sauvegarde automatique** dans le navigateur + export JSON.
 - **Responsive** : dock horizontal sur ordinateur, barre de navigation basse sur
@@ -59,8 +61,9 @@ euro-foot-manager/
 └─ assets/         Tailwind, Lucide, police Inter, favicon
 ```
 
-Tous les clubs, joueurs et compétitions sont fictifs. Aucune donnée n'est
-envoyée sur Internet : la partie reste dans le `localStorage` du navigateur.
+Les clubs et joueurs proviennent du pack FootLord importé pour cette version.
+Aucune donnée n’est envoyée sur Internet : la partie reste dans le
+`localStorage` du navigateur.
 
 Astuce : `index.html?demo=1` lance une démonstration immédiate avec
-l'Olympique de Valmy.
+l’Olympique de Valmy.

@@ -218,9 +218,11 @@
     for (const p of pool) {
       if (used.has(p.id)) continue;
       let score = p.overall + p.form * 0.07 + p.fitness * 0.03;
-      if (slot.pos.includes(p.pos)) score += 15;
-      else if (p.posCat === slotCat) score += 4;
-      else score -= 14;
+      const posRank = slot.pos.indexOf(p.pos);
+      if (posRank === 0) score += 8;
+      else if (posRank > 0) score += Math.max(2, 6 - (posRank - 1) * 2);
+      else if (p.posCat === slotCat) score -= 5;
+      else score -= 30;
       if (p.injury > 0) score -= 250;
       if (p.called > 0) score -= 250;
       if (p.fitness < 55) score -= 10;

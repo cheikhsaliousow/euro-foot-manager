@@ -94,15 +94,18 @@ let matchLiveHalfTimer = null;
   }
   const FLAG_CODES = {
     FR: 'fr', ES: 'es', IT: 'it', DE: 'de', PT: 'pt', NL: 'nl', BE: 'be', DK: 'dk',
-    PL: 'pl', GR: 'gr', RS: 'rs', ENG: 'gb-eng', BR: 'br', TR: 'tr', HR: 'hr', CH: 'ch',
-    AT: 'at', SCO: 'gb-sct', UA: 'ua', CZ: 'cz', SE: 'se', NO: 'no', HU: 'hu', RO: 'ro',
+    PL: 'pl', GR: 'gr', RS: 'rs', ENG: 'gb-eng', SCO: 'gb-sct', WAL: 'gb-wls', NIR: 'gb-nir',
+    BR: 'br', TR: 'tr', HR: 'hr', CH: 'ch',
+    AT: 'at', UA: 'ua', CZ: 'cz', SE: 'se', NO: 'no', HU: 'hu', RO: 'ro',
     IE: 'ie', AR: 'ar', UY: 'uy', CO: 'co', EC: 'ec', PY: 'py', US: 'us', MX: 'mx',
     CA: 'ca', CR: 'cr', PA: 'pa', MA: 'ma', SN: 'sn', NG: 'ng', EG: 'eg', DZ: 'dz',
     TN: 'tn', JP: 'jp', KR: 'kr', IR: 'ir', AU: 'au', SA: 'sa', QA: 'qa', NZ: 'nz'
   };
 
   function flagHTML(nat) {
-    const code = (window.EFM.world && window.EFM.world.FLAGS && window.EFM.world.FLAGS[nat]) || FLAG_CODES[nat];
+    if (!nat || nat === 'AF') return '<span class="flag-icon flag-icon--int">🌍</span>';
+    const code = (window.EFM.world && window.EFM.world.FLAGS && window.EFM.world.FLAGS[nat]) || FLAG_CODES[nat]
+      || (String(nat).length === 2 ? String(nat).toLowerCase() : null);
     if (!code) return '<span class="flag-icon flag-icon--int">🌍</span>';
     return '<img src="assets/flags/' + code + '.png" alt="' + esc(nat) + '" class="flag-icon" loading="lazy">';
   }
