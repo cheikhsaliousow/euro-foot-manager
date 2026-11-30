@@ -34,13 +34,13 @@ window.EFM = window.EFM || {};
   ];
 
   /* Écussons réels fournis pour certains clubs. */
-  const CLUB_LOGOS = {
+  const CLUB_LOGOS = Object.assign({
     en2: 'assets/clubs/arsenall.png',
     fr1: 'assets/clubs/auxerre.png',
     fr10: 'assets/clubs/marseille.png',
     fr12: 'assets/clubs/psg.png',
     fr13: 'assets/clubs/lens.png'
-  };
+  }, (window.EFM && window.EFM.clubLogos) || {});
 
   function shortOfClub(name) {
     const clean = name
