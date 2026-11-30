@@ -1538,9 +1538,13 @@ let matchLiveHalfTimer = null;
       return true;
     });
 
-    const selected = all.find(m => m.id === mailSelected) || null;
-    if (!selected) mailSelected = null;
-    if (mailMobileOpen && !selected) mailMobileOpen = false;
+    const chosen = all.find(m => m.id === mailSelected) || null;
+    if (!chosen) mailSelected = null;
+    if (mailMobileOpen && !chosen) mailMobileOpen = false;
+    const desktop = window.matchMedia('(min-width: 768px)').matches;
+    const selected = chosen && filtered.some(m => m.id === chosen.id)
+      ? chosen
+      : (!mailMobileOpen && desktop ? (filtered[0] || null) : null);
     const isReading = mailMobileOpen && !!selected;
 
     const rowFor = (m) => {
