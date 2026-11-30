@@ -272,6 +272,44 @@
     return picks.slice(0, size);
   }
 
+  function syncBench(state) {
+    const squad = squadOf(state);
+    const valid = new Set(squad.map(p => p.id));
+    const lineup = new Set((state.lineup || []).filter(Boolean));
+    state.bench = (state.bench || []).filter(id => valid.has(id) && !lineup.has(id));
+    if (state.bench.length < 7) {
+      autoBench(state, 7).forEach(id => {
+        if (state.bench.length < 7 && state.bench.indexOf(id) < 0 && !lineup.has(id)) state.bench.push(id);
+      });
+    }
+    state.bench = state.bench.slice(0, 7);
+    return state.bench;
+  }
+
+  function ensureLineup(state) {
+    const squad = squadOf(state);
+    if (!squad.length) {
+      state.lineup = [];
+      state.bench = [];
+      return state.lineup;
+    }
+    const valid = new Set(squad.map(p => p.id));
+    const seen = new Set();
+    const lineup = [];
+    (state.lineup || []).forEach(id => {
+      if (valid.has(id) && !seen.has(id)) { seen.add(id); lineup.push(id); }
+    });
+    if (lineup.length < 11) {
+      autoLineup(state).forEach(id => {
+        if (lineup.length < 11 && valid.has(id) && !seen.has(id)) { seen.add(id); lineup.push(id); }
+      });
+    }
+    state.lineup = lineup.slice(0, 11);
+    if (!state.lineup.includes(state.captain)) state.captain = pickCaptain(state);
+    syncBench(state);
+    return state.lineup;
+  }
+
   function recordSubstitutes(state, ids) {
     (ids || []).forEach(id => {
       const p = playerById(state, id);
@@ -1027,6 +1065,7 @@
     }
 
     applyCallups(state);
+    ensureLineup(state);
     const userHome = fixture.home === state.clubId;
     const result = simulateMatch(state, fixture.home, fixture.away);
 
@@ -1185,6 +1224,7 @@
         'Votre équipe pointe désormais à la ' + ordPlace(userRow(state).pos) + ' place.',
         win ? 'good' : draw ? 'info' : 'bad');
     }
+    ensureLineup(state);
   }
 
   function applyFinances(state, userHome) {
@@ -1396,7 +1436,11 @@
       const isUser = club.id === state.clubId;
       const room = Math.max(0, 25 - existing);
       if (!room) return;
-      const count = Math.min(room, isUser ? 2 : 1);
+      /* Les clubs actifs doivent conserver un effectif jouable :
+         les fins de contrat ne doivent pas faire tomber un club sous 18 joueurs. */
+      const minimum = 18;
+      const needed = Math.max(0, minimum - existing);
+      const count = Math.min(room, Math.max(isUser ? 2 : 1, needed));
       for (let i = 0; i < count; i += 1) {
         const r = D.makeRng((state.season * 7919 + ci * 131 + i * 17) >>> 0);
         const pos = youthPosition(state, club.id);
@@ -1417,7 +1461,7 @@
       addNews(
         state,
         'Centre de formation : ' + promoted.length + ' jeune' + (promoted.length > 1 ? 's' : '') + ' promu' + (promoted.length > 1 ? 's' : ''),
-        promoted.map(p => p.name + ' (' + p.pos + ', ' + p.overall + ' OVR, potentiel élevé)').join(' · ') + '.',
+        promoted.slice(0, 8).map(p => p.name + ' (' + p.pos + ', ' + p.overall + ' OVR, potentiel élevé)').join(' · ') + (promoted.length > 8 ? ' · +' + (promoted.length - 8) + ' autres' : '') + '.',
         'good'
       );
     }
