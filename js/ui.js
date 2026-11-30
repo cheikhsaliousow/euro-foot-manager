@@ -76,6 +76,15 @@ let matchLiveHalfTimer = null;
     if (sponsor.logo) return '<span class="' + cls + '"><img src="' + sponsor.logo + '" alt="' + esc(sponsor.name) + '"></span>';
     return '<span class="' + cls + ' sponsor-logo--text">' + esc(String(sponsor.name || '?').slice(0, 2).toUpperCase()) + '</span>';
   }
+  function sponsorSlots() {
+    if (D.SPONSOR_SLOTS && D.SPONSOR_SLOTS.length) return D.SPONSOR_SLOTS;
+    if (window.EFM && window.EFM.sponsors && window.EFM.sponsors.SLOTS) return window.EFM.sponsors.SLOTS;
+    return [];
+  }
+  function sponsorSlot(id) {
+    const slots = sponsorSlots();
+    return slots.find(s => s.id === id) || slots[0] || { id: 'main', label: 'Sponsor', short: 'Sponsor', badge: 'Sponsor', icon: 'handshake' };
+  }
   function posBadge(pos) {
     const cat = D.posCategory(pos);
     return '<span class="pos-badge pos-' + cat + '">' + pos + '</span>';
@@ -1551,6 +1560,7 @@ let matchLiveHalfTimer = null;
       const on = selected && selected.id === m.id;
       const isUnread = !m.read && m.status === 'pending';
       const preview = String(m.body || '').replace(/\s+/g, ' ').trim();
+      const slot = sponsorSlot(m.slot);
       return '<button type="button" data-action="mail-select" data-id="' + m.id + '" class="mail-row' + (on ? ' is-on' : '') + (isUnread ? ' is-unread' : '') + '">' +
         mailAvatar(m, 'sm') +
         '<span class="mail-row__body">' +
@@ -1558,7 +1568,7 @@ let matchLiveHalfTimer = null;
           '<span class="mail-row__subject">' + esc(m.subject) + '</span>' +
           '<span class="mail-row__preview">' + esc(preview) + '</span>' +
         '</span>' +
-        '<span class="mail-row__side">' + (isUnread ? '<span class="mail-unread-dot" title="Non lu"></span>' : '') + '<span class="mail-label mail-label--' + m.status + '">' + mailStatusLabel(m.status) + '</span></span>' +
+        '<span class="mail-row__side">' + (isUnread ? '<span class="mail-unread-dot" title="Non lu"></span>' : '') + '<span class="mail-slot-badge">' + esc(slot.badge || slot.short) + '</span><span class="mail-label mail-label--' + m.status + '">' + mailStatusLabel(m.status) + '</span></span>' +
       '</button>';
     };
 
@@ -1586,16 +1596,17 @@ let matchLiveHalfTimer = null;
         '<div class="mail-list">' + listRows + '</div>' +
       '</section>';
 
-    const sponsor = state.sponsor;
+    const activeSponsors = Object.values(state.sponsors || {}).filter(Boolean);
+    const mainSponsor = (state.sponsors || {}).main || activeSponsors[0] || null;
     const rail =
       '<aside class="mail-rail">' +
         '<p class="mail-rail__label">Dossiers</p>' +
         filterButtons('mail-rail__nav') +
-        '<p class="mail-rail__hint"><i data-lucide="info"></i><span>Les sponsors précisent le montant, la durée et les conditions.</span></p>' +
+        '<p class="mail-rail__hint"><i data-lucide="info"></i><span>Les sponsors précisent l\'emplacement, le montant, la durée et les conditions.</span></p>' +
         '<div class="mail-rail__card">' +
-          '<p class="mail-rail__cardlabel">Sponsor principal</p>' +
-          (sponsor
-            ? '<div class="mail-rail__sponsor">' + mailAvatar({ from: sponsor.name, logo: sponsor.logo }, 'sm') + '<div class="min-w-0"><p>' + esc(sponsor.name) + '</p><span>Jusqu\'en ' + (sponsor.until || state.season + 1) + '</span></div></div>'
+          '<p class="mail-rail__cardlabel">Sponsors</p>' +
+          (mainSponsor
+            ? '<div class="mail-rail__sponsor">' + mailAvatar({ from: mainSponsor.name, logo: mainSponsor.logo }, 'sm') + '<div class="min-w-0"><p>' + esc(mainSponsor.name) + '</p><span>' + activeSponsors.length + ' actif' + (activeSponsors.length > 1 ? 's' : '') + ' · jusqu\'en ' + (mainSponsor.until || state.season + 1) + '</span></div></div>'
             : '<p class="mail-rail__empty">Aucun contrat signé.</p><button type="button" data-action="nav" data-view="finances" class="mail-rail__link">Voir les finances <i data-lucide="arrow-right"></i></button>') +
         '</div>' +
       '</aside>';
@@ -1622,31 +1633,34 @@ let matchLiveHalfTimer = null;
 
     const readerFor = (m) => {
       const offer = (state.sponsorOffers || []).find(o => o.id === m.offerId);
+      const slot = sponsorSlot(m.slot || (offer && offer.slot));
       const years = Number(m.years || (offer && offer.years) || 1);
       const signing = Number(m.signing || (offer && offer.signing) || 0);
       const perMatch = Number(m.match || (offer && offer.match) || 0);
       const total = signing + perMatch * 19 * years;
-      const canSign = m.status === 'pending' && !!offer && !state.sponsor;
+      const currentForSlot = (state.sponsors || {})[slot.id] || null;
+      const canSign = m.status === 'pending' && !!offer && !currentForSlot;
 
       let banner = '';
       if (m.status === 'accepted') {
-        const until = state.sponsor && state.sponsor.until ? state.sponsor.until : state.season + years;
-        banner = '<div class="mail-banner mail-banner--ok"><i data-lucide="badge-check"></i><div><b>Contrat signé</b><span>' + esc(m.from) + ' est le sponsor principal du club jusqu\'en ' + until + '.</span></div><button type="button" class="mail-banner__link" data-action="nav" data-view="finances">Voir en finances</button></div>';
+        const signedSponsor = currentForSlot && currentForSlot.name === m.from ? currentForSlot : null;
+        const until = (signedSponsor && signedSponsor.until) || m.until || (offer && offer.until) || state.season + years;
+        banner = '<div class="mail-banner mail-banner--ok"><i data-lucide="badge-check"></i><div><b>Contrat signé</b><span>' + esc(m.from) + ' est votre ' + esc(slot.offerText) + ' jusqu\'en ' + until + '.</span></div><button type="button" class="mail-banner__link" data-action="nav" data-view="finances">Voir en finances</button></div>';
       } else if (m.status === 'refused') {
         banner = '<div class="mail-banner"><i data-lucide="x-circle"></i><div><b>Offre refusée</b><span>Vous avez refusé cette proposition de partenariat.</span></div></div>';
       } else if (m.status === 'expired') {
         banner = '<div class="mail-banner"><i data-lucide="clock"></i><div><b>Offre expirée</b><span>Cette proposition n\'est plus disponible.</span></div></div>';
       } else if (m.status === 'closed') {
-        banner = '<div class="mail-banner"><i data-lucide="archive"></i><div><b>Conversation clôturée</b><span>Un autre sponsor principal a été signé entre-temps.</span></div></div>';
+        banner = '<div class="mail-banner"><i data-lucide="archive"></i><div><b>Conversation clôturée</b><span>Un autre sponsor a été signé pour cet emplacement.</span></div></div>';
       } else if (m.status === 'pending' && !offer) {
         banner = '<div class="mail-banner mail-banner--warn"><i data-lucide="clock"></i><div><b>Offre plus disponible</b><span>Cette proposition a expiré ou a été retirée.</span></div></div>';
-      } else if (m.status === 'pending' && state.sponsor) {
-        banner = '<div class="mail-banner mail-banner--warn"><i data-lucide="handshake"></i><div><b>Sponsor déjà signé</b><span>Un sponsor principal est déjà sous contrat avec le club.</span></div></div>';
+      } else if (m.status === 'pending' && currentForSlot) {
+        banner = '<div class="mail-banner mail-banner--warn"><i data-lucide="handshake"></i><div><b>Emplacement déjà pourvu</b><span>' + esc(currentForSlot.name) + ' occupe déjà le poste de ' + esc(slot.label.toLowerCase()) + '.</span></div></div>';
       }
 
       const actions = canSign
         ? '<div class="mail-decision">' +
-            '<div class="mail-decision__copy"><p class="mail-decision__title">Répondre à l\'offre</p><p class="mail-decision__hint">En acceptant, le contrat démarre immédiatement et les autres offres seront clôturées.</p></div>' +
+            '<div class="mail-decision__copy"><p class="mail-decision__title">Répondre à l\'offre</p><p class="mail-decision__hint">En acceptant, le contrat démarre immédiatement pour l\'emplacement ' + esc(slot.label) + '. Les offres des autres emplacements restent disponibles.</p></div>' +
             '<div class="mail-decision__buttons"><button type="button" class="mail-btn mail-btn--ghost" data-action="mail-refuse" data-id="' + m.id + '">Refuser</button><button type="button" class="mail-btn mail-btn--primary" data-action="mail-accept" data-id="' + m.id + '"><i data-lucide="check"></i> Accepter l\'offre</button></div>' +
           '</div>'
         : '';
@@ -1657,11 +1671,12 @@ let matchLiveHalfTimer = null;
           '<span class="mail-reader__crumb">Boîte de réception</span>' +
           '<div class="mail-reader__tools">' +
             '<button type="button" class="mail-iconbtn" data-action="mail-unread" data-id="' + m.id + '" title="Marquer comme non lu"' + (m.read ? '' : ' disabled') + '><i data-lucide="mail"></i></button>' +
+            '<button type="button" class="mail-iconbtn mail-iconbtn--danger" data-action="mail-delete" data-id="' + m.id + '" title="Supprimer le message"><i data-lucide="trash-2"></i></button>' +
             '<button type="button" class="mail-iconbtn" data-action="nav" data-view="finances" title="Finances"><i data-lucide="wallet"></i></button>' +
           '</div>' +
         '</div>' +
         '<div class="mail-reader__scroll"><div class="mail-reader__content">' +
-          '<div class="mail-subjectrow"><h2 class="mail-subject">' + esc(m.subject) + '</h2><span class="mail-label mail-label--' + m.status + '">' + mailStatusLabel(m.status) + '</span></div>' +
+          '<div class="mail-subjectrow"><h2 class="mail-subject">' + esc(m.subject) + '</h2><div class="mail-subjectrow__tags"><span class="mail-slot-chip"><i data-lucide="' + slot.icon + '"></i> ' + esc(slot.label) + '</span><span class="mail-label mail-label--' + m.status + '">' + mailStatusLabel(m.status) + '</span></div></div>' +
           '<div class="mail-senderrow">' + mailAvatar(m, 'md') +
             '<div class="mail-senderrow__main"><p class="mail-senderrow__name">' + esc(m.from) + '<span class="mail-senderrow__mail">&lt;' + esc(mailAddress(m)) + '&gt;</span></p>' +
               '<p class="mail-senderrow__meta">À : moi <span>·</span> ' + E.fmtDateLong(m.date) + '</p></div>' +
@@ -1674,20 +1689,15 @@ let matchLiveHalfTimer = null;
             '<p>Vous trouverez le détail de notre proposition ci-dessous. Nous restons disponibles pour en discuter.</p>' +
             '<p class="mail-signature">Cordialement,<br><b>' + esc(m.from) + '</b><br>' + esc(m.sector || 'Direction des partenariats') + '</p>' +
           '</div>' +
-          '<div class="mail-attachment">' +
-            '<span class="mail-attachment__icon"><i data-lucide="file-text"></i></span>' +
-            '<div class="min-w-0 flex-1"><p class="mail-attachment__name">Contrat de sponsoring · ' + esc(m.from) + '</p><p class="mail-attachment__meta">PDF · ' + mailYears(years) + ' · ' + money(signing) + ' de prime de signature</p></div>' +
-            '<span class="mail-attachment__tag">Pièce jointe</span>' +
-          '</div>' +
           '<div class="mail-offer">' +
-            '<div class="mail-offer__head"><p>Conditions de l\'offre</p><span>Proposition du sponsor</span></div>' +
+            '<div class="mail-offer__head"><p>Conditions de l\'offre</p><span>' + esc(slot.label) + '</span></div>' +
             '<div class="mail-offer__grid">' +
               '<div class="mail-offer__cell mail-offer__cell--strong"><span>Durée du contrat</span><b>' + mailYears(years) + '</b></div>' +
               '<div class="mail-offer__cell"><span>Prime de signature</span><b>' + money(signing) + '</b></div>' +
-              '<div class="mail-offer__cell"><span>Revenu par match</span><b class="mail-offer__green">+' + money(perMatch) + '</b></div>' +
+              '<div class="mail-offer__cell"><span>Revenu par match</span><b class="' + (perMatch ? 'mail-offer__green' : 'mail-offer__muted') + '">' + (perMatch ? '+' + money(perMatch) : '—') + '</b></div>' +
               '<div class="mail-offer__cell"><span>Valeur estimée</span><b>' + money(total) + '</b></div>' +
             '</div>' +
-            '<p class="mail-offer__note">Estimation sur ' + mailYears(years) + ', base 19 matchs à domicile par saison.</p>' +
+            '<p class="mail-offer__note">' + (perMatch ? 'Estimation sur ' + mailYears(years) + ', base 19 matchs à domicile par saison.' : 'Contrat sans revenu par match : la prime de signature est versée à la signature.') + '</p>' +
           '</div>' +
           actions +
         '</div></div>' +
@@ -1714,7 +1724,7 @@ let matchLiveHalfTimer = null;
     const ticketPrice = state.ticketPrice || club.ticket;
     const attend = E.projectedAttendance(state);
     const gate = E.projectedGate(state);
-    const sponsorIncome = state.sponsor ? state.sponsor.match : 0;
+    const sponsorIncome = E.sponsorMatchIncome(state);
     const tx = state.transactions.slice(0, 24);
 
     const txRows = tx.length ? tx.map(t => {
@@ -1727,17 +1737,37 @@ let matchLiveHalfTimer = null;
     }).join('') : '<p class="text-[11px] text-slate-500 py-3">Aucune opération pour le moment. Jouez un match pour générer des revenus.</p>';
 
     const sponsorSection = (() => {
-      if (state.sponsor) {
-        return '<div class="mb-4"><div class="flex items-center justify-between gap-2 mb-2"><p class="text-[10px] font-bold uppercase tracking-[.14em] text-slate-700">Sponsor principal</p><span class="chip-stat bg-white/70 text-slate-700">Actif jusqu\'en ' + (state.sponsor.until || state.season + 1) + '</span></div>' +
-          '<div class="sponsor-offer flex flex-wrap items-center gap-4">' +
-            sponsorLogo(state.sponsor, 'lg') +
-            '<div class="min-w-0 flex-1"><p class="text-[18px] font-bold text-slate-900">' + esc(state.sponsor.name) + '</p><p class="text-[10px] text-slate-600">' + esc(state.sponsor.sector || '') + ' · ' + esc(state.sponsor.tagline || '') + '</p><p class="text-[10px] text-slate-600 mt-1">' + money(state.sponsor.match) + ' / match · prime ' + money(state.sponsor.signing) + '</p></div>' +
-            '<span class="chip-stat bg-emerald-50 text-emerald-700">Contrat actif</span>' +
-          '</div></div>';
-      }
-      const pending = (state.mail || []).filter(m => m.status === 'pending').length;
-      return '<div class="mb-4"><div class="flex items-center justify-between gap-2 mb-2"><p class="text-[10px] font-bold uppercase tracking-[.14em] text-slate-700">Sponsor principal</p><span class="chip-stat bg-white/70 text-slate-700">' + (pending ? pending + ' message' + (pending > 1 ? 's' : '') : 'Messagerie') + '</span></div>' +
-        '<div class="sponsor-offer"><div class="flex flex-wrap items-center gap-3"><span class="w-11 h-11 rounded-xl bg-white/45 border border-white/50 grid place-items-center text-slate-700"><i data-lucide="mail" class="w-5 h-5"></i></span><div class="min-w-0 flex-1"><p class="text-[14px] font-bold text-slate-900">Les offres arrivent dans la messagerie</p><p class="text-[10px] leading-relaxed text-slate-600">Les sponsors vous écrivent directement : montant, durée du contrat et conditions.</p></div><button type="button" data-action="nav" data-view="mail" class="rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-2 text-[9.5px] font-bold text-white">Ouvrir la messagerie</button></div></div></div>';
+      const slots = sponsorSlots();
+      const sponsors = state.sponsors || {};
+      const pendingOffers = state.sponsorOffers || [];
+      const active = slots.map(slot => ({ slot, sponsor: sponsors[slot.id] })).filter(item => item.sponsor);
+      const totalMatch = active.reduce((sum, item) => sum + (Number(item.sponsor.match) || 0), 0);
+      return '<div class="mb-4">' +
+        '<div class="flex flex-wrap items-center justify-between gap-2 mb-2">' +
+          '<p class="text-[10px] font-bold uppercase tracking-[.14em] text-slate-700">Sponsors</p>' +
+          '<div class="flex flex-wrap items-center gap-1.5">' +
+            '<span class="chip-stat bg-white/70 text-slate-700">' + active.length + ' / ' + slots.length + ' actifs</span>' +
+            (totalMatch ? '<span class="chip-stat bg-emerald-50 text-emerald-700">+' + money(totalMatch) + ' / match</span>' : '') +
+            '<button type="button" data-action="nav" data-view="mail" class="chip-stat bg-slate-900 text-white hover:bg-slate-800">' + (pendingOffers.length ? pendingOffers.length + ' offre' + (pendingOffers.length > 1 ? 's' : '') + ' en messagerie' : 'Messagerie') + '</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="grid grid-cols-2 lg:grid-cols-4 gap-2">' +
+          slots.map(slot => {
+            const sponsor = sponsors[slot.id];
+            const offers = pendingOffers.filter(offer => offer.slot === slot.id).length;
+            if (sponsor) {
+              return '<div class="sponsor-offer sponsor-slot-card">' +
+                '<div class="flex items-center gap-2">' + sponsorLogo(sponsor, 'sm') + '<div class="min-w-0 flex-1"><p class="sponsor-slot-card__slot">' + esc(slot.label) + '</p><p class="sponsor-slot-card__name">' + esc(sponsor.name) + '</p></div></div>' +
+                '<div class="sponsor-slot-card__meta"><span>Jusqu\'en ' + (sponsor.until || state.season + 1) + '</span>' + (sponsor.match ? '<b>+' + money(sponsor.match) + ' / match</b>' : '<b>Prime ' + money(sponsor.signing) + '</b>') + '</div>' +
+              '</div>';
+            }
+            return '<div class="sponsor-slot-card sponsor-slot-card--empty">' +
+              '<div class="flex items-center gap-2"><span class="sponsor-slot-card__icon"><i data-lucide="' + slot.icon + '"></i></span><div class="min-w-0 flex-1"><p class="sponsor-slot-card__slot">' + esc(slot.label) + '</p><p class="sponsor-slot-card__name">Emplacement libre</p></div></div>' +
+              '<div class="sponsor-slot-card__meta"><span>' + (offers ? offers + ' offre' + (offers > 1 ? 's' : '') + ' en messagerie' : 'Aucune offre') + '</span>' + (offers ? '<button type="button" data-action="nav" data-view="mail" class="sponsor-slot-card__link">Voir <i data-lucide="arrow-right"></i></button>' : '') + '</div>' +
+            '</div>';
+          }).join('') +
+        '</div>' +
+      '</div>';
     })();
 
     const ticketPanel = '<div class="panel"><div class="panel-head"><div><p class="panel-title">Prix des billets</p><p class="panel-sub">Ajustez le tarif et la fréquentation</p></div><span class="chip-stat bg-slate-100 text-slate-600">' + ticketPrice + ' €</span></div><div class="p-4">' +
@@ -1856,13 +1886,19 @@ let matchLiveHalfTimer = null;
 
     const history = state.history.length ? state.history.slice().reverse().map(h => '<div class="flex items-center gap-2 py-2 border-b border-slate-100 last:border-0"><span class="text-[10px] font-bold text-slate-400 tabular-nums w-12">' + h.season + '</span><span class="text-[10px] font-semibold text-slate-800 flex-1">' + ordPlace(h.pos) + ' place</span><span class="text-[9px] text-slate-500">' + ptsLabel(h.pts) + '</span><span class="text-[9px] text-slate-400">' + money(h.prize) + '</span></div>').join('') : '<p class="text-[10px] text-slate-500 py-2">Votre première saison est en cours.</p>';
 
-    const sponsor = state.sponsor;
-    const sponsorCard = '<div class="sponsor-offer"><p class="text-[9px] font-bold uppercase tracking-[.14em] text-slate-600 mb-2">Sponsor principal</p>' +
-      (sponsor
-        ? '<div class="flex items-center gap-3">' + sponsorLogo(sponsor, 'md') + '<div class="min-w-0"><p class="text-[13px] font-semibold text-slate-900 truncate">' + esc(sponsor.name) + '</p><p class="text-[9px] text-slate-500">' + esc(sponsor.sector || '') + '</p></div></div>' +
-          '<div class="mt-3 flex justify-between text-[9px]"><span class="text-slate-500">Par match</span><b class="text-emerald-600">+' + money(sponsor.match) + '</b></div>' +
-          '<div class="mt-1 flex justify-between text-[9px]"><span class="text-slate-500">Contrat</span><b class="text-slate-800">jusqu\'en ' + (sponsor.until || state.season + 1) + '</b></div>'
-        : '<p class="text-[10px] text-slate-500">Aucun sponsor principal.</p><button type="button" data-action="nav" data-view="finances" class="mt-2 rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-2 text-[9px] font-bold text-white">Voir les offres</button>') +
+    const sponsorSlotsList = sponsorSlots();
+    const activeSponsorRows = sponsorSlotsList
+      .map(slot => ({ slot, sponsor: (state.sponsors || {})[slot.id] }))
+      .filter(item => item.sponsor);
+    const sponsorCard = '<div class="sponsor-offer"><div class="flex items-center justify-between gap-2"><p class="text-[9px] font-bold uppercase tracking-[.14em] text-slate-600">Sponsors</p><span class="chip-stat bg-white/60 text-slate-600">' + activeSponsorRows.length + ' / ' + sponsorSlotsList.length + ' actifs</span></div>' +
+      (activeSponsorRows.length
+        ? '<div class="mt-2 space-y-1">' + activeSponsorRows.map(item =>
+            '<div class="flex items-center gap-2 rounded-lg bg-white/35 px-2 py-1.5">' + sponsorLogo(item.sponsor, 'xs') +
+              '<div class="min-w-0 flex-1"><p class="text-[8px] font-bold uppercase tracking-wider text-slate-500">' + esc(item.slot.label) + '</p><p class="text-[10px] font-semibold text-slate-900 truncate">' + esc(item.sponsor.name) + '</p></div>' +
+              '<span class="text-[8px] text-slate-500 flex-none">jusqu\'en ' + (item.sponsor.until || state.season + 1) + '</span>' +
+            '</div>').join('') + '</div>' +
+          '<button type="button" data-action="nav" data-view="finances" class="mt-2 inline-flex items-center gap-1 text-[9px] font-bold text-slate-700 hover:text-slate-900">Gérer les sponsors <i data-lucide="arrow-right" class="w-3 h-3"></i></button>'
+        : '<p class="text-[10px] text-slate-500 mt-2">Aucun sponsor sous contrat.</p><div class="mt-2 flex flex-wrap gap-2"><button type="button" data-action="nav" data-view="mail" class="rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-2 text-[9px] font-bold text-white">Ouvrir la messagerie</button><button type="button" data-action="nav" data-view="finances" class="rounded-lg border border-slate-300 bg-white/55 hover:bg-white px-3 py-2 text-[9px] font-semibold text-slate-700">Voir les emplacements</button></div>') +
       '</div>';
 
     $('#view-club').innerHTML =
@@ -4011,6 +4047,20 @@ let matchLiveHalfTimer = null;
             renderCurrent();
             toast('Message marqué comme non lu.');
             return;
+          case 'mail-delete': {
+            const mail = (state.mail || []).find(m => m.id === actionEl.dataset.id);
+            if (!mail) return;
+            const res = E.deleteMail(state, mail.id);
+            if (res.error) { toast(res.error, 'warn'); return; }
+            if (mailSelected === mail.id) {
+              mailSelected = null;
+              mailMobileOpen = false;
+            }
+            save();
+            renderCurrent();
+            toast(mail.status === 'pending' ? 'Message supprimé · offre retirée.' : 'Message supprimé.');
+            return;
+          }
           case 'mail-markall':
             E.markAllMailRead(state);
             save();
@@ -4028,7 +4078,7 @@ let matchLiveHalfTimer = null;
               mailFilter = 'all';
               save();
               renderCurrent();
-              toast('Contrat signé avec ' + res.offer.name + ' pour ' + (res.offer.years || 2) + ' saison(s).');
+              toast('Contrat signé : ' + res.offer.name + ' · ' + (res.slot ? res.slot.label : 'sponsor') + ' · ' + (res.offer.years || 2) + ' saison(s).');
             }
             return;
           }

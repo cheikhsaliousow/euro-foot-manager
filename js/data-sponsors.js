@@ -40,6 +40,21 @@
     { code: 'ZYA', name: 'Zephyra Air', sector: 'Compagnie aérienne', tagline: 'Fly beyond.', c1: '#0EA5E9', c2: '#0F172A' }
   ];
 
+  /* Les emplacements commerciaux d'un club.
+     Référence : l'UEFA autorise 2 sponsors sur le maillot (torse + manche),
+     l'équipementier est séparé, et les clubs vendent aussi le dos, le short,
+     l'entraînement, le naming du stade et des partenariats officiels. */
+  const SPONSOR_SLOTS = [
+    { id: 'main', label: 'Maillot principal', short: 'Maillot', badge: 'Maillot', offerText: 'sponsor maillot principal', icon: 'shirt', weight: 1, matchFactor: 1, offerWeight: 1, sectors: null },
+    { id: 'sleeve', label: 'Manche', short: 'Manche', badge: 'Manche', offerText: 'sponsor de manche', icon: 'shirt', weight: 0.45, matchFactor: 0.4, offerWeight: 0.9, sectors: null },
+    { id: 'kit', label: 'Équipementier', short: 'Équipementier', badge: 'Kit', offerText: 'équipementier officiel', icon: 'shirt', weight: 0.8, matchFactor: 0, offerWeight: 0.65, sectors: ['Équipement sportif', 'Chaussures de sport'] },
+    { id: 'training', label: 'Entraînement', short: 'Entraînement', badge: 'Entraîn.', offerText: 'sponsor de l\'entraînement', icon: 'dumbbell', weight: 0.3, matchFactor: 0, offerWeight: 0.7, sectors: ['Agroalimentaire', 'Eau minérale', 'Santé / médical', 'Équipement sportif'] },
+    { id: 'stadium', label: 'Naming du stade', short: 'Stade', badge: 'Stade', offerText: 'partenaire naming du stade', icon: 'building-2', weight: 0.6, matchFactor: 0, offerWeight: 0.55, sectors: ['Construction', 'Télécoms', 'Banque / finance', 'Compagnie aérienne', 'Automobile', 'Énergie solaire'] },
+    { id: 'back', label: 'Dos du maillot', short: 'Dos', badge: 'Dos', offerText: 'sponsor du dos du maillot', icon: 'shirt', weight: 0.3, matchFactor: 0.25, offerWeight: 0.5, sectors: null },
+    { id: 'shorts', label: 'Short', short: 'Short', badge: 'Short', offerText: 'sponsor du short', icon: 'shirt', weight: 0.22, matchFactor: 0.18, offerWeight: 0.5, sectors: null },
+    { id: 'official', label: 'Partenaire officiel', short: 'Officiel', badge: 'Officiel', offerText: 'partenaire officiel', icon: 'handshake', weight: 0.25, matchFactor: 0, offerWeight: 0.85, sectors: null }
+  ];
+
   const BY_CODE = {};
   SPONSORS.forEach(s => {
     s.logo = 'assets/sponsors/' + s.code.toLowerCase() + '.png';
@@ -47,6 +62,9 @@
   });
 
   window.EFM = window.EFM || {};
-  window.EFM.sponsors = { LIST: SPONSORS, BY_CODE };
-  if (window.EFM.data) window.EFM.data.SPONSORS = SPONSORS;
+  window.EFM.sponsors = { LIST: SPONSORS, BY_CODE, SLOTS: SPONSOR_SLOTS };
+  if (window.EFM.data) {
+    window.EFM.data.SPONSORS = SPONSORS;
+    window.EFM.data.SPONSOR_SLOTS = SPONSOR_SLOTS;
+  }
 })();

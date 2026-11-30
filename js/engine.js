@@ -124,7 +124,9 @@
       bench: [],
       ticketPrice: club.ticket,
       sponsor: null,
+      sponsors: {},
       sponsorOffers: [],
+      sponsorCycle: null,
       clubSponsors: {},
       mail: [],
       offers: [],
@@ -155,6 +157,7 @@
     state.lineup = autoLineup(state, clubId);
     state.captain = pickCaptain(state);
     state.bench = autoBench(state, 7);
+    state.sponsorCycle = state.season;
     state.sponsorOffers = generateSponsorOffers(state);
     generateClubSponsors(state);
     syncSponsorMail(state);
@@ -284,16 +287,89 @@
   }
 
   /* ── Sponsors et billetterie ─────────────────────────────── */
+  /* ── Sponsors et billetterie ─────────────────────────────── */
   function sponsorCatalog() {
     if (D.SPONSORS && D.SPONSORS.length) return D.SPONSORS;
     if (window.EFM && window.EFM.sponsors && window.EFM.sponsors.LIST) return window.EFM.sponsors.LIST;
     return [];
   }
 
+  function sponsorSlots() {
+    if (D.SPONSOR_SLOTS && D.SPONSOR_SLOTS.length) return D.SPONSOR_SLOTS;
+    if (window.EFM && window.EFM.sponsors && window.EFM.sponsors.SLOTS) return window.EFM.sponsors.SLOTS;
+    return [{ id: 'main', label: 'Maillot principal', short: 'Maillot', badge: 'Maillot', offerText: 'sponsor maillot principal', icon: 'shirt', weight: 1, matchFactor: 1, offerWeight: 1, sectors: null }];
+  }
+
+  function sponsorSlot(id) {
+    return sponsorSlots().find(s => s.id === id) || sponsorSlots()[0];
+  }
+
+  function legacySlotForOffer(offer, used) {
+    const slots = sponsorSlots();
+    const available = slots.filter(s => !used.has(s.id));
+    const pool = available.length ? available : slots;
+    const sector = String((offer && offer.sector) || '').toLowerCase();
+    const preferred = [];
+    if (/équipement sportif|chaussures de sport/.test(sector)) preferred.push('kit');
+    if (/agriculture|agro|food|eau|santé|médical|aliment/.test(sector)) preferred.push('training');
+    if (/audio|électron|technolog|télécom|logiciel|jeu vidéo/.test(sector)) preferred.push('sleeve');
+    if (/construction|banque|finance|aérien|automobile|énergie/.test(sector)) preferred.push('stadium');
+    preferred.push('main', 'sleeve', 'official', 'training', 'stadium', 'kit', 'back', 'shorts');
+    for (const id of preferred) {
+      const slot = pool.find(s => s.id === id);
+      if (slot) return slot;
+    }
+    return pool[0] || slots[0];
+  }
+
+  function ensureSponsorState(state) {
+    if (!state) return;
+    if (!state.sponsors || typeof state.sponsors !== 'object') state.sponsors = {};
+    if (state.sponsor) {
+      state.sponsor.slot = 'main';
+      if (!state.sponsors.main) state.sponsors.main = Object.assign({}, state.sponsor, { slot: 'main' });
+    }
+    Object.keys(state.sponsors).forEach(slotId => {
+      const sponsor = state.sponsors[slotId];
+      if (!sponsor) { delete state.sponsors[slotId]; return; }
+      sponsor.slot = slotId;
+      if (!sponsor.until) sponsor.until = state.season + (sponsor.years || 1);
+    });
+    state.sponsor = state.sponsors.main || null;
+    if (state.sponsorCycle == null) state.sponsorCycle = state.season;
+
+    const used = new Set(Object.keys(state.sponsors).filter(slotId => state.sponsors[slotId]));
+    if (!Array.isArray(state.sponsorOffers)) state.sponsorOffers = [];
+    state.sponsorOffers.forEach(offer => {
+      if (offer.slot && sponsorSlots().some(s => s.id === offer.slot)) { used.add(offer.slot); return; }
+      const slot = legacySlotForOffer(offer, used);
+      offer.slot = slot.id;
+      used.add(slot.id);
+    });
+    state.sponsorOffers = state.sponsorOffers.filter(offer => !state.sponsors[offer.slot]);
+    if (Array.isArray(state.mail)) {
+      state.mail.forEach(mail => {
+        if (mail.fromType !== 'sponsor') return;
+        const offer = mail.offerId ? state.sponsorOffers.find(o => o.id === mail.offerId) : null;
+        if (!mail.slot) mail.slot = offer ? offer.slot : 'main';
+      });
+    }
+  }
+
+  function sponsorMailSubject(brand, slot, years) {
+    return 'Partenariat ' + brand + ' · ' + slot.short + ' · ' + years + ' saison' + (years > 1 ? 's' : '');
+  }
+
+  function sponsorMailBody(clubName, slot, offer) {
+    const years = offer.years || 1;
+    return 'Nous souhaitons devenir votre ' + slot.offerText + ' pour ' + years + ' saison' + (years > 1 ? 's' : '') + '. Prime de signature : ' + D.money(offer.signing) + '.' + (offer.match ? ' Revenu par match : ' + D.money(offer.match) + '.' : '');
+  }
+
   function generateSponsorOffers(state) {
+    ensureSponsorState(state);
     const club = clubOf(state);
     const catalog = sponsorCatalog();
-    if (!catalog.length) return [];
+    if (!catalog.length) return state.sponsorOffers || [];
     const base = club ? club.rating : 70;
     const leagueSize = D.CLUBS.length || 20;
     const hasCurrent = state.stats && state.stats.played > 0;
@@ -306,15 +382,44 @@
     const formFactor = clamp(0.75 + results * 0.55, 0.75, 1.3);
     const clubScale = ratingFactor * posFactor * formFactor;
     const rng = D.makeRng(((state.season || 2026) * 104729 + base * 131 + pos * 17) >>> 0);
-    const pool = catalog.slice();
-    for (let i = pool.length - 1; i > 0; i -= 1) {
+
+    const activeSlots = new Set(Object.keys(state.sponsors || {}).filter(slotId => state.sponsors[slotId]));
+    const existingSlots = new Set((state.sponsorOffers || []).map(o => o.slot).filter(Boolean));
+    const usedBrands = new Set([
+      ...Object.values(state.sponsors || {}).filter(Boolean).map(s => s.code),
+      ...(state.sponsorOffers || []).map(o => o.code)
+    ]);
+    const openSlots = sponsorSlots().filter(slot => !activeSlots.has(slot.id) && !existingSlots.has(slot.id));
+    if (!openSlots.length) return state.sponsorOffers || [];
+
+    const shuffled = openSlots.slice();
+    for (let i = shuffled.length - 1; i > 0; i -= 1) {
       const j = Math.floor(rng() * (i + 1));
-      const t = pool[i]; pool[i] = pool[j]; pool[j] = t;
+      const t = shuffled[i]; shuffled[i] = shuffled[j]; shuffled[j] = t;
     }
-    return pool.slice(0, 3).map((brand, index) => {
-      const variance = 0.88 + rng() * 0.24;
-      return {
-        id: 'sp-' + brand.code + '-' + (state.season || 2026) + '-' + index,
+    const chosen = shuffled.slice(0, 5);
+    const mainSlot = openSlots.find(slot => slot.id === 'main');
+    if (mainSlot && !chosen.some(slot => slot.id === 'main')) chosen[chosen.length - 1] = mainSlot;
+
+    const offers = (state.sponsorOffers || []).slice();
+    chosen.forEach((slot, index) => {
+      const slotRng = D.makeRng(((state.season || 2026) * 8191 + base * 97 + slot.id.charCodeAt(0) * 31 + index * 13) >>> 0);
+      let pool = catalog.filter(brand => !usedBrands.has(brand.code));
+      if (slot.sectors && slot.sectors.length) {
+        const fit = pool.filter(brand => slot.sectors.includes(brand.sector));
+        if (fit.length) pool = fit;
+      }
+      if (!pool.length) pool = catalog.filter(brand => !usedBrands.has(brand.code));
+      if (!pool.length) return;
+      const brand = pool[Math.floor(slotRng() * pool.length)];
+      usedBrands.add(brand.code);
+      const variance = 0.85 + slotRng() * 0.35;
+      const weight = slot.weight || 1;
+      const signing = Math.max(70000, Math.round((160000 + base * 22000) * clubScale * weight * variance / 10000) * 10000);
+      const match = slot.matchFactor ? Math.max(5000, Math.round((28000 + base * 2400) * clubScale * weight * slot.matchFactor * variance / 1000) * 1000) : 0;
+      const years = 1 + Math.floor(slotRng() * 3);
+      offers.push({
+        id: 'sp-' + brand.code + '-' + (state.season || 2026) + '-' + slot.id,
         code: brand.code,
         name: brand.name,
         sector: brand.sector,
@@ -322,15 +427,16 @@
         c1: brand.c1,
         c2: brand.c2,
         logo: brand.logo,
-        signing: Math.max(100000, Math.round((160000 + base * 22000) * clubScale * variance / 10000) * 10000),
-        match: Math.max(15000, Math.round((28000 + base * 2400) * clubScale * variance / 1000) * 1000),
-        years: 1 + Math.floor(rng() * 3),
+        slot: slot.id,
+        signing,
+        match,
+        years,
         desc: brand.sector + ' · ' + brand.tagline,
         season: state.season
-      };
-    }).sort((a, b) => b.signing - a.signing);
+      });
+    });
+    return offers.sort((a, b) => b.signing - a.signing);
   }
-
   function hashClubId(id) {
     let h = 2166136261;
     const text = String(id);
@@ -344,6 +450,7 @@
   function generateClubSponsors(state) {
     const catalog = sponsorCatalog();
     if (!catalog.length) return;
+    ensureSponsorState(state);
     state.clubSponsors = state.clubSponsors || {};
     D.LEAGUES.forEach(league => {
       league.clubs.forEach(club => {
@@ -353,31 +460,49 @@
         state.clubSponsors[club.id] = brand.code;
       });
     });
-    state.clubSponsors[state.clubId] = state.sponsor ? state.sponsor.code : null;
+    const active = Object.values(state.sponsors || {}).filter(Boolean);
+    const main = state.sponsors.main;
+    state.clubSponsors[state.clubId] = main ? main.code : (active[0] ? active[0].code : null);
   }
 
   function syncSponsorMail(state) {
     if (!Array.isArray(state.mail)) state.mail = [];
+    ensureSponsorState(state);
     const offers = state.sponsorOffers || [];
     const offerIds = new Set(offers.map(o => o.id));
+    const club = clubOf(state);
     state.mail.forEach(m => {
-      if (m.fromType === 'sponsor' && m.status === 'pending' && !offerIds.has(m.offerId)) m.status = 'expired';
+      if (m.fromType !== 'sponsor' || !m.offerId) return;
+      const offer = offers.find(o => o.id === m.offerId);
+      if (m.status === 'pending' && !offer) { m.status = 'expired'; return; }
+      if (!offer) return;
+      const slot = sponsorSlot(offer.slot);
+      const years = m.years || offer.years || 1;
+      m.slot = slot.id;
+      m.years = years;
+      m.signing = offer.signing;
+      m.match = offer.match;
+      if (m.status === 'pending') {
+        m.subject = sponsorMailSubject(m.from, slot, years);
+        m.body = sponsorMailBody(club ? club.name : 'votre club', slot, offer);
+      }
     });
     const known = new Set(state.mail.filter(m => m.offerId).map(m => m.offerId));
-    const club = clubOf(state);
     offers.forEach(offer => {
       if (known.has(offer.id)) return;
+      const slot = sponsorSlot(offer.slot);
       const years = offer.years || 2;
       state.mail.unshift({
         id: 'mail-' + offer.id,
         offerId: offer.id,
         from: offer.name,
         fromType: 'sponsor',
-        subject: 'Partenariat ' + offer.name + ' · ' + years + ' saison' + (years > 1 ? 's' : ''),
-        body: 'Nous souhaitons devenir le sponsor principal de ' + (club ? club.name : 'votre club') + ' pour ' + years + ' saison' + (years > 1 ? 's' : '') + '. Prime de signature : ' + D.money(offer.signing) + '. Revenu par match : ' + D.money(offer.match) + '.',
+        subject: sponsorMailSubject(offer.name, slot, years),
+        body: sponsorMailBody(club ? club.name : 'votre club', slot, offer),
         date: todayISO(state),
         read: false,
         status: 'pending',
+        slot: slot.id,
         sector: offer.sector,
         logo: offer.logo,
         years,
@@ -424,25 +549,48 @@
     state.updatedAt = Date.now();
   }
 
+  function deleteMail(state, id) {
+    const mail = (state.mail || []).find(m => m.id === id);
+    if (!mail) return { error: 'Message introuvable.' };
+    state.mail = (state.mail || []).filter(m => m.id !== id);
+    if (mail.offerId) {
+      const hadOffer = (state.sponsorOffers || []).some(o => o.id === mail.offerId);
+      state.sponsorOffers = (state.sponsorOffers || []).filter(o => o.id !== mail.offerId);
+      if (hadOffer) state.updatedAt = Date.now();
+    }
+    state.updatedAt = Date.now();
+    return { ok: true, mail };
+  }
+
+  function sponsorMatchIncome(state) {
+    ensureSponsorState(state);
+    return Object.values(state.sponsors || {}).reduce((total, sponsor) => total + (Number(sponsor && sponsor.match) || 0), 0);
+  }
+
   function signSponsor(state, offerId) {
+    ensureSponsorState(state);
     const offer = (state.sponsorOffers || []).find(o => o.id === offerId);
     if (!offer) return { error: 'Offre de sponsor introuvable.' };
-    if (state.sponsor) return { error: 'Un sponsor principal est déjà sous contrat.' };
+    const slot = sponsorSlot(offer.slot);
+    if (state.sponsors[slot.id]) return { error: 'Cet emplacement est déjà pourvu par ' + state.sponsors[slot.id].name + '.' };
     const years = offer.years || 2;
-    state.sponsor = Object.assign({}, offer, { signedSeason: state.season, until: state.season + years });
+    const signed = Object.assign({}, offer, { slot: slot.id, signedSeason: state.season, until: state.season + years });
+    state.sponsors[slot.id] = signed;
+    state.sponsor = state.sponsors.main || null;
     state.clubSponsors = state.clubSponsors || {};
-    state.clubSponsors[state.clubId] = offer.code;
+    const main = state.sponsors.main;
+    state.clubSponsors[state.clubId] = main ? main.code : (Object.values(state.sponsors).filter(Boolean)[0] || {}).code || null;
     state.budget += offer.signing;
-    addTx(state, 'Sponsor · ' + offer.name, offer.signing, 'handshake');
-    addNews(state, 'Nouveau sponsor principal', offer.name + ' devient le sponsor principal du club pour ' + years + ' saison' + (years > 1 ? 's' : '') + '. Prime de signature : ' + D.money(offer.signing) + ', revenu par match : ' + D.money(offer.match) + '.', 'good');
+    addTx(state, 'Sponsor ' + slot.short + ' · ' + offer.name, offer.signing, 'handshake');
+    addNews(state, 'Nouveau sponsor · ' + slot.label, offer.name + ' devient le ' + slot.offerText + ' du club pour ' + years + ' saison' + (years > 1 ? 's' : '') + '. Prime de signature : ' + D.money(offer.signing) + (offer.match ? ', revenu par match : ' + D.money(offer.match) : '') + '.', 'good');
     (state.mail || []).forEach(m => {
       if (m.fromType !== 'sponsor') return;
-      if (m.offerId === offerId) m.status = 'accepted';
-      else if (m.status === 'pending') m.status = 'closed';
+      if (m.offerId === offerId) { m.status = 'accepted'; m.slot = slot.id; m.until = signed.until; }
+      else if (m.status === 'pending' && m.slot === slot.id) m.status = 'closed';
     });
-    state.sponsorOffers = [];
+    state.sponsorOffers = (state.sponsorOffers || []).filter(o => o.id !== offerId && o.slot !== slot.id);
     state.updatedAt = Date.now();
-    return { ok: true, offer };
+    return { ok: true, offer: signed, slot };
   }
 
   function setTicketPrice(state, price) {
@@ -1044,7 +1192,7 @@
     const attendance = userHome ? projectedAttendance(state) : 0;
     const price = state.ticketPrice || club.ticket;
     const gate = userHome ? Math.round(attendance * price * 0.55) : 0;
-    const sponsor = Math.round(105000 + club.rating * 2600) + (state.sponsor ? state.sponsor.match : 0);
+    const sponsor = Math.round(105000 + club.rating * 2600) + sponsorMatchIncome(state);
     const wages = wageBill(state);
     const other = 28000;
 
@@ -1309,11 +1457,18 @@
     state.lineup = autoLineup(state);
     state.captain = pickCaptain(state);
     state.bench = autoBench(state, 7);
-    if (state.sponsor && state.sponsor.until && state.sponsor.until <= state.season) {
-      addNews(state, 'Fin de contrat sponsor', state.sponsor.name + ' arrive au terme de son contrat. La direction cherche un nouveau partenaire principal.', 'info');
-      state.sponsor = null;
-    }
-    if (!state.sponsor) state.sponsorOffers = generateSponsorOffers(state);
+    ensureSponsorState(state);
+    Object.keys(state.sponsors).forEach(slotId => {
+      const sponsor = state.sponsors[slotId];
+      if (!sponsor || !sponsor.until || sponsor.until > state.season) return;
+      const slot = sponsorSlot(slotId);
+      addNews(state, 'Fin de contrat sponsor', sponsor.name + ' arrive au terme de son contrat (' + slot.label + '). La direction cherche un nouveau partenaire.', 'info');
+      delete state.sponsors[slotId];
+    });
+    state.sponsor = state.sponsors.main || null;
+    state.sponsorOffers = [];
+    state.sponsorCycle = state.season;
+    state.sponsorOffers = generateSponsorOffers(state);
     generateClubSponsors(state);
     syncSponsorMail(state);
     state.ticketPrice = state.ticketPrice || (clubOf(state) ? clubOf(state).ticket : 20);
@@ -2041,7 +2196,28 @@
         if (brand) s.sponsor = Object.assign({}, s.sponsor, brand);
         else s.sponsor = null;
       }
-      if (!s.sponsorOffers || !s.sponsorOffers.length || !s.sponsorOffers[0].logo || !s.sponsorOffers[0].years) s.sponsorOffers = generateSponsorOffers(s);
+      if (s.sponsors && typeof s.sponsors === 'object') {
+        Object.keys(s.sponsors).forEach(slotId => {
+          const sponsor = s.sponsors[slotId];
+          if (!sponsor || sponsor.logo) return;
+          const brand = sponsorCatalog().find(b => b.name === sponsor.name);
+          if (brand) s.sponsors[slotId] = Object.assign({}, sponsor, brand, { slot: slotId });
+          else delete s.sponsors[slotId];
+        });
+      }
+      const hadOffers = !!(s.sponsorOffers && s.sponsorOffers.length);
+      const hadCycle = s.sponsorCycle != null;
+      ensureSponsorState(s);
+      if (!hadOffers && !hadCycle) {
+        s.sponsorOffers = generateSponsorOffers(s);
+        s.sponsorCycle = s.season;
+      } else if (hadOffers && (!s.sponsorOffers.length || !s.sponsorOffers[0].logo || !s.sponsorOffers[0].years)) {
+        s.sponsorOffers = generateSponsorOffers(s);
+        s.sponsorCycle = s.season;
+      } else if (!hadOffers && hadCycle && s.sponsorCycle !== s.season) {
+        s.sponsorOffers = generateSponsorOffers(s);
+        s.sponsorCycle = s.season;
+      }
       if (!s.clubSponsors) s.clubSponsors = {};
       generateClubSponsors(s);
       if (!Array.isArray(s.mail)) s.mail = [];
@@ -3587,7 +3763,7 @@
     calendarEvents, nextEvent, mercatoInfo, isMercatoOpen, touchDate, createNations, ensureNations, createEuro, createWorldCup, euroGroupTable, wcGroupTable, euroMeta, worldCupMeta, playEuroRound, playWorldCupRound, createContinental, playAfconRound, playCopaRound, playAsianRound, afconGroupTable, copaGroupTable, asianGroupTable, afconMeta, copaMeta, asianMeta, createCup, cupCurrentMeta, cupUserTie, playCupRound, createEurope, createEuropa, europeTable, europeMeta, europeUserMatch, playEuropeRound, europaTable, europaMeta, europaUserMatch, playEuropaRound, superCupInfo, playSuperCup,
     playerById, squadOf, clubOf, lineupPlayers, autoLineup, formationOf,
     pickCaptain, autoBench, recordSubstitutes,
-    generateSponsorOffers, generateClubSponsors, syncSponsorMail, rejectSponsorOffer, markMailRead, markMailUnread, markAllMailRead, unreadMailCount, signSponsor, setTicketPrice, projectedAttendance, projectedGate, INDIVIDUAL_FOCUS,
+    generateSponsorOffers, generateClubSponsors, ensureSponsorState, sponsorSlots, sponsorSlot, sponsorMatchIncome, syncSponsorMail, rejectSponsorOffer, markMailRead, markMailUnread, markAllMailRead, deleteMail, unreadMailCount, signSponsor, setTicketPrice, projectedAttendance, projectedGate, INDIVIDUAL_FOCUS,
     generateIncomingOffers, processOffers, ensureIncomingOffers, acceptIncomingOffer, rejectIncomingOffer,
     strengthFor, tableView, userRow, nextFixture, userFixtureForRound, formOf,
     playRound, forfeitRound, simulateMatch, newSeason,
