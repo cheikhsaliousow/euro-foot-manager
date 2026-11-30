@@ -18,6 +18,10 @@ let matchLiveHalfTimer = null;
   let matchLiveFinished = false;
   let matchSnapshot = null;
   let squadFilter = 'all';
+  let mailSelected = null;
+  let mailFilter = 'all';
+  let mailQuery = '';
+  let mailMobileOpen = false;
   
   const VIEWS = {
     accueil: ['Tableau de bord', 'Votre club en un coup d\'œil'],
@@ -27,6 +31,7 @@ let matchLiveHalfTimer = null;
     calendrier: ['Calendrier', 'Toutes les échéances de la saison'],
     plus: ['Plus', 'Tous les outils du manager'],
     transferts: ['Transferts', 'Recrutez et vendez sur le marché'],
+    mail: ['Messagerie', 'Messages des sponsors et du club'],
     classement: ['Classement', 'La course au titre, journée après journée'],
     finances: ['Finances', 'Budget, salaires et résultats'],
     entrainement: ['Entraînement', 'Faites progresser votre groupe'],
@@ -37,7 +42,7 @@ let matchLiveHalfTimer = null;
     selections: ['Sélections', 'L\'Euro et la Coupe du monde des nations'],
     parametres: ['Paramètres', 'Sauvegarde et préférences']
   };
-  const MORE_VIEWS = ['plus', 'calendrier', 'transferts', 'classement', 'finances', 'entrainement', 'club', 'coupes', 'europe', 'selections', 'recompenses', 'parametres'];
+  const MORE_VIEWS = ['plus', 'calendrier', 'transferts', 'mail', 'classement', 'finances', 'entrainement', 'club', 'coupes', 'europe', 'selections', 'recompenses', 'parametres'];
 
   /* ── Petits helpers ─────────────────────────────────────── */
   const $ = (sel) => document.querySelector(sel);
@@ -186,6 +191,12 @@ let matchLiveHalfTimer = null;
     const badge = $('#news-badge');
     badge.textContent = unread;
     badge.classList.toggle('hidden', unread === 0);
+    const unreadMail = E.unreadMailCount(state);
+    const mailBadge = $('#mail-badge');
+    if (mailBadge) {
+      mailBadge.textContent = unreadMail;
+      mailBadge.classList.toggle('hidden', unreadMail === 0);
+    }
     const gift = document.getElementById('gift-btn');
     if (gift) gift.classList.toggle('hidden', !(state.seasonOver || (state.awards && state.awards.length)));
   }
@@ -196,8 +207,9 @@ let matchLiveHalfTimer = null;
   function showView(name) {
     if (!VIEWS[name]) name = 'accueil';
     currentView = name;
+    if (name !== 'mail') mailMobileOpen = false;
     const heading = document.getElementById('pageHeading');
-    if (heading) heading.classList.toggle('hidden', name === 'accueil');
+    if (heading) heading.classList.toggle('hidden', name === 'accueil' || name === 'mail');
     if (name === 'calendrier') {
       calMonth = null;
       calSelected = null;
@@ -241,6 +253,7 @@ let matchLiveHalfTimer = null;
       case 'calendrier': renderCalendrier(); break;
       case 'plus': renderPlus(); break;
       case 'transferts': renderTransferts(); break;
+      case 'mail': renderMail(); break;
       case 'classement': renderClassement(); break;
       case 'finances': renderFinances(); break;
       case 'entrainement': renderEntrainement(); break;
@@ -905,6 +918,7 @@ let matchLiveHalfTimer = null;
     const cards = [
       ['calendrier', 'calendar-days', 'blue', 'Calendrier', 'Journées, coupes, Europe et fenêtres de transferts.', E.fmtDateShort(E.todayISO(state)) + ' · ' + (state.seasonOver ? 'Saison terminée' : 'Journée ' + (state.round + 1))],
       ['transferts', 'arrow-left-right', 'emerald', 'Transferts', 'Recrutez sur le marché et vendez vos indésirables.', (E.mercatoInfo(state).open ? 'Mercato ouvert' : 'Mercato fermé') + ' · ' + E.marketList(state).length + ' joueurs'],
+      ['mail', 'mail', 'blue', 'Messagerie', 'Offres de sponsoring et messages du club.', E.unreadMailCount(state) ? E.unreadMailCount(state) + ' message(s) non lu(s)' : 'Boîte à jour'],
       ['classement', 'trophy', 'amber', 'Classement', 'Suivez la course au titre et vos concurrents.', 'Vous êtes ' + ord(E.userRow(state).pos)],
       ['finances', 'landmark', 'blue', 'Finances', 'Budget, masse salariale et compte de résultat.', money(state.budget) + ' en caisse'],
       ['entrainement', 'dumbbell', 'violet', 'Entraînement', 'Une séance par journée pour faire progresser le groupe.', state.training.usedRound === state.round ? 'Séance déjà effectuée' : 'Séance disponible'],
@@ -1473,6 +1487,219 @@ let matchLiveHalfTimer = null;
         '<div class="overflow-x-auto"><table class="data-table min-w-[760px]"><thead><tr><th>Joueur</th><th>Poste</th><th class="ctr">Note</th><th class="num">Âge</th><th class="num">Valeur</th><th class="num">Salaire</th><th class="num">Contrat</th><th class="ctr">Statut</th><th class="ctr">Action</th></tr></thead><tbody>' + sellRows + '</tbody></table></div></div>';
   }
 
+  /* ── Messagerie ─────────────────────────────────────────── */
+  function mailInitials(name) {
+    return String(name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w.charAt(0)).join('').toUpperCase() || '?';
+  }
+
+  function mailAvatar(mail, size) {
+    const cls = 'mail-avatar mail-avatar--' + (size || 'sm');
+    if (mail && mail.logo) return '<span class="' + cls + '"><img src="' + mail.logo + '" alt=""></span>';
+    return '<span class="' + cls + ' mail-avatar--text">' + esc(mailInitials(mail && mail.from)) + '</span>';
+  }
+
+  function mailAddress(mail) {
+    const slug = String((mail && mail.from) || 'sponsor').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '');
+    return 'partenariats@' + (slug || 'sponsor') + '.com';
+  }
+
+  function mailStatusLabel(status) {
+    return { pending: 'À traiter', accepted: 'Accepté', refused: 'Refusé', expired: 'Expiré', closed: 'Clôturé' }[status] || status;
+  }
+
+  function mailYears(n) {
+    const years = Number(n) || 1;
+    return years + ' saison' + (years > 1 ? 's' : '');
+  }
+
+  function renderMail() {
+    const view = $('#view-mail');
+    const all = (state.mail || []).slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.id).localeCompare(String(a.id)));
+    const unread = all.filter(m => !m.read && m.status === 'pending').length;
+    const pending = all.filter(m => m.status === 'pending').length;
+    const counts = { all: all.length, unread, pending, history: all.length - pending };
+    const filters = [
+      ['all', 'Tous', 'inbox'],
+      ['unread', 'Non lus', 'mail'],
+      ['pending', 'À traiter', 'clock-3'],
+      ['history', 'Historique', 'archive']
+    ];
+    const filterButtons = (extraClass) => '<div class="' + extraClass + '">' + filters.map(f =>
+      '<button type="button" data-action="mail-filter" data-filter="' + f[0] + '" class="mail-filter' + (mailFilter === f[0] ? ' is-on' : '') + '">' +
+        '<i data-lucide="' + f[2] + '"></i><span class="mail-filter__label">' + f[1] + '</span><span class="mail-filter__count">' + counts[f[0]] + '</span>' +
+      '</button>').join('') + '</div>';
+
+    const q = mailQuery.trim().toLowerCase();
+    const filtered = all.filter(m => {
+      if (mailFilter === 'unread' && (m.read || m.status !== 'pending')) return false;
+      if (mailFilter === 'pending' && m.status !== 'pending') return false;
+      if (mailFilter === 'history' && m.status === 'pending') return false;
+      if (q && !((m.from + ' ' + m.subject + ' ' + (m.body || '') + ' ' + (m.sector || '')).toLowerCase().includes(q))) return false;
+      return true;
+    });
+
+    const selected = all.find(m => m.id === mailSelected) || null;
+    if (!selected) mailSelected = null;
+    if (mailMobileOpen && !selected) mailMobileOpen = false;
+    const isReading = mailMobileOpen && !!selected;
+
+    const rowFor = (m) => {
+      const on = selected && selected.id === m.id;
+      const isUnread = !m.read && m.status === 'pending';
+      const preview = String(m.body || '').replace(/\s+/g, ' ').trim();
+      return '<button type="button" data-action="mail-select" data-id="' + m.id + '" class="mail-row' + (on ? ' is-on' : '') + (isUnread ? ' is-unread' : '') + '">' +
+        mailAvatar(m, 'sm') +
+        '<span class="mail-row__body">' +
+          '<span class="mail-row__top"><span class="mail-row__from">' + esc(m.from) + '</span><span class="mail-row__date">' + E.fmtDateShort(m.date) + '</span></span>' +
+          '<span class="mail-row__subject">' + esc(m.subject) + '</span>' +
+          '<span class="mail-row__preview">' + esc(preview) + '</span>' +
+        '</span>' +
+        '<span class="mail-row__side">' + (isUnread ? '<span class="mail-unread-dot" title="Non lu"></span>' : '') + '<span class="mail-label mail-label--' + m.status + '">' + mailStatusLabel(m.status) + '</span></span>' +
+      '</button>';
+    };
+
+    let listRows = '';
+    if (!filtered.length) {
+      listRows = '<div class="mail-list__empty"><i data-lucide="' + (all.length ? 'search-x' : 'mail') + '"></i><p>' + (all.length ? 'Aucun message ne correspond à cette recherche.' : 'Votre boîte de réception est vide.') + '</p></div>';
+    } else {
+      const groups = new Map();
+      filtered.forEach(m => {
+        const label = m.date === E.todayISO(state) ? "Aujourd'hui" : E.fmtDateShort(m.date);
+        if (!groups.has(label)) groups.set(label, []);
+        groups.get(label).push(m);
+      });
+      listRows = Array.from(groups.entries()).map(([label, items]) =>
+        '<div class="mail-group"><p class="mail-group__label">' + esc(label) + '</p>' + items.map(rowFor).join('') + '</div>').join('');
+    }
+
+    const listPane =
+      '<section class="mail-listpane">' +
+        '<div class="mail-listhead">' +
+          '<div><p class="mail-listhead__title">Boîte de réception</p><p class="mail-listhead__sub">' + filtered.length + ' message' + (filtered.length > 1 ? 's' : '') + (q ? ' trouvé' + (filtered.length > 1 ? 's' : '') : '') + '</p></div>' +
+          '<span class="mail-listhead__sort"><i data-lucide="arrow-down-wide-narrow"></i> Récents</span>' +
+        '</div>' +
+        filterButtons('mail-quickfilters') +
+        '<div class="mail-list">' + listRows + '</div>' +
+      '</section>';
+
+    const sponsor = state.sponsor;
+    const rail =
+      '<aside class="mail-rail">' +
+        '<p class="mail-rail__label">Dossiers</p>' +
+        filterButtons('mail-rail__nav') +
+        '<p class="mail-rail__hint"><i data-lucide="info"></i><span>Les sponsors précisent le montant, la durée et les conditions.</span></p>' +
+        '<div class="mail-rail__card">' +
+          '<p class="mail-rail__cardlabel">Sponsor principal</p>' +
+          (sponsor
+            ? '<div class="mail-rail__sponsor">' + mailAvatar({ from: sponsor.name, logo: sponsor.logo }, 'sm') + '<div class="min-w-0"><p>' + esc(sponsor.name) + '</p><span>Jusqu\'en ' + (sponsor.until || state.season + 1) + '</span></div></div>'
+            : '<p class="mail-rail__empty">Aucun contrat signé.</p><button type="button" data-action="nav" data-view="finances" class="mail-rail__link">Voir les finances <i data-lucide="arrow-right"></i></button>') +
+        '</div>' +
+      '</aside>';
+
+    const topbar =
+      '<div class="mail-topbar">' +
+        '<div class="mail-brand"><span class="mail-brand__mark"><i data-lucide="mail"></i></span><div><p class="mail-brand__name">Messagerie</p><p class="mail-brand__sub">' + (unread ? unread + ' non lu' + (unread > 1 ? 's' : '') : 'Boîte à jour') + '</p></div></div>' +
+        '<label class="mail-search"><i data-lucide="search"></i><input id="mail-search" type="search" autocomplete="off" placeholder="Rechercher un sponsor, une offre…" value="' + esc(mailQuery) + '"></label>' +
+        '<div class="mail-topbar__actions">' +
+          (unread ? '<button type="button" class="mail-tool" data-action="mail-markall" title="Tout marquer comme lu"><i data-lucide="check-check"></i><span>Tout lire</span></button>' : '') +
+          '<button type="button" class="mail-tool" data-action="nav" data-view="finances" title="Finances"><i data-lucide="wallet"></i><span>Finances</span></button>' +
+        '</div>' +
+      '</div>';
+
+    const placeholder =
+      '<section class="mail-reader mail-reader--empty">' +
+        '<div class="mail-empty">' +
+          '<span class="mail-empty__icon"><i data-lucide="' + (all.length ? 'mail-open' : 'inbox') + '"></i></span>' +
+          '<h3>' + (all.length ? 'Aucun message sélectionné' : 'Votre boîte est vide') + '</h3>' +
+          '<p>' + (all.length ? 'Choisissez une conversation dans la boîte de réception pour lire l\'offre du sponsor.' : 'Les offres de sponsoring et les messages du club apparaîtront ici.') + '</p>' +
+          (pending ? '<div class="mail-empty__note"><b>' + pending + ' offre' + (pending > 1 ? 's' : '') + ' en attente</b><span>La durée du contrat, la prime de signature et le revenu par match sont indiqués dans chaque message.</span></div>' : '') +
+        '</div>' +
+      '</section>';
+
+    const readerFor = (m) => {
+      const offer = (state.sponsorOffers || []).find(o => o.id === m.offerId);
+      const years = Number(m.years || (offer && offer.years) || 1);
+      const signing = Number(m.signing || (offer && offer.signing) || 0);
+      const perMatch = Number(m.match || (offer && offer.match) || 0);
+      const total = signing + perMatch * 19 * years;
+      const canSign = m.status === 'pending' && !!offer && !state.sponsor;
+
+      let banner = '';
+      if (m.status === 'accepted') {
+        const until = state.sponsor && state.sponsor.until ? state.sponsor.until : state.season + years;
+        banner = '<div class="mail-banner mail-banner--ok"><i data-lucide="badge-check"></i><div><b>Contrat signé</b><span>' + esc(m.from) + ' est le sponsor principal du club jusqu\'en ' + until + '.</span></div><button type="button" class="mail-banner__link" data-action="nav" data-view="finances">Voir en finances</button></div>';
+      } else if (m.status === 'refused') {
+        banner = '<div class="mail-banner"><i data-lucide="x-circle"></i><div><b>Offre refusée</b><span>Vous avez refusé cette proposition de partenariat.</span></div></div>';
+      } else if (m.status === 'expired') {
+        banner = '<div class="mail-banner"><i data-lucide="clock"></i><div><b>Offre expirée</b><span>Cette proposition n\'est plus disponible.</span></div></div>';
+      } else if (m.status === 'closed') {
+        banner = '<div class="mail-banner"><i data-lucide="archive"></i><div><b>Conversation clôturée</b><span>Un autre sponsor principal a été signé entre-temps.</span></div></div>';
+      } else if (m.status === 'pending' && !offer) {
+        banner = '<div class="mail-banner mail-banner--warn"><i data-lucide="clock"></i><div><b>Offre plus disponible</b><span>Cette proposition a expiré ou a été retirée.</span></div></div>';
+      } else if (m.status === 'pending' && state.sponsor) {
+        banner = '<div class="mail-banner mail-banner--warn"><i data-lucide="handshake"></i><div><b>Sponsor déjà signé</b><span>Un sponsor principal est déjà sous contrat avec le club.</span></div></div>';
+      }
+
+      const actions = canSign
+        ? '<div class="mail-decision">' +
+            '<div class="mail-decision__copy"><p class="mail-decision__title">Répondre à l\'offre</p><p class="mail-decision__hint">En acceptant, le contrat démarre immédiatement et les autres offres seront clôturées.</p></div>' +
+            '<div class="mail-decision__buttons"><button type="button" class="mail-btn mail-btn--ghost" data-action="mail-refuse" data-id="' + m.id + '">Refuser</button><button type="button" class="mail-btn mail-btn--primary" data-action="mail-accept" data-id="' + m.id + '"><i data-lucide="check"></i> Accepter l\'offre</button></div>' +
+          '</div>'
+        : '';
+
+      return '<section class="mail-reader">' +
+        '<div class="mail-reader__bar">' +
+          '<button type="button" class="mail-iconbtn mail-back" data-action="mail-back" title="Retour à la boîte"><i data-lucide="arrow-left"></i></button>' +
+          '<span class="mail-reader__crumb">Boîte de réception</span>' +
+          '<div class="mail-reader__tools">' +
+            '<button type="button" class="mail-iconbtn" data-action="mail-unread" data-id="' + m.id + '" title="Marquer comme non lu"' + (m.read ? '' : ' disabled') + '><i data-lucide="mail"></i></button>' +
+            '<button type="button" class="mail-iconbtn" data-action="nav" data-view="finances" title="Finances"><i data-lucide="wallet"></i></button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="mail-reader__scroll"><div class="mail-reader__content">' +
+          '<div class="mail-subjectrow"><h2 class="mail-subject">' + esc(m.subject) + '</h2><span class="mail-label mail-label--' + m.status + '">' + mailStatusLabel(m.status) + '</span></div>' +
+          '<div class="mail-senderrow">' + mailAvatar(m, 'md') +
+            '<div class="mail-senderrow__main"><p class="mail-senderrow__name">' + esc(m.from) + '<span class="mail-senderrow__mail">&lt;' + esc(mailAddress(m)) + '&gt;</span></p>' +
+              '<p class="mail-senderrow__meta">À : moi <span>·</span> ' + E.fmtDateLong(m.date) + '</p></div>' +
+            '<span class="mail-senderrow__sector">' + esc(m.sector || 'Sponsor') + '</span>' +
+          '</div>' +
+          banner +
+          '<div class="mail-body">' +
+            '<p>Bonjour,</p>' +
+            '<p>' + esc(m.body || '') + '</p>' +
+            '<p>Vous trouverez le détail de notre proposition ci-dessous. Nous restons disponibles pour en discuter.</p>' +
+            '<p class="mail-signature">Cordialement,<br><b>' + esc(m.from) + '</b><br>' + esc(m.sector || 'Direction des partenariats') + '</p>' +
+          '</div>' +
+          '<div class="mail-attachment">' +
+            '<span class="mail-attachment__icon"><i data-lucide="file-text"></i></span>' +
+            '<div class="min-w-0 flex-1"><p class="mail-attachment__name">Contrat de sponsoring · ' + esc(m.from) + '</p><p class="mail-attachment__meta">PDF · ' + mailYears(years) + ' · ' + money(signing) + ' de prime de signature</p></div>' +
+            '<span class="mail-attachment__tag">Pièce jointe</span>' +
+          '</div>' +
+          '<div class="mail-offer">' +
+            '<div class="mail-offer__head"><p>Conditions de l\'offre</p><span>Proposition du sponsor</span></div>' +
+            '<div class="mail-offer__grid">' +
+              '<div class="mail-offer__cell mail-offer__cell--strong"><span>Durée du contrat</span><b>' + mailYears(years) + '</b></div>' +
+              '<div class="mail-offer__cell"><span>Prime de signature</span><b>' + money(signing) + '</b></div>' +
+              '<div class="mail-offer__cell"><span>Revenu par match</span><b class="mail-offer__green">+' + money(perMatch) + '</b></div>' +
+              '<div class="mail-offer__cell"><span>Valeur estimée</span><b>' + money(total) + '</b></div>' +
+            '</div>' +
+            '<p class="mail-offer__note">Estimation sur ' + mailYears(years) + ', base 19 matchs à domicile par saison.</p>' +
+          '</div>' +
+          actions +
+        '</div></div>' +
+      '</section>';
+    };
+
+    view.innerHTML =
+      '<div class="mail-app' + (isReading ? ' is-reading' : '') + '">' +
+        topbar +
+        '<div class="mail-shell' + (isReading ? ' is-reading' : '') + '">' +
+          rail + listPane + (selected ? readerFor(selected) : placeholder) +
+        '</div>' +
+      '</div>';
+    refreshIcons();
+  }
+
   /* ── Finances ───────────────────────────────────────────── */
   function renderFinances() {
     const club = clubOf(state.clubId);
@@ -1504,16 +1731,9 @@ let matchLiveHalfTimer = null;
             '<span class="chip-stat bg-emerald-50 text-emerald-700">Contrat actif</span>' +
           '</div></div>';
       }
-      const offers = state.sponsorOffers || [];
-      return '<div class="mb-4"><div class="flex items-center justify-between gap-2 mb-2"><p class="text-[10px] font-bold uppercase tracking-[.14em] text-slate-700">Sponsor principal</p><span class="chip-stat bg-white/70 text-slate-700">' + offers.length + ' offres</span></div>' +
-        '<div class="grid grid-cols-1 md:grid-cols-3 gap-3">' +
-          offers.map(offer => '<div class="sponsor-offer">' +
-            '<div class="flex items-center gap-3">' + sponsorLogo(offer, 'sm') + '<div class="min-w-0"><p class="text-[12px] font-bold text-slate-900">' + esc(offer.name) + '</p><p class="text-[8.5px] text-slate-600">' + esc(offer.sector || '') + '</p></div></div>' +
-            '<p class="text-[8px] italic text-slate-500 mt-2">' + esc(offer.tagline || '') + '</p>' +
-            '<div class="mt-2 flex items-end justify-between gap-2"><div><p class="text-[8px] uppercase tracking-wider text-slate-500">Prime</p><p class="text-[13px] font-bold text-slate-900">' + money(offer.signing) + '</p><p class="text-[8px] text-emerald-700">+' + money(offer.match) + ' / match</p></div>' +
-              '<button type="button" data-action="sign-sponsor" data-id="' + offer.id + '" class="rounded-lg bg-slate-900 hover:bg-slate-800 px-2.5 py-1.5 text-[8.5px] font-bold text-white">Signer</button></div>' +
-          '</div>').join('') +
-        '</div></div>';
+      const pending = (state.mail || []).filter(m => m.status === 'pending').length;
+      return '<div class="mb-4"><div class="flex items-center justify-between gap-2 mb-2"><p class="text-[10px] font-bold uppercase tracking-[.14em] text-slate-700">Sponsor principal</p><span class="chip-stat bg-white/70 text-slate-700">' + (pending ? pending + ' message' + (pending > 1 ? 's' : '') : 'Messagerie') + '</span></div>' +
+        '<div class="sponsor-offer"><div class="flex flex-wrap items-center gap-3"><span class="w-11 h-11 rounded-xl bg-white/45 border border-white/50 grid place-items-center text-slate-700"><i data-lucide="mail" class="w-5 h-5"></i></span><div class="min-w-0 flex-1"><p class="text-[14px] font-bold text-slate-900">Les offres arrivent dans la messagerie</p><p class="text-[10px] leading-relaxed text-slate-600">Les sponsors vous écrivent directement : montant, durée du contrat et conditions.</p></div><button type="button" data-action="nav" data-view="mail" class="rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-2 text-[9.5px] font-bold text-white">Ouvrir la messagerie</button></div></div></div>';
     })();
 
     const ticketPanel = '<div class="panel"><div class="panel-head"><div><p class="panel-title">Prix des billets</p><p class="panel-sub">Ajustez le tarif et la fréquentation</p></div><span class="chip-stat bg-slate-100 text-slate-600">' + ticketPrice + ' €</span></div><div class="p-4">' +
@@ -3765,6 +3985,62 @@ let matchLiveHalfTimer = null;
             else { save(); renderCurrent(); toast('Sponsor signé : ' + res.offer.name + '.'); }
             return;
           }
+          case 'mail-filter':
+            mailFilter = actionEl.dataset.filter || 'all';
+            mailMobileOpen = false;
+            renderCurrent();
+            return;
+          case 'mail-back':
+            mailMobileOpen = false;
+            renderCurrent();
+            return;
+          case 'mail-select':
+            mailSelected = actionEl.dataset.id;
+            mailMobileOpen = true;
+            E.markMailRead(state, mailSelected);
+            save();
+            renderCurrent();
+            return;
+          case 'mail-unread':
+            E.markMailUnread(state, actionEl.dataset.id);
+            save();
+            renderCurrent();
+            toast('Message marqué comme non lu.');
+            return;
+          case 'mail-markall':
+            E.markAllMailRead(state);
+            save();
+            renderCurrent();
+            toast('Tous les messages sont marqués comme lus.');
+            return;
+          case 'mail-accept': {
+            const mail = (state.mail || []).find(m => m.id === actionEl.dataset.id);
+            if (!mail) return;
+            const res = E.signSponsor(state, mail.offerId);
+            if (res.error) toast(res.error, 'warn');
+            else {
+              mailSelected = mail.id;
+              mailMobileOpen = true;
+              mailFilter = 'all';
+              save();
+              renderCurrent();
+              toast('Contrat signé avec ' + res.offer.name + ' pour ' + (res.offer.years || 2) + ' saison(s).');
+            }
+            return;
+          }
+          case 'mail-refuse': {
+            const mail = (state.mail || []).find(m => m.id === actionEl.dataset.id);
+            if (!mail) return;
+            const res = E.rejectSponsorOffer(state, mail.offerId);
+            if (res.error) toast(res.error, 'warn');
+            else {
+              mailFilter = 'all';
+              save();
+              renderCurrent();
+              toast('Offre de sponsoring refusée.');
+            }
+            return;
+          }
           case 'set-ticket-price': {
             const input = $('#ticket-price-input');
             const res = E.setTicketPrice(state, input ? input.value : state.ticketPrice);
@@ -3845,6 +4121,17 @@ let matchLiveHalfTimer = null;
     });
 
     document.addEventListener('input', (e) => {
+      if (e.target.id === 'mail-search') {
+        mailQuery = e.target.value;
+        renderMail();
+        const input = $('#mail-search');
+        if (input) {
+          input.focus();
+          const end = input.value.length;
+          try { input.setSelectionRange(end, end); } catch (err) { /* certains navigateurs refusent search */ }
+        }
+        return;
+      }
       const search = e.target.closest('.efm-dd__search');
       if (!search) return;
       const menu = search.closest('.efm-dd__menu');
