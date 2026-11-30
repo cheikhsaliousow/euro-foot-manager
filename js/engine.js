@@ -127,6 +127,7 @@
       sponsors: {},
       sponsorOffers: [],
       sponsorCycle: null,
+      sponsorOfferVersion: 2,
       clubSponsors: {},
       mail: [],
       offers: [],
@@ -158,6 +159,7 @@
     state.captain = pickCaptain(state);
     state.bench = autoBench(state, 7);
     state.sponsorCycle = state.season;
+    state.sponsorOfferVersion = 2;
     state.sponsorOffers = generateSponsorOffers(state);
     generateClubSponsors(state);
     syncSponsorMail(state);
@@ -435,9 +437,8 @@
       const j = Math.floor(rng() * (i + 1));
       const t = shuffled[i]; shuffled[i] = shuffled[j]; shuffled[j] = t;
     }
-    const chosen = shuffled.slice(0, 5);
-    const mainSlot = openSlots.find(slot => slot.id === 'main');
-    if (mainSlot && !chosen.some(slot => slot.id === 'main')) chosen[chosen.length - 1] = mainSlot;
+    /* Une offre pour chaque emplacement encore libre : jusqu'à 8 propositions. */
+    const chosen = shuffled;
 
     const offers = (state.sponsorOffers || []).slice();
     chosen.forEach((slot, index) => {
@@ -1512,6 +1513,7 @@
     state.sponsor = state.sponsors.main || null;
     state.sponsorOffers = [];
     state.sponsorCycle = state.season;
+    state.sponsorOfferVersion = 2;
     state.sponsorOffers = generateSponsorOffers(state);
     generateClubSponsors(state);
     syncSponsorMail(state);
@@ -2252,6 +2254,12 @@
       const hadOffers = !!(s.sponsorOffers && s.sponsorOffers.length);
       const hadCycle = s.sponsorCycle != null;
       ensureSponsorState(s);
+      if (hadOffers && s.sponsorOfferVersion !== 2) {
+        /* Sauvegardes existantes : compléter la boîte avec une offre pour
+           chaque emplacement encore libre (une seule fois). */
+        s.sponsorOffers = generateSponsorOffers(s);
+      }
+      s.sponsorOfferVersion = 2;
       if (!hadOffers && !hadCycle) {
         s.sponsorOffers = generateSponsorOffers(s);
         s.sponsorCycle = s.season;
