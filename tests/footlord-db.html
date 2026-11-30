@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FootLord DB — test IndexedDB</title>
+<style>
+  body{font-family:Inter,Segoe UI,Arial,sans-serif;background:#07131c;color:#eaf4fb;margin:0;padding:24px}
+  h1{font-size:20px;margin:0 0 4px}
+  .sub{color:#8fb0c7;font-size:12px;margin-bottom:18px}
+  .panel{background:#0d2233;border:1px solid #1e4057;border-radius:14px;padding:16px;margin-bottom:14px}
+  button{background:#1f9d63;border:0;color:white;padding:9px 13px;border-radius:9px;font-weight:700;cursor:pointer}
+  button:disabled{opacity:.5;cursor:default}
+  input,select{background:#081a28;border:1px solid #1e4057;color:#eaf4fb;border-radius:8px;padding:8px 9px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+  label{display:block;color:#8fb0c7;font-size:10px;text-transform:uppercase;letter-spacing:.7px;margin-bottom:4px}
+  table{width:100%;border-collapse:collapse;margin-top:10px}
+  th,td{padding:7px 8px;border-bottom:1px solid #17364b;font-size:11px;text-align:left}
+  th{color:#a9c8dc;font-size:9px;text-transform:uppercase;letter-spacing:.7px}
+  .muted{color:#8fb0c7}
+  .good{color:#39d98a}
+  .bad{color:#ff5d6c}
+</style>
+</head>
+<body>
+<h1>FootLord DB — test IndexedDB</h1>
+<div class="sub">45 622 joueurs · import unique · requêtes indexées · aucun chargement complet en mémoire</div>
+
+<div class="panel">
+  <div class="row">
+    <button id="import">Importer les 45 622 joueurs</button>
+    <span id="status" class="muted">Base non initialisée.</span>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <div><label>Joueurs</label><strong id="count">—</strong></div>
+    <div><label>Stockage</label><strong id="usage">—</strong></div>
+    <div><label>Temps d’import</label><strong id="importTime">—</strong></div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="row">
+    <div><label>Note min</label><input id="minOvr" type="number" value="80" step="1"></div>
+    <div><label>Rôle</label><select id="role"><option value="all">Tous</option><option>GK</option><option>DC</option><option>DD</option><option>DG</option><option>MDF</option><option>MC</option><option>MOC</option><option>AD</option><option>AG</option><option>BU</option></select></div>
+    <div><label>Ligue</label><input id="league" placeholder="ES1, GB1…"></div>
+    <div><label>Nom</label><input id="name" placeholder="Mbappé…"></div>
+    <div><label>Limite</label><input id="limit" type="number" value="50" min="1" max="500"></div>
+    <button id="search">Rechercher</button>
+  </div>
+  <p id="queryInfo" class="muted" style="font-size:11px"></p>
+  <div id="results"></div>
+</div>
+
+<script src="../js/data-footlord-all.js"></script>
+<script src="../js/footlord-db.js"></script>
+<script>
+(() => {
+  const DB = window.EFM.footlordDB;
+  const $ = id => document.getElementById(id);
+  const fmt = n => new Intl.NumberFormat('fr-FR').format(n || 0);
+  const mb = n => (n / 1048576).toFixed(1) + ' Mo';
+
+  async function refreshStats() {
+    const s = await DB.stats();
+    $('count').textContent = fmt(s.total);
+    $('usage').textContent = s.usage ? mb(s.usage.usage) + ' / ' + mb(s.usage.quota) : '—';
+  }
+
+  $('import').addEventListener('click', async () => {
+    const rows = window.FOOTLORD_ALL || [];
+    if (!rows.length) { $('status').textContent = 'Fichier de données non chargé.'; return; }
+    $('import').disabled = true;
+    const t0 = performance.now();
+    $('status').textContent = 'Import en cours…';
+    try {
+      const res = await DB.importAll(rows, (done, total) => {
+        $('status').textContent = 'Import ' + fmt(done) + ' / ' + fmt(total);
+      });
+      const ms = Math.round(performance.now() - t0);
+      $('importTime').textContent = ms + ' ms';
+      $('status').innerHTML = res.skipped
+        ? '<span class="good">Base déjà présente.</span>'
+        : '<span class="good">Import terminé.</span>';
+      await refreshStats();
+    } catch (e) {
+      $('status').innerHTML = '<span class="bad">Erreur : ' + String(e) + '</span>';
+    } finally {
+      $('import').disabled = false;
+    }
+  });
+
+  $('search').addEventListener('click', async () => {
+    const t0 = performance.now();
+    const rows = await DB.search({
+      minOvr: Number($('minOvr').value),
+      role: $('role').value,
+      league: $('league').value.trim(),
+      name: $('name').value.trim(),
+      limit: Number($('limit').value)
+    });
+    const ms = (performance.now() - t0).toFixed(1);
+    $('queryInfo').textContent = rows.length + ' résultat(s) en ' + ms + ' ms';
+    $('results').innerHTML = '<table><thead><tr><th>Joueur</th><th>Âge</th><th>Rôle</th><th>Note</th><th>Club</th><th>Ligue</th></tr></thead><tbody>' +
+      rows.map(p => '<tr><td>' + p.n + '</td><td>' + p.a + '</td><td>' + p.p + '</td><td><b>' + p.o + '</b></td><td>' + p.t + '</td><td class="muted">' + p.l + '</td></tr>').join('') +
+      '</tbody></table>';
+  });
+
+  refreshStats().catch(() => {});
+})();
+</script>
+</body>
+</html>
