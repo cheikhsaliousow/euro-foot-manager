@@ -163,6 +163,7 @@
     state.sponsorOffers = generateSponsorOffers(state);
     generateClubSponsors(state);
     syncSponsorMail(state);
+    runAiTransfers(state);
     state.market = generateMarket(state);
     ensureWageBudget(state);
     state.saleOffers = {};
@@ -1472,12 +1473,12 @@
     }
   }
 
-  function newSeason(state) {
+  function newSeason(state, loanDecisions) {
     state.season += 1;
     state.previousStats = Object.assign({}, state.stats || {});
     const lastRow = userRow(state);
     state.previousPos = lastRow ? lastRow.pos : null;
-    processLoans(state);
+    processLoans(state, loanDecisions);
     repairNationFreeAgents(state);
     repairGenericNationalities(state);
     state.round = 0;
@@ -1523,6 +1524,7 @@
     generateClubSponsors(state);
     syncSponsorMail(state);
     state.ticketPrice = state.ticketPrice || (clubOf(state) ? clubOf(state).ticket : 20);
+    runAiTransfers(state);
     state.market = generateMarket(state);
     ensureWageBudget(state);
     state.saleOffers = {};
@@ -1631,7 +1633,21 @@
     }
   }
 
-  function processLoans(state) {
+  function pendingLoanOptions(state) {
+    return state.players
+      .filter(p => p.loanFrom && Number(p.loanClause) === 1 && Number(p.loanSeason) <= state.season)
+      .map(p => ({
+        pid: p.id,
+        name: p.name,
+        overall: p.overall,
+        age: p.age,
+        pos: p.pos,
+        fee: Number(p.loanOptionFee) || 0,
+        affordable: state.budget >= (Number(p.loanOptionFee) || 0)
+      }));
+  }
+
+  function processLoans(state, decisions) {
     state.players.forEach(p => {
       if (!p.loanFrom) return;
       if (p.loanSeason === state.season) return;
@@ -1651,18 +1667,22 @@
           'Le prêt se transforme en transfert définitif pour ' + D.money(optionFee) + '.', 'info');
         return;
       }
-      if (clause === 1 && p.overall >= 76 && state.budget >= optionFee && squadOf(state).length < 25) {
-        // Option d'achat : le club lève l'option si le joueur est bon et abordable.
-        state.budget -= optionFee;
-        delete p.loanFrom;
-        delete p.loanShare;
-        delete p.loanSeason;
-        delete p.loanClause;
-        delete p.loanOptionFee;
-        addTx(state, 'Option d\'achat levée · ' + p.name, -optionFee, 'user-plus');
-        addNews(state, 'Option d\'achat levée : ' + p.name,
-          'Le club conserve le joueur pour ' + D.money(optionFee) + '.', 'good');
-        return;
+      if (clause === 1) {
+        const chosen = decisions && Object.prototype.hasOwnProperty.call(decisions, String(p.id))
+          ? !!decisions[String(p.id)]
+          : (p.overall >= 76 && state.budget >= optionFee && squadOf(state).length < 25);
+        if (chosen && state.budget >= optionFee) {
+          state.budget -= optionFee;
+          delete p.loanFrom;
+          delete p.loanShare;
+          delete p.loanSeason;
+          delete p.loanClause;
+          delete p.loanOptionFee;
+          addTx(state, 'Option d\'achat levée · ' + p.name, -optionFee, 'user-plus');
+          addNews(state, 'Option d\'achat levée : ' + p.name,
+            'Le club conserve le joueur pour ' + D.money(optionFee) + '.', 'good');
+          return;
+        }
       }
 
       p.clubId = p.loanFrom;
@@ -1745,6 +1765,64 @@
     player.wage = D.playerWage(player);
     state.players.push(player);
     return player;
+  }
+
+  function ensureAiBudgets(state) {
+    if (!state.aiBudgets || typeof state.aiBudgets !== 'object') state.aiBudgets = {};
+    D.LEAGUES.forEach(l => l.clubs.forEach(c => {
+      if (state.aiBudgets[c.id] == null) state.aiBudgets[c.id] = Number(c.budget) || 10000000;
+    }));
+  }
+
+  function runAiTransfers(state) {
+    ensureAiBudgets(state);
+    const league = D.LEAGUE_BY_ID[state.leagueId]
+      || D.LEAGUES.find(l => l.clubs.some(c => c.id === state.clubId));
+    if (!league) return 0;
+    const clubs = league.clubs.filter(c => c.id !== state.clubId);
+    let moves = 0;
+
+    for (const buyer of clubs) {
+      if (moves >= 10) break;
+      const budget = Number(state.aiBudgets[buyer.id]) || 0;
+      if (budget < 8000000) continue;
+      const squad = state.players.filter(p => p.clubId === buyer.id && !p.loanFrom);
+      if (squad.length < 18 || squad.length >= 26) continue;
+      const avg = squad.reduce((a, p) => a + p.overall, 0) / Math.max(1, squad.length);
+
+      let best = null;
+      let bestSeller = null;
+      for (const seller of clubs) {
+        if (seller.id === buyer.id) continue;
+        const sellerSquad = state.players.filter(p => p.clubId === seller.id && !p.loanFrom);
+        if (sellerSquad.length <= 18) continue;
+        for (const p of sellerSquad) {
+          if (p.joinedSeason === state.season) continue;
+          if (p.age > 31 || p.overall <= avg + 3) continue;
+          if (p.value > budget * 0.45) continue;
+          if (!best || p.overall > best.overall || (p.overall === best.overall && p.value < best.value)) {
+            best = p;
+            bestSeller = seller;
+          }
+        }
+      }
+      if (!best || !bestSeller) continue;
+
+      const fee = best.value;
+      state.aiBudgets[buyer.id] = budget - fee;
+      state.aiBudgets[bestSeller.id] = (Number(state.aiBudgets[bestSeller.id]) || 0) + fee;
+      best.clubId = buyer.id;
+      best.joinedSeason = state.season;
+      best.contract = Math.max(2, Number(best.contract) || 2);
+      best.morale = 72;
+      moves += 1;
+    }
+
+    if (moves > 0) {
+      addNews(state, 'Marché des clubs IA',
+        moves + ' transfert' + (moves > 1 ? 's' : '') + ' entre clubs pendant la fenêtre de transferts.', 'info');
+    }
+    return moves;
   }
 
   function marketAvailability(p, state, listed) {
@@ -3651,6 +3729,7 @@
     const cal = ensureCalendar(state);
     cal.windows.forEach(w => {
       if (before < w.open && state.date >= w.open) {
+        runAiTransfers(state);
         state.market = generateMarket(state);
         const pendingForWindow = (state.offers || []).filter(o => o.status === 'pending' && o.window === w.label).length;
         if (pendingForWindow < 2) generateIncomingOffers(state, w);
@@ -3874,7 +3953,7 @@
     leagueZone, leagueLegend,
     marketList, generateMarket, marketEntryFor,
     transferValueFor, wageDemandFor, wageBill, ensureWageBudget, loanCount,
-    makeTransferOffer, makeLoanOffer, signFreeAgent, generateSaleOffers, acceptSaleOffer, processLoans,
+    makeTransferOffer, makeLoanOffer, signFreeAgent, generateSaleOffers, acceptSaleOffer, processLoans, pendingLoanOptions,
     doTraining, facilityCost, upgradeFacility,
     addNews, unreadCount, markNewsRead,
     save, load, clearSave

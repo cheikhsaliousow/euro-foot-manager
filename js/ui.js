@@ -1134,6 +1134,46 @@ let matchLiveHalfTimer = null;
     }
   }
 
+  function openLoanOptions() {
+    const options = E.pendingLoanOptions(state);
+    if (!options.length) return false;
+    const rows = options.map(o => {
+      const checked = o.overall >= 76 && o.affordable && E.squadOf(state).length < 25;
+      return '<label class="flex items-center gap-2.5 py-2.5 border-b border-slate-100 last:border-0 cursor-pointer">' +
+        '<input type="checkbox" data-loan-option-pid="' + o.pid + '" ' + (checked ? 'checked' : '') + ' class="w-4 h-4 accent-emerald-600">' +
+        '<span class="min-w-0 flex-1"><span class="block text-[11px] font-semibold text-slate-900">' + esc(o.name) + '</span>' +
+        '<span class="block text-[8.5px] text-slate-500">' + o.age + ' ans · ' + esc(D.ROLE_NAMES[o.pos]) + ' · ' + o.overall + ' OVR</span></span>' +
+        '<span class="text-[10.5px] font-bold tabular-nums ' + (o.affordable ? 'text-slate-900' : 'text-rose-600') + '">' + money(o.fee) + '</span>' +
+        '</label>';
+    }).join('');
+    $('#loan-options-modal-card').innerHTML =
+      '<div class="p-5 border-b border-slate-100"><div class="flex items-start justify-between gap-3"><div>' +
+        '<p class="text-[9px] font-bold uppercase tracking-[.16em] text-emerald-700">Fin de saison</p>' +
+        '<h3 class="text-[18px] font-bold text-slate-900 mt-1">Options d\'achat</h3>' +
+        '<p class="text-[10px] text-slate-500 mt-0.5">Choisis les joueurs à conserver. Les autres retournent dans leur club.</p>' +
+      '</div><button type="button" data-action="loan-options-close" class="w-8 h-8 rounded-full grid place-items-center hover:bg-slate-100" aria-label="Fermer"><i data-lucide="x" class="w-4 h-4 text-slate-500"></i></button></div></div>' +
+      '<div class="p-5"><div class="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 mb-3 text-[9.5px] text-slate-600">' +
+        'Budget : <b class="text-slate-900">' + money(state.budget) + '</b> · Effectif : <b class="text-slate-900">' + E.squadOf(state).length + ' / 25</b>' +
+      '</div>' + rows +
+      '<div class="mt-4 flex items-center gap-2"><button type="button" data-action="confirm-loan-options" class="rounded-lg bg-slate-900 hover:bg-slate-800 px-4 py-2.5 text-[11px] font-bold text-white">Lancer la nouvelle saison</button>' +
+      '<button type="button" data-action="loan-options-close" class="rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-4 py-2.5 text-[11px] font-semibold text-slate-700">Annuler</button></div></div>';
+    showModal('loan-options-modal');
+    refreshIcons();
+    return true;
+  }
+
+  function submitLoanOptions() {
+    const decisions = {};
+    document.querySelectorAll('[data-loan-option-pid]').forEach(el => {
+      decisions[String(el.dataset.loanOptionPid)] = !!el.checked;
+    });
+    E.newSeason(state, decisions);
+    E.save(state);
+    hideModal('loan-options-modal');
+    renderCurrent();
+    toast('Nouvelle saison lancée !');
+  }
+
   function openOffer(pid) {
     const entry = E.marketEntryFor(state, pid);
     const p = E.playerById(state, pid);
@@ -4157,7 +4197,10 @@ let matchLiveHalfTimer = null;
             return;
           }
           case 'new-season':
+            if (openLoanOptions()) return;
             E.newSeason(state); E.save(state); renderCurrent(); toast('Nouvelle saison lancée !'); return;
+          case 'loan-options-close': hideModal('loan-options-modal'); return;
+          case 'confirm-loan-options': submitLoanOptions(); return;
           case 'save-now': save(); toast('Partie sauvegardée.'); return;
           case 'toggle-auto-subs':
             state.settings = state.settings || { autoSubs: false };

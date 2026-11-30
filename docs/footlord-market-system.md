@@ -172,9 +172,27 @@ Les jeunes et les joueurs de complément peuvent apparaître en prêt :
 - **obligation d’achat** : possible pour n’importe quel joueur, mais plus chère ;
 - le club peut refuser si la part de salaire ou le prix de l’option est trop faible.
 
-À la fin de la saison, l’obligation est automatiquement levée. L’option est
-levée automatiquement si le joueur est bon et que le budget le permet, sinon
-il retourne dans son club.
+À la fin de la saison, l’obligation est automatiquement levée. Les options
+d’achat sont proposées dans un écran dédié : le joueur coche ceux qu’il veut
+conserver, les autres retournent dans leur club.
+
+### Options d’achat en fin de saison
+
+Quand la saison se termine, un écran « Options d’achat » liste les joueurs
+prêtés avec option. Le joueur peut cocher ceux qu’il conserve. Le budget et la
+limite d’effectif sont affichés. Les obligations sont automatiques.
+
+### Transferts entre clubs IA
+
+À l’ouverture du marché, les clubs IA peuvent acheter des joueurs aux autres
+clubs IA :
+
+- budget propre à chaque club ;
+- maximum 10 transferts par fenêtre ;
+- le club vendeur doit conserver au moins 18 joueurs ;
+- le club acheteur ne dépasse pas 26 joueurs ;
+- les joueurs achetés ne peuvent pas être revendus dans la même fenêtre ;
+- le club utilisateur n’est jamais vendeur ni acheteur dans ces transferts.
 
 ### Agents libres
 
@@ -267,12 +285,25 @@ Test sur 20 000 dossiers de prêt :
 Conclusion : les clauses permettent de recruter des joueurs autrement
 inaccessibles, avec un coût futur maîtrisé. L’option est le meilleur compromis.
 
+### Transferts entre clubs IA
+
+Simulation de 300 ligues sur 8 saisons :
+
+| Modèle | Transferts / saison | Écart-type des forces | Écart top-bas |
+|---|---:|---:|---:|
+| Sans transferts IA | 0 | 5,89 | 22,52 |
+| Avec transferts IA | 19,9 | 5,62 | 21,35 |
+
+Conclusion : des transferts IA modérés ne déséquilibrent pas la ligue. Ils
+réduisent même légèrement l’écart entre le haut et le bas.
+
 ### Décision
 
 - On ne copie pas la jauge de tension FootLord : trop punitive.
 - On garde les contre-offres simples d’EFM.
 - On ajoute une **cadence d’offres IA** pendant le mercato.
 - On ajoute les **clauses de prêt** : simple, option, obligation.
+- On ajoute des **transferts entre clubs IA**, limités et budgétés.
 
 ## 10. Différences avec FootLord
 
@@ -310,11 +341,11 @@ On garde donc la base réelle **des clubs EFM**, et le marché pioche dedans.
 | `tests/market-negotiation-sim.mjs` | test avec suivi des contre-offres |
 | `tests/ai-offers-sim.mjs` | test de la fréquence des offres |
 | `tests/loan-sim.mjs` | test des clauses de prêt |
+| `tests/ai-transfers-sim.mjs` | test des transferts entre clubs IA |
 
 ## 13. Limites
 
 - Le marché ne couvre que le pays de la carrière.
 - Les valeurs/salaires sont ceux d’EFM, pas ceux de FootLord.
 - La tension de négociation n'est pas encore une jauge complète.
-- Les options d’achat sont levées automatiquement, sans choix manuel à la fin de saison.
-- Les clubs IA ne font pas encore de transferts entre eux pendant la saison.
+- Les clubs IA ne font pas encore de prêts entre eux, seulement des transferts.
