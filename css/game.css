@@ -866,6 +866,17 @@ input[type="range"].efm-range::-moz-range-thumb {
   scrollbar-width: thin;
 }
 .modal-panel--match { width: min(560px, calc(100% - 24px)); }
+#scout-modal-card { width: min(760px, calc(100% - 16px)); }
+@media (max-height: 460px) {
+  #scout-modal-card .scout-head { padding: 10px 14px; }
+  #scout-modal-card .scout-title { font-size: 16px; margin-top: 2px; }
+  #scout-modal-card .scout-sub { display: none; }
+  #scout-modal-card .scout-body { padding: 8px 12px 10px; }
+  #scout-modal-card .scout-form label > span { font-size: 7px; margin-bottom: 2px; }
+  #scout-modal-card .scout-form input,
+  #scout-modal-card .scout-form select,
+  #scout-modal-card .scout-form button { padding-top: 3px; padding-bottom: 3px; }
+}
 
 /* ── Toast ────────────────────────────────────────────────── */
 #toast { transition: opacity .18s ease, transform .18s ease; }

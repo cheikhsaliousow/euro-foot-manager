@@ -499,6 +499,21 @@ window.EFM = window.EFM || {};
     AF: 'International'
   };
 
+  let regionNames = null;
+  try { regionNames = new Intl.DisplayNames(['fr'], { type: 'region' }); } catch (e) { regionNames = null; }
+  const nationNameCache = Object.create(null);
+  function nationName(code) {
+    const key = String(code || '').toUpperCase();
+    if (!key) return 'International';
+    if (nationNameCache[key]) return nationNameCache[key];
+    let name = NAT_NAMES[key] || '';
+    if (!name && regionNames) {
+      try { name = regionNames.of(key) || ''; } catch (e) { name = ''; }
+    }
+    nationNameCache[key] = name || key;
+    return nationNameCache[key];
+  }
+
   function hashString(value) {
     let h = 2166136261;
     const text = String(value);
@@ -879,6 +894,32 @@ window.EFM = window.EFM || {};
     return player;
   }
 
+  function buildExternalPlayer(row) {
+    const age = clamp(Number(row.a) || 24, 16, 40);
+    const overall = clamp(Number(row.o) || 40, 40, 95);
+    const bonus = age <= 18 ? 12 : age <= 21 ? 8 : age <= 24 ? 4 : age <= 27 ? 2 : 0;
+    const raw = {
+      id: Number(row.id),
+      n: row.n || 'Joueur',
+      a: age,
+      p: POS_CAT[row.p] ? row.p : 'MC',
+      o: overall,
+      po: clamp(overall + bonus, overall, 95),
+      nat: row.nat || 'AF',
+      nationality: nationName(row.nat),
+      c: clamp(Number(row.c) || 2, 1, 5),
+      h: clamp(Number(row.h) || 180, 155, 210),
+      f: row.f === 'Gauche' ? 'Gauche' : row.f === 'Ambidextre' ? 'Ambidextre' : 'Droit',
+      alt: []
+    };
+    const player = buildFootlordPlayer({ id: '__scout__' }, raw, 0);
+    player.clubId = '__scout__';
+    player.foreignClub = row.t || '';
+    player.foreignLeague = row.l || '';
+    player.foreignLeagueId = row.lg || '';
+    return player;
+  }
+
   function buildFootlordSquad(club, rawList, usedNames) {
     const players = rawList.map((raw, i) => buildFootlordPlayer(club, raw, i));
     const used = new Set();
@@ -1005,8 +1046,8 @@ window.EFM = window.EFM || {};
 
   window.EFM.data = {
     CLUBS, CLUB_BY_ID, LEAGUES: LEAGUE_LIST, LEAGUE_BY_ID, setActiveLeague, activeLeagueOf, leagueClubs, findClub,
-    NAMES, NAT_NAMES, FOREIGN_POOL, POSITIONS, POS_CAT, NAT_FLAGS, ROLE_NAMES, FORMATIONS,
-    makeRng, rnd, pick, generateWorld, buildSquad, buildPlayer, ensureProfile, buildAttributes,
+    NAMES, NAT_NAMES, nationName, FOREIGN_POOL, POSITIONS, POS_CAT, NAT_FLAGS, ROLE_NAMES, FORMATIONS,
+    makeRng, rnd, pick, generateWorld, buildSquad, buildPlayer, buildExternalPlayer, ensureProfile, buildAttributes,
     playerValue, playerWage, personalityLabel, growthLabel, ARCHETYPES, ROSTER_PLAN,
     money, moneyFull, posCategory, ovrClass
   };

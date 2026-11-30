@@ -1,165 +1,218 @@
-# Charger 45 000 joueurs sans casser le jeu
+# Charger 45 622 joueurs sans casser le jeu
 
-## 1. Le problème d’EFM aujourd’hui
+## 1. Le problème
 
-EFM sauvegarde **tous les joueurs dans `localStorage`** :
+EFM sauvegarde la carrière dans `localStorage` :
 
-- sauvegarde actuelle : environ 2,6 Mo ;
-- environ 2 500 joueurs chargés en mémoire ;
-- 45 622 joueurs représenteraient **plusieurs dizaines de Mo** ;
+- sauvegarde actuelle : environ 2,8 Mo ;
+- environ 2 500 à 2 900 joueurs chargés dans la partie ;
+- 45 622 joueurs dans `state.players` représenteraient plusieurs dizaines
+  de Mo ;
 - `localStorage` est limité à quelques Mo selon le navigateur ;
-- charger 45 000 objets dans le tableau `state.players` ralentirait les
-  sauvegardes, les recherches et le rendu.
+- les sauvegardes, recherches et rendus deviendraient lents.
 
-Ce n’est donc pas un problème de données : c’est un problème de **stockage et
-de chargement**.
+Le problème n’est donc pas la taille des données, c’est **où et quand** on les
+charge.
 
 ## 2. Comment FootLord fait
 
-FootLord n’utilise pas un gros JSON chargé en mémoire. Il utilise **SQLite**,
-avec :
+FootLord n’a pas 45 000 joueurs dans un tableau JavaScript. Il utilise SQLite :
 
-- une table `players2` ;
-- des colonnes indexées ;
-- des requêtes paginées (`LIMIT`, `after_id`) ;
-- une base « fixed » pour le datapack et une base « temporaire » pour la
-  carrière ;
-- des écritures par lots de 500 à 1 000 lignes ;
-- des index sur les colonnes utilisées par le marché.
+- table `players2` ;
+- index sur les colonnes du marché ;
+- requêtes paginées (`LIMIT`, `after_id`) ;
+- une base « fixed » pour le datapack et une base temporaire pour la carrière ;
+- écritures par lots de 500 à 1 000 lignes.
 
-Index présents dans FootLord :
+Index principaux :
 
 ```text
-idx_players2_nation_value       (nation_id, temp_value DESC)
-idx_players2_team_id            (team_id)
-idx_players2_loan_team_id       (loan_team_id)
+idx_players2_nation_value          (nation_id, temp_value DESC)
+idx_players2_team_id               (team_id)
+idx_players2_loan_team_id          (loan_team_id)
 idx_players2_transfer_status_value (transfer_status, temp_value DESC)
-idx_players2_loan_status_value  (loan_status, temp_value DESC)
-idx_players2_role_value         (role, temp_value DESC)
-idx_players2_team_retired       (team_id, retired)
+idx_players2_loan_status_value     (loan_status, temp_value DESC)
+idx_players2_role_value            (role, temp_value DESC)
+idx_players2_team_retired          (team_id, retired)
 ```
 
-Le marché ne charge pas 45 000 joueurs : il fait une requête filtrée et ne
-récupère que la page demandée.
+Le marché ne lit que la page demandée : la base fait le travail, pas la
+mémoire du jeu.
 
-## 3. La solution pour EFM : IndexedDB
+## 3. La solution retenue pour EFM : base compacte + index en mémoire
 
-`localStorage` est un simple dictionnaire clé/valeur, sans index, sans requête,
-et avec un quota faible.
+Le chemin mobile n’est pas IndexedDB. C’est un fichier compact de **7,9 Mo**
+(`js/data-footlord-all.js`) chargé **à la demande**, puis indexé une seule fois.
 
-**IndexedDB** est la base de données native du navigateur :
+Pourquoi c’est fiable :
 
-- quota de stockage beaucoup plus grand ;
-- index ;
-- curseurs ;
-- requêtes asynchrones ;
-- persistance après fermeture ;
-- disponible dans Android WebView.
+- rien n’est chargé au démarrage ;
+- rien n’est ajouté à `state.players` ni à la sauvegarde ;
+- le fichier est dans les assets de l’APK, donc disponible hors ligne ;
+- le parsing et l’indexation se font une fois par session ;
+- ensuite, chaque recherche est un simple parcours de tableau trié.
 
-Le prototype est dans :
+### Format compact
 
-- `js/footlord-db.js` ;
-- `js/data-footlord-all.js` ;
-- `tests/footlord-db.html`.
-
-### Structure
-
-Base : `efm-footlord`
-
-Table : `players`
-
-Champs :
+Une ligne = un joueur :
 
 ```text
-id, n (nom), s (nom de famille), sl (nom de famille minuscule),
-a (âge), nat, p (poste), o (note), t (club), tid,
-l (ligue), lg, nation, c (contrat), h, f
+id, n (nom), s (nom de famille), a (âge), nat (code pays),
+p (poste), o (note), t (club), tid, l (ligue), lg (code ligue),
+c (contrat), h (taille), f (pied)
 ```
 
-Index :
+Champs calculés au chargement, jamais sauvegardés :
 
 ```text
-overall      (o)
-role_ovr     (p, o)
-league_ovr   (lg, o)
-nation_ovr   (nation, o)
-surname      (sl)
-name         (nl)
+_pn  nom complet du pays (français, via Intl.DisplayNames)
+_sn  nom normalisé sans accents, pour la recherche
 ```
 
-### Import
+### Index construits en une passe
 
-Les 45 622 joueurs sont importés par lots de 1 000 dans une transaction
-IndexedDB.
+```text
+byOvr      tous les joueurs, triés par note décroissante
+byRole     par poste, déjà triés par note
+byLeague   par code de ligue, déjà triés par note
+byNation   par nationalité, déjà triés par note
+leagues    91 ligues (code + nom) pour le sélecteur
+nations    182 nationalités pour le sélecteur
+```
 
-Résultat mesuré :
+Une seule passe sur `byOvr` remplit les trois maps : les listes sont déjà dans
+le bon ordre, donc pas de tri supplémentaire par groupe.
+
+### Recherche
+
+```text
+pool = byLeague[ligue] || byRole[poste] || byNation[pays] || byOvr
+```
+
+Puis :
+
+- note minimale ;
+- poste ;
+- ligue ;
+- nationalité ;
+- nom, sans tenir compte des accents (`Mbappe` trouve `Mbappé`).
+
+Le parcours s’arrête dès que la page est remplie. Un filtre sans résultat
+parcourt au pire 45 622 lignes, ce qui reste très rapide.
+
+### Pagination
+
+- mobile : **10 résultats par page** ;
+- desktop : **20 résultats par page** ;
+- le bouton « Suivant » est calculé en cherchant un résultat de plus, donc il
+  ne mène pas vers une page vide.
+
+## 4. Mesures réelles
+
+### TECNO KE5 — Android WebView, 800 × 360 CSS, DPR 2
 
 | Mesure | Résultat |
 |---|---:|
-| Joueurs importés | **45 622** |
-| Temps d’import | **7 à 8 secondes** |
-| Stockage IndexedDB | **32,6 Mo** |
-| Quota navigateur | **1,3 Go** |
-| Requête note ≥ 85 | **4,1 ms** |
-| Requête Liga + BU ≥ 80 | **3,7 ms** |
-| Recherche « Mbappé » | **2,0 ms** |
-| Requête Brésil ≥ 75 | **4,5 ms** |
+| Première ouverture du scouting | **2,77 à 2,89 s** |
+| Réouverture (index en cache) | **187 ms** (p50), 227 ms max |
+| 100 recherches visibles | **62,6 ms** en moyenne |
+| p95 des recherches | **75,5 ms** |
+| pire recherche | **93 ms** |
+| Travail JS seul (modal caché) | **20,5 ms** en moyenne |
+| Mémoire JS après GC | **~19 Mo** + 9,4 Mo de stockage |
+| Joueurs | **45 622** |
+| Nationalités | **182** |
+| Ligues | **91** |
 
-Le jeu ne charge donc que la page demandée, pas les 45 000 joueurs.
+La première ouverture paie le chargement du fichier et la construction des
+index. C’est une fois par session. Ensuite, la réouverture et les recherches
+sont immédiates à l’échelle d’un jeu de gestion.
 
-## 4. Pourquoi ça ne bloque pas le jeu
+### Desktop
 
-- L’import se fait **une seule fois**.
-- Les requêtes sont **asynchrones** : l’interface peut afficher un spinner.
-- Seuls les résultats de la page sont convertis en objets EFM.
-- La sauvegarde de carrière ne contient pas les 45 000 joueurs : elle contient
-  l’état de la partie.
-- La base IndexedDB peut être versionnée et reconstruite si le datapack change.
+| Mesure | Résultat |
+|---|---:|
+| Première ouverture | **1,8 s** |
+| Réouverture | **23 ms** |
+| 100 recherches | **12,7 ms** en moyenne |
+| p95 | **20,6 ms** |
 
-## 5. Ce qu’il reste à faire pour l’intégrer au jeu
+## 5. Ce qui est persisté
 
-1. Charger `data-footlord-all.js` au démarrage.
-2. Importer dans IndexedDB si la base est vide.
-3. Ajouter un écran « Scouting monde » :
-   - note minimum ;
-   - poste ;
-   - ligue ;
-   - nationalité ;
-   - nom ;
-   - pagination.
-4. Quand un joueur est choisi :
-   - créer un objet joueur EFM à la volée ;
-   - créer une entrée de marché ;
-   - ouvrir la négociation.
-5. Ne jamais mettre les 45 000 joueurs dans `state.players`.
+Quand le joueur clique sur « Négocier » :
 
-## 6. Différence avec FootLord
+1. EFM cherche d’abord un joueur existant avec le même identifiant FootLord
+   (`...-fl-<id>`) ;
+2. si le joueur existe déjà dans la partie, il est réutilisé : **aucun
+   doublon** ;
+3. s’il est déjà dans le club du joueur, un message l’indique ;
+4. sinon, un joueur EFM est créé à la volée et ajouté à `state.players` ;
+5. une entrée de marché ciblée est créée pour la négociation.
 
-| Point | FootLord | EFM prototype |
-|---|---|---|
-| Stockage | SQLite | IndexedDB |
-| Requêtes | SQL indexé | IndexedDB indexé |
-| Chargement | paginé | paginé |
-| Sauvegarde | base fixe + temporaire | IndexedDB + `localStorage` |
-| Plateforme | Android natif | navigateur + WebView |
+Résultat mesuré après signature de Kylian Mbappé sur mobile :
 
-Le principe est le même : **base indexée + requêtes paginées + cache de page**.
-On ne copie pas SQLite dans le navigateur, on utilise l’équivalent natif :
-IndexedDB.
+| Élément | Valeur |
+|---|---:|
+| Sauvegarde avant | 2 836 992 octets |
+| Sauvegarde après | 2 838 359 octets |
+| Augmentation | **+1,4 Ko** |
+| Effectif | 24 → 25 |
+| Budget | 49 M€ → 20,4 M€ |
 
-## 7. Limites
+La sauvegarde ne contient donc qu’un joueur et une entrée de marché, pas les
+45 622 lignes.
 
-- L’import initial prend 7 à 8 secondes.
-- IndexedDB peut être vidé par le navigateur si le stockage est très bas.
-- Il faut versionner la base quand le datapack change.
-- Les 45 000 joueurs ne sont pas encore branchés au marché du jeu.
-- Les attributs détaillés restent générés à la volée.
+## 6. Fiabilité testée
 
-## 8. Fichiers
+| Cas | Résultat |
+|---|---|
+| Fichier de données absent | Carte « Base indisponible », pas de crash |
+| Fichier restauré puis nouvelle tentative | Rechargement réussi, 45 622 joueurs |
+| Deux négociations du même joueur | 1 seul joueur, 1 seule entrée de marché |
+| Joueur déjà présent dans la partie | Réutilisé, aucun doublon |
+| Joueur déjà dans l’effectif | Message, pas de transfert |
+| Nom sans accent (`mbappe`, `vinicius`) | Trouve `Mbappé`, `Vinícius` |
+| 100 recherches consécutives | Stable, pas de fuite visible |
+| 20 ouvertures/fermetures | 187 ms p50, DOM stable |
+| Rechargement de l’app après signature | Joueur et budget conservés |
+| Ancienne carrière (joueurs fictifs) | Le scouting fonctionne, sans casser la save |
+
+## 7. Pourquoi pas IndexedDB sur mobile
+
+Le prototype IndexedDB est conservé (`js/footlord-db.js`,
+`tests/footlord-db.html`) et il fonctionne :
+
+- 45 622 joueurs importés ;
+- 7 à 8 s sur desktop ;
+- 32,6 Mo de stockage ;
+- requêtes indexées en 2 à 5 ms.
+
+Mais sur le téléphone, l’import initial a été mesuré à **plus de 30 secondes**
+(14 000 joueurs après 11 s), avec un stockage dupliqué. Ce n’est pas acceptable
+pour une première ouverture.
+
+Décision :
+
+- **mémoire + index** = chemin mobile ;
+- **IndexedDB** = prototype, outil de test, cache optionnel futur ;
+- jamais d’import IndexedDB bloquant au démarrage.
+
+## 8. Limites
+
+- La première ouverture coûte 2,8 s sur le téléphone de test.
+- Le fichier de 7,9 Mo augmente la taille de l’APK.
+- Les index vivent en mémoire (~28 Mo au total avec le jeu).
+- Les attributs détaillés sont générés à la volée lors de la signature.
+- Une ancienne carrière garde ses joueurs fictifs ; les vrais joueurs arrivant
+  par le scouting sont ajoutés proprement.
+
+## 9. Fichiers
 
 | Fichier | Rôle |
 |---|---|
-| `js/data-footlord-all.js` | 45 622 joueurs compactés |
-| `js/footlord-db.js` | wrapper IndexedDB |
-| `tests/footlord-db.html` | page de test import/recherche |
-| `docs/footlord-45k-architecture.md` | ce document |
+| `js/data-footlord-all.js` | 45 622 joueurs, format compact (7,9 Mo) |
+| `js/ui.js` | scouting, index, filtres, pagination, négociation |
+| `js/data.js` | `buildExternalPlayer`, noms de pays, joueur EFM à la volée |
+| `js/footlord-db.js` | prototype IndexedDB (optionnel) |
+| `tests/footlord-db.html` | test d’import/recherche IndexedDB |
+| `docs/footlord-market-system.md` | mécaniques du marché et du scouting |

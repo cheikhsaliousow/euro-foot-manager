@@ -213,6 +213,41 @@ L’onglet Transferts propose maintenant :
 - nationalité ;
 - tri par note, potentiel, prix, âge ou valeur.
 
+### Scouting monde (45 622 joueurs)
+
+L’écran Transferts contient un bouton **« Scouting monde »**. Il ouvre la base
+FootLord complète sans la charger au démarrage :
+
+- 45 622 joueurs ;
+- 182 nationalités ;
+- 91 ligues ;
+- chargement à la demande, une seule fois par session ;
+- aucune ligne ajoutée à la sauvegarde tant que le joueur ne clique pas sur
+  « Négocier ».
+
+Filtres :
+
+- nom, **insensible aux accents** (`mbappe` trouve `Mbappé`) ;
+- note minimum ;
+- poste ;
+- ligue (liste des 91 ligues) ;
+- nationalité (liste des 182 pays) ;
+- pagination : 10 résultats sur mobile, 20 sur desktop.
+
+La nationalité filtre désormais la **vraie nationalité du joueur**, pas le pays
+de sa ligue. Un Brésilien de Liga est bien trouvé avec le filtre « Brésil ».
+
+Quand un joueur est négocié :
+
+- si son identifiant FootLord existe déjà dans la partie, EFM réutilise le
+  joueur existant (aucun doublon) ;
+- s’il est déjà dans l’effectif du joueur, un message le signale ;
+- sinon, un joueur EFM est créé à la volée ;
+- une entrée de marché ciblée est ajoutée pour la négociation.
+
+Les performances, la mémoire et les tests de fiabilité sont détaillés dans
+`docs/footlord-45k-architecture.md`.
+
 ### Offres entrantes
 
 EFM conserve ses offres entrantes pour les joueurs du club. Elles sont
@@ -309,8 +344,8 @@ réduisent même légèrement l’écart entre le haut et le bas.
 
 | Point | FootLord | EFM |
 |---|---|---|
-| Base | 45 622 joueurs, 1 475 clubs | 8 965 joueurs, 360 clubs |
-| Portée | Monde entier | Pays de la carrière |
+| Base | 45 622 joueurs, 1 475 clubs | 8 965 joueurs importés, 360 clubs + 45 622 via le scouting |
+| Portée | Monde entier | Pays de la carrière + monde entier via le scouting |
 | Prix | Valeur FootLord | Valeur EFM (budgets plus petits) |
 | Salaire | Formule FootLord | Formule EFM |
 | Tension | Jauge complète | Négociation simple |

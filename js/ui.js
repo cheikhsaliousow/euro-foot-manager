@@ -1012,6 +1012,11 @@ let matchLiveHalfTimer = null;
   let marketName = '';
   let marketClub = 'all';
   let marketSort = 'ovr';
+  const SCOUT_DATA_SRC = 'js/data-footlord-all.js?v=20261130';
+  let scoutRows = [];
+  let scoutPage = 0;
+  let scoutLoading = false;
+  let scoutIndex = null;
   const MARKET_PER_PAGE = 24;
   let offerPid = null;
   let salePid = null;
@@ -1174,6 +1179,257 @@ let matchLiveHalfTimer = null;
     toast('Nouvelle saison lancée !');
   }
 
+  let scoutScriptPromise = null;
+
+  function loadScriptOnce(src) {
+    if (scoutScriptPromise) return scoutScriptPromise;
+    scoutScriptPromise = new Promise((resolve, reject) => {
+      if (document.querySelector('script[data-efm-src="' + src + '"]')) { resolve(); return; }
+      const s = document.createElement('script');
+      s.src = src;
+      s.dataset.efmSrc = src;
+      s.onload = () => resolve();
+      s.onerror = () => {
+        s.remove();
+        scoutScriptPromise = null;
+        reject(new Error('Impossible de charger ' + src));
+      };
+      document.head.appendChild(s);
+    });
+    return scoutScriptPromise;
+  }
+
+  function scoutLoadingCard(text, pct) {
+    $('#scout-modal-card').innerHTML =
+      '<div class="p-6"><p class="text-[9px] font-bold uppercase tracking-[.16em] text-emerald-700">Scouting monde</p>' +
+      '<h3 class="text-[20px] font-bold text-slate-900 mt-1">Base FootLord</h3>' +
+      '<p class="text-[11px] text-slate-500 mt-1">' + esc(text) + '</p>' +
+      '<div class="mt-4 h-2 rounded-full bg-slate-100 overflow-hidden"><div class="h-full bg-emerald-500 transition-all" style="width:' + Math.max(2, Math.min(100, pct || 0)) + '%"></div></div>' +
+      '<p class="text-[9px] text-slate-400 mt-2">45 622 joueurs · base locale · chargement unique</p></div>';
+  }
+
+  function scoutNorm(value) {
+    return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  }
+
+  function buildScoutIndex(rows) {
+    const byRole = new Map();
+    const byLeague = new Map();
+    const byNation = new Map();
+    const leagues = [];
+    const leagueSeen = new Set();
+    const nationSeen = new Set();
+    const byOvr = rows.slice().sort((a, b) => b.o - a.o);
+    for (const row of rows) {
+      row._pn = D.nationName(row.nat);
+      row._sn = scoutNorm(row.n);
+      if (!leagueSeen.has(row.lg)) {
+        leagueSeen.add(row.lg);
+        leagues.push({ code: row.lg, name: row.l });
+      }
+      nationSeen.add(row._pn);
+    }
+    for (const row of byOvr) {
+      if (!byRole.has(row.p)) byRole.set(row.p, []);
+      byRole.get(row.p).push(row);
+      if (!byLeague.has(row.lg)) byLeague.set(row.lg, []);
+      byLeague.get(row.lg).push(row);
+      if (!byNation.has(row._pn)) byNation.set(row._pn, []);
+      byNation.get(row._pn).push(row);
+    }
+    leagues.sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+    const nations = Array.from(nationSeen).sort((a, b) => a.localeCompare(b, 'fr'));
+    return { byRole, byLeague, byNation, byOvr, leagues, nations, total: rows.length };
+  }
+
+  function scoutPageSize() {
+    return window.innerWidth < 900 ? 10 : 20;
+  }
+
+  async function ensureScoutDB() {
+    scoutLoadingCard('Chargement de la base mondiale…', 20);
+    if (!window.FOOTLORD_ALL) {
+      await loadScriptOnce(SCOUT_DATA_SRC);
+    }
+    if (!window.FOOTLORD_ALL || !window.FOOTLORD_ALL.length) {
+      const stale = document.querySelector('script[data-efm-src="' + SCOUT_DATA_SRC + '"]');
+      if (stale) stale.remove();
+      scoutScriptPromise = null;
+      throw new Error('Fichier joueurs introuvable.');
+    }
+    if (!scoutIndex) {
+      scoutLoadingCard('Indexation des 45 622 joueurs…', 55);
+      await new Promise(resolve => setTimeout(resolve, 16));
+      scoutIndex = buildScoutIndex(window.FOOTLORD_ALL);
+      scoutLoadingCard('Classement par note, poste et nationalité…', 80);
+      await new Promise(resolve => setTimeout(resolve, 16));
+    }
+    return { count: scoutIndex.total };
+  }
+
+  function scoutSearchRows(filters, page) {
+    const f = filters || {};
+    const minOvr = Number(f.minOvr) || 0;
+    const role = f.role && f.role !== 'all' ? f.role : '';
+    const league = String(f.league || '').trim();
+    const nation = String(f.nation || '').trim();
+    const name = scoutNorm(f.name).trim();
+    let pool = scoutIndex.byOvr;
+    if (league && scoutIndex.byLeague.has(league)) pool = scoutIndex.byLeague.get(league);
+    else if (role && scoutIndex.byRole.has(role)) pool = scoutIndex.byRole.get(role);
+    else if (nation && scoutIndex.byNation.has(nation)) pool = scoutIndex.byNation.get(nation);
+    const out = [];
+    const limit = scoutPageSize();
+    const offset = Math.max(0, page) * limit;
+    let matched = 0;
+    let hasMore = false;
+    for (const row of pool) {
+      if (row.o < minOvr) break;
+      if (role && row.p !== role) continue;
+      if (league && row.lg !== league) continue;
+      if (nation && row._pn !== nation) continue;
+      if (name && !row._sn.includes(name)) continue;
+      if (matched < offset) { matched += 1; continue; }
+      if (out.length >= limit) { hasMore = true; break; }
+      out.push(row);
+      matched += 1;
+    }
+    return { rows: out, hasMore };
+  }
+
+  function scoutShell() {
+    const roleOptions = ['GK','DC','DD','DG','MDF','MC','MOC','AD','AG','BU'];
+    const leagueOptions = scoutIndex.leagues
+      .map(l => '<option value="' + esc(l.code) + '">' + esc(l.name) + '</option>')
+      .join('');
+    const nationOptions = scoutIndex.nations
+      .map(n => '<option value="' + esc(n) + '">' + esc(n) + '</option>')
+      .join('');
+    $('#scout-modal-card').innerHTML =
+      '<div class="scout-head p-5 border-b border-slate-100"><div class="flex items-start justify-between gap-3"><div>' +
+        '<p class="text-[9px] font-bold uppercase tracking-[.16em] text-emerald-700">Scouting monde</p>' +
+        '<h3 class="scout-title text-[20px] font-bold text-slate-900 mt-1">Base FootLord</h3>' +
+        '<p class="scout-sub text-[10px] text-slate-500 mt-0.5">45 622 joueurs · recherche indexée · seuls les résultats sont chargés</p>' +
+      '</div><button type="button" data-action="scout-close" class="w-8 h-8 rounded-full grid place-items-center hover:bg-slate-100" aria-label="Fermer"><i data-lucide="x" class="w-4 h-4 text-slate-500"></i></button></div></div>' +
+      '<div class="scout-body p-4">' +
+        '<div class="scout-form grid grid-cols-2 md:grid-cols-3 gap-2">' +
+          '<label class="block"><span class="block text-[8px] uppercase tracking-wider text-slate-400 font-semibold mb-1">Nom</span><input id="scout-name" class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px]" placeholder="Mbappé…"></label>' +
+          '<label class="block"><span class="block text-[8px] uppercase tracking-wider text-slate-400 font-semibold mb-1">Note min</span><input id="scout-min" type="number" value="70" class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px]"></label>' +
+          '<label class="block"><span class="block text-[8px] uppercase tracking-wider text-slate-400 font-semibold mb-1">Rôle</span><select id="scout-role" class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px]"><option value="all">Tous</option>' + roleOptions.map(r => '<option>' + r + '</option>').join('') + '</select></label>' +
+          '<label class="block"><span class="block text-[8px] uppercase tracking-wider text-slate-400 font-semibold mb-1">Ligue</span><select id="scout-league" class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px]"><option value="">Toutes ligues</option>' + leagueOptions + '</select></label>' +
+          '<label class="block"><span class="block text-[8px] uppercase tracking-wider text-slate-400 font-semibold mb-1">Nationalité</span><select id="scout-nation" class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px]"><option value="">Toutes nations</option>' + nationOptions + '</select></label>' +
+          '<label class="block"><span class="block text-[8px] uppercase tracking-wider text-slate-400 font-semibold mb-1">&nbsp;</span><button type="button" data-action="scout-search" class="w-full rounded-lg bg-slate-900 px-3 py-1.5 text-[10px] font-bold text-white">Rechercher</button></label>' +
+        '</div>' +
+        '<div id="scout-info" class="mt-2 text-[9.5px] text-slate-500"></div>' +
+        '<div id="scout-results" class="mt-2"></div>' +
+        '<div id="scout-pager" class="mt-3 flex items-center justify-between gap-2"></div>' +
+      '</div>';
+    const nameInput = $('#scout-name');
+    if (nameInput) {
+      nameInput.addEventListener('keydown', event => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          runScoutSearch(0);
+        }
+      });
+    }
+    refreshIcons();
+  }
+
+  async function runScoutSearch(page) {
+    if (scoutLoading) return;
+    scoutLoading = true;
+    const filters = {
+      name: ($('#scout-name') || {}).value || '',
+      minOvr: Number(($('#scout-min') || {}).value) || 0,
+      role: ($('#scout-role') || {}).value || 'all',
+      league: ($('#scout-league') || {}).value || '',
+      nation: ($('#scout-nation') || {}).value || ''
+    };
+    scoutPage = Math.max(0, Number(page) || 0);
+    try {
+      const result = scoutSearchRows(filters, scoutPage);
+      const rows = result.rows;
+      scoutRows = rows;
+      $('#scout-info').textContent = rows.length
+        ? rows.length + ' résultat' + (rows.length > 1 ? 's' : '') + ' · page ' + (scoutPage + 1)
+        : 'Aucun joueur trouvé.';
+      $('#scout-results').innerHTML = rows.map((row, index) => {
+        const p = D.buildExternalPlayer(row);
+        const price = Math.max(10000, Math.round(E.transferValueFor(p) * 1.2 / 10000) * 10000);
+        return '<div class="flex items-center gap-2.5 py-2 border-b border-slate-100 last:border-0">' +
+          ovrBadge(row.o) +
+          '<div class="min-w-0 flex-1"><p class="text-[11px] font-semibold text-slate-900 truncate">' + esc(row.n) + '</p>' +
+          '<p class="text-[8.5px] text-slate-500">' + row.a + ' ans · ' + row.p + ' · ' + esc(row.t) + ' · ' + esc(row.l) + '</p></div>' +
+          '<div class="text-right"><p class="text-[10px] font-bold text-slate-900">' + money(price) + '</p>' +
+          '<button type="button" data-action="scout-offer" data-scout-index="' + index + '" class="mt-1 rounded-lg bg-slate-900 px-2.5 py-1.5 text-[8.5px] font-bold text-white">Négocier</button></div>' +
+          '</div>';
+      }).join('');
+      $('#scout-pager').innerHTML =
+        '<button type="button" data-action="scout-page" data-page="' + Math.max(0, scoutPage - 1) + '" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[9px] font-semibold ' + (scoutPage === 0 ? 'opacity-40' : '') + '" ' + (scoutPage === 0 ? 'disabled' : '') + '>Précédent</button>' +
+        '<span class="text-[9px] text-slate-400">' + scoutRows.length + ' par page</span>' +
+        '<button type="button" data-action="scout-page" data-page="' + (scoutPage + 1) + '" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[9px] font-semibold ' + (result.hasMore ? '' : 'opacity-40') + '" ' + (result.hasMore ? '' : 'disabled') + '>Suivant</button>';
+    } catch (e) {
+      $('#scout-info').innerHTML = '<span class="text-rose-600">Erreur : ' + esc(String(e && e.message || e)) + '</span>';
+    } finally {
+      scoutLoading = false;
+    }
+  }
+
+  async function openScout() {
+    showModal('scout-modal');
+    scoutLoadingCard('Préparation de la base mondiale…', 2);
+    try {
+      await ensureScoutDB();
+      scoutShell();
+      await runScoutSearch(0);
+    } catch (e) {
+      $('#scout-modal-card').innerHTML =
+        '<div class="p-6"><p class="text-[9px] font-bold uppercase tracking-[.16em] text-rose-600">Scouting monde</p>' +
+        '<h3 class="text-[18px] font-bold text-slate-900 mt-1">Base indisponible</h3>' +
+        '<p class="text-[11px] text-slate-500 mt-1">' + esc(String(e && e.message || e)) + '</p>' +
+        '<button type="button" data-action="scout-close" class="mt-4 rounded-lg bg-slate-900 px-4 py-2 text-[10px] font-bold text-white">Fermer</button></div>';
+    }
+  }
+
+  function basePlayerFor(row) {
+    const suffix = '-fl-' + row.id;
+    for (const player of state.players) {
+      if (player.id && player.id.endsWith(suffix)) return player;
+    }
+    return null;
+  }
+
+  function openScoutOffer(index) {
+    const row = scoutRows[index];
+    if (!row) return;
+    let p = basePlayerFor(row);
+    if (p && p.clubId === state.clubId) {
+      toast('Ce joueur est déjà dans votre effectif.', 'warn');
+      return;
+    }
+    if (!p) {
+      p = E.playerById(state, '__scout__-fl-' + row.id);
+      if (!p) {
+        p = D.buildExternalPlayer(row);
+        state.players.push(p);
+      }
+    }
+    if (!state.market.some(m => m.pid === p.id)) {
+      const price = p.clubId === '__free__' ? 0 : Math.max(10000, Math.round(E.transferValueFor(p) * 1.2 / 10000) * 10000);
+      state.market.push({
+        pid: p.id,
+        clubId: p.clubId,
+        kind: p.clubId === '__free__' ? 'free' : 'transfer',
+        price,
+        listed: false,
+        foreign: !clubOf(p.clubId)
+      });
+    }
+    hideModal('scout-modal');
+    openOffer(p.id);
+  }
+
   function openOffer(pid) {
     const entry = E.marketEntryFor(state, pid);
     const p = E.playerById(state, pid);
@@ -1181,6 +1437,7 @@ let matchLiveHalfTimer = null;
     offerPid = pid;
     const kind = entry.kind || 'transfer';
     const club = p.clubId === '__free__' ? null : clubOf(p.clubId);
+    const clubName = p.foreignClub || (club ? club.name : null);
     const demand = E.wageDemandFor(state, p);
     const years = p.age >= 30 ? 2 : 4;
     const kindLabel = kind === 'loan' ? 'Prêt' : kind === 'free' ? 'Agent libre' : 'Transfert';
@@ -1224,7 +1481,7 @@ let matchLiveHalfTimer = null;
       '<div class="p-5 border-b border-slate-100"><div class="flex items-start justify-between gap-3">' +
         '<div><p class="text-[9px] font-bold uppercase tracking-[.16em] text-emerald-700">' + (kind === 'loan' ? 'Négociation de prêt' : kind === 'free' ? 'Signature d\'un agent libre' : 'Négociation de transfert') + '</p>' +
           '<h3 class="text-[18px] font-bold text-slate-900 mt-1">' + esc(p.name) + '</h3>' +
-          '<p class="text-[10px] text-slate-500 mt-0.5">' + (club ? esc(club.name) + ' · ' : '') + p.age + ' ans · ' + esc(D.ROLE_NAMES[p.pos]) + ' · ' + p.overall + ' OVR · contrat ' + p.contract + ' an' + (p.contract > 1 ? 's' : '') + '</p></div>' +
+          '<p class="text-[10px] text-slate-500 mt-0.5">' + (clubName ? esc(clubName) + ' · ' : '') + p.age + ' ans · ' + esc(D.ROLE_NAMES[p.pos]) + ' · ' + p.overall + ' OVR · contrat ' + p.contract + ' an' + (p.contract > 1 ? 's' : '') + '</p></div>' +
         '<button type="button" data-action="offer-close" class="w-8 h-8 rounded-full grid place-items-center hover:bg-slate-100" aria-label="Fermer"><i data-lucide="x" class="w-4 h-4 text-slate-500"></i></button>' +
       '</div></div>' +
       '<div class="p-5">' +
@@ -1536,6 +1793,7 @@ let matchLiveHalfTimer = null;
       const p = m.player;
       const kind = m.kind || 'transfer';
       const from = p.clubId === '__free__' ? null : clubOf(p.clubId);
+      const fromName = p.foreignClub || (from ? from.name : '');
       const demand = E.wageDemandFor(state, p);
       const kindBadge = '<span class="chip-stat ' + (kind === 'loan' ? 'bg-blue-50 text-blue-700' : kind === 'free' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600') + '">' + (kind === 'loan' ? 'Prêt' : kind === 'free' ? 'Libre' : 'Transfert') + '</span>' +
         (m.listed ? '<span class="chip-stat bg-amber-50 text-amber-700">Listé</span>' : '');
@@ -1547,7 +1805,7 @@ let matchLiveHalfTimer = null;
           '<div class="min-w-0 flex-1"><p class="text-[11.5px] font-semibold text-slate-900 truncate">' + esc(p.name) + '</p><p class="text-[8.5px] text-slate-500">' + natLabel(p.nat) + ' · ' + p.age + ' ans · ' + D.ROLE_NAMES[p.pos] + ' · ' + contractLabel + '</p></div>' +
           posBadge(p.pos) +
         '</div>' +
-        '<div class="mt-2 flex items-center gap-1.5 text-[8.5px] text-slate-500">' + (from ? crest(from, 'xs') + '<span class="truncate">' + esc(from.name) + '</span>' : '<span class="chip-stat bg-emerald-50 text-emerald-700">Agent libre</span>') + '<span class="ml-auto">' + kindBadge + '</span></div>' +
+        '<div class="mt-2 flex items-center gap-1.5 text-[8.5px] text-slate-500">' + (from ? crest(from, 'xs') + '<span class="truncate">' + esc(from.name) + '</span>' : fromName ? '<span class="truncate">' + esc(fromName) + '</span>' : '<span class="chip-stat bg-emerald-50 text-emerald-700">Agent libre</span>') + '<span class="ml-auto">' + kindBadge + '</span></div>' +
         '<div class="mt-2.5 flex items-end justify-between gap-2"><div>' +
           '<p class="text-[8px] uppercase tracking-wider text-slate-400 font-semibold">' + (kind === 'loan' ? 'Indemnité' : kind === 'free' ? 'Contrat' : 'Prix') + '</p>' +
           '<p class="text-[12px] font-bold text-slate-900 tabular-nums">' + priceLabel + '</p>' +
@@ -1575,6 +1833,7 @@ let matchLiveHalfTimer = null;
         '<span class="chip-stat bg-slate-100 text-slate-600">Salaires : ' + money(wageBill) + ' / ' + money(wageBudget) + ' / sem</span>' +
         '<span class="chip-stat bg-slate-100 text-slate-600">' + E.squadOf(state).length + ' / 25 joueurs</span>' +
         '<span class="chip-stat bg-slate-100 text-slate-600">Prêts : ' + E.loanCount(state) + ' / 3</span>' +
+        '<button type="button" data-action="open-scout" class="chip-stat bg-emerald-600 text-white hover:bg-emerald-700"><i data-lucide="globe-2" class="w-3.5 h-3.5"></i> Scouting monde</button>' +
       '</div><span class="chip-stat bg-slate-100 text-slate-600"><i data-lucide="users" class="w-3.5 h-3.5"></i> ' + all.length + ' joueurs suivis</span></div>' +
       filterBar +
       filterPanel +
@@ -4032,6 +4291,11 @@ let matchLiveHalfTimer = null;
           case 'stop-time': stopAdvance(); return;
           case 'market-filter': marketFilter = actionEl.dataset.tab; marketPage = 0; renderCurrent(); return;
           case 'market-page': marketPage = Number(actionEl.dataset.page) || 0; renderCurrent(); return;
+          case 'open-scout': openScout(); return;
+          case 'scout-close': hideModal('scout-modal'); return;
+          case 'scout-search': runScoutSearch(0); return;
+          case 'scout-page': runScoutSearch(Number(actionEl.dataset.page) || 0); return;
+          case 'scout-offer': openScoutOffer(Number(actionEl.dataset.scoutIndex)); return;
           case 'market-reset-filters':
             marketFilter = 'all'; marketPos = 'all'; marketAge = 'all'; marketOvr = 'all'; marketPot = 'all';
             marketContract = 'all'; marketNat = 'all'; marketClub = 'all'; marketName = ''; marketSort = 'ovr'; marketPage = 0;

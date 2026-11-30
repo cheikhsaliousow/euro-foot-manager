@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   const DB_NAME = 'efm-footlord';
-  const DB_VERSION = 8;
+  const DB_VERSION = 9;
   const STORE = 'players';
   let dbPromise = null;
 
@@ -25,6 +25,7 @@
           if (!keep.has(name)) store.deleteIndex(name);
           else if (name === 'surname' && store.index(name).keyPath !== 'sl') store.deleteIndex(name);
           else if (name === 'name' && store.index(name).keyPath !== 'nl') store.deleteIndex(name);
+          else if (name === 'nation_ovr' && JSON.stringify(store.index(name).keyPath) !== JSON.stringify(['pn', 'o'])) store.deleteIndex(name);
         }
         const add = (name, keyPath) => {
           if (!store.indexNames.contains(name)) store.createIndex(name, keyPath, { unique: false });
@@ -32,7 +33,7 @@
         add('overall', 'o');
         add('role_ovr', ['p', 'o']);
         add('league_ovr', ['lg', 'o']);
-        add('nation_ovr', ['nation', 'o']);
+        add('nation_ovr', ['pn', 'o']);
         add('surname', 'sl');
         add('name', 'nl');
       };
@@ -85,6 +86,7 @@
       for (const row of slice) {
         row.sl = String(row.s || '').toLowerCase();
         row.nl = String(row.n || '').toLowerCase();
+        if (!row.pn) row.pn = window.EFM && window.EFM.data ? window.EFM.data.nationName(row.nat) : (row.nat || '');
         store.put(row);
       }
       await txDone(tx);
@@ -107,6 +109,22 @@
     });
   }
 
+  function collectLimited(source, range, direction, match, max) {
+    return new Promise((resolve, reject) => {
+      const out = [];
+      const req = source.openCursor(range, direction);
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (!cursor) { resolve(out); return; }
+        const row = cursor.value;
+        if (match(row)) out.push(row);
+        if (out.length >= max) { resolve(out); return; }
+        cursor.continue();
+      };
+      req.onerror = () => reject(req.error);
+    });
+  }
+
   async function search(filters) {
     const f = filters || {};
     const db = await open();
@@ -120,7 +138,7 @@
       && row.a >= minAge && row.a <= maxAge
       && (!f.role || f.role === 'all' || row.p === f.role)
       && (!f.league || f.league === 'all' || row.lg === f.league)
-      && (!f.nation || f.nation === 'all' || row.nation === f.nation);
+      && (!f.nation || f.nation === 'all' || row.pn === f.nation);
 
     const tx = db.transaction(STORE, 'readonly');
     const store = tx.objectStore(STORE);
@@ -154,8 +172,8 @@
       source = store.index('overall');
       range = IDBKeyRange.bound(minOvr, 99.9);
     }
-    const rows = await collect(source, range, 'prev');
-    return rows.filter(match).slice(offset, offset + limit);
+    const rows = await collectLimited(source, range, 'prev', match, offset + limit);
+    return rows.slice(offset, offset + limit);
   }
 
   async function getById(id) {
