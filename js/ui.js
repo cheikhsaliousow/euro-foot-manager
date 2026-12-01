@@ -4353,27 +4353,31 @@ let matchLiveHalfTimer = null;
         '</div>' +
         '<div class="ml-poss-live"><i id="ml-poss-h" style="background:' + (home.c1 || '#0f172a') + '"></i><i id="ml-poss-a" style="background:' + (away.c1 || '#94a3b8') + '"></i></div>' +
         '<div class="ml-bar"><span id="ml-bar"></span></div>' +
-        '<div class="ml-tabs">' +
-          '<button type="button" class="ml-tab is-on" data-ml-tab="feed">Fil du match<span class="ml-tab__dot hidden" id="ml-feed-dot"></span></button>' +
-          '<button type="button" class="ml-tab" data-ml-tab="stats">Statistiques</button>' +
-          '<button type="button" class="ml-tab" data-ml-tab="lineups">Compositions</button>' +
-          '<button type="button" class="ml-tab" data-ml-tab="tactics">Tactique</button>' +
-          '<button type="button" class="ml-tab hidden" data-ml-tab="notes" id="ml-tab-notes">Notes</button>' +
-        '</div>' +
       '</div>' +
-      '<div class="ml-body">' +
-        '<div class="ml-pane" data-pane="feed">' +
-          '<div class="ml-feed-legend">' +
-            '<span class="ml-feed-legend__team"><i style="background:' + (home.c1 || '#0f172a') + '"></i>' + esc(home.short) + '</span>' +
-            '<b>Fil du match</b>' +
-            '<span class="ml-feed-legend__team ml-feed-legend__team--user"><i style="background:' + (away.c1 || '#94a3b8') + '"></i>' + esc(away.short) + '</span>' +
+      '<div class="ml-main">' +
+        '<div class="ml-rail">' +
+          '<div class="ml-tabs">' +
+            '<button type="button" class="ml-tab is-on" data-ml-tab="feed">Fil du match<span class="ml-tab__dot hidden" id="ml-feed-dot"></span></button>' +
+            '<button type="button" class="ml-tab" data-ml-tab="stats">Statistiques</button>' +
+            '<button type="button" class="ml-tab" data-ml-tab="lineups">Compositions</button>' +
+            '<button type="button" class="ml-tab" data-ml-tab="tactics">Tactique</button>' +
+            '<button type="button" class="ml-tab hidden" data-ml-tab="notes" id="ml-tab-notes">Notes</button>' +
           '</div>' +
-          '<div class="ml-feed" id="ml-feed"></div>' +
         '</div>' +
-        '<div class="ml-pane hidden" data-pane="stats"><div class="ml-stats" id="ml-stats"></div></div>' +
-        '<div class="ml-pane hidden" data-pane="lineups"><div class="ml-lineups" id="ml-lineups"></div></div>' +
-        '<div class="ml-pane hidden" data-pane="tactics"><div class="ml-tactics" id="ml-tactics"></div></div>' +
-        '<div class="ml-pane hidden" data-pane="notes"><div class="ml-notes-pane" id="ml-notes-pane"></div></div>' +
+        '<div class="ml-body">' +
+          '<div class="ml-pane" data-pane="feed">' +
+            '<div class="ml-feed-legend">' +
+              '<span class="ml-feed-legend__team"><i style="background:' + (home.c1 || '#0f172a') + '"></i>' + esc(home.short) + '</span>' +
+              '<b>Fil du match</b>' +
+              '<span class="ml-feed-legend__team ml-feed-legend__team--user"><i style="background:' + (away.c1 || '#94a3b8') + '"></i>' + esc(away.short) + '</span>' +
+            '</div>' +
+            '<div class="ml-feed" id="ml-feed"></div>' +
+          '</div>' +
+          '<div class="ml-pane hidden" data-pane="stats"><div class="ml-stats" id="ml-stats"></div></div>' +
+          '<div class="ml-pane hidden" data-pane="lineups"><div class="ml-lineups" id="ml-lineups"></div></div>' +
+          '<div class="ml-pane hidden" data-pane="tactics"><div class="ml-tactics" id="ml-tactics"></div></div>' +
+          '<div class="ml-pane hidden" data-pane="notes"><div class="ml-notes-pane" id="ml-notes-pane"></div></div>' +
+        '</div>' +
       '</div>' +
       '<div class="ml-footer">' +
         '<div class="ml-controls" id="ml-controls">' +

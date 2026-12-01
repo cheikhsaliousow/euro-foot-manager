@@ -23,6 +23,17 @@
   border-bottom: 1px solid #f1f5f9;
 }
 
+.ml-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ml-rail {
+  flex: none;
+}
+
 .ml-top {
   display: flex;
   align-items: center;
@@ -1226,6 +1237,200 @@
   .ml-footer { flex-wrap: wrap; padding: 9px 14px 12px; }
   .ml-controls { order: 2; width: 100%; justify-content: space-between; }
   .ml-btn { flex: 1 1 100%; }
+}
+
+/* ── Mobile paysage : même logique que FootLord ─────────────
+   Score dans une barre haute compacte, onglets dans un rail à
+   gauche, commandes dans un rail à droite, fil du match plein
+   écran au centre. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .modal-panel--match {
+    position: fixed;
+    inset: 0;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    transform: none;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+    display: grid;
+    grid-template-columns: 86px minmax(0, 1fr) 118px;
+    grid-template-rows: auto minmax(0, 1fr);
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    background: #fff;
+  }
+
+  .ml-head {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    padding: 5px 10px 0;
+    min-height: 0;
+    border-bottom: 1px solid #f1f5f9;
+  }
+
+  .ml-top { gap: 6px; }
+  .ml-comp { font-size: 6.5px; letter-spacing: .1em; }
+  .ml-clock { font-size: 10px; }
+  .ml-live { font-size: 6.5px; gap: 3px; }
+  .ml-live i { width: 5px; height: 5px; }
+
+  .ml-score {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 6px;
+    margin-top: 1px;
+  }
+  .ml-team {
+    flex-direction: row;
+    gap: 5px;
+    justify-content: flex-start;
+  }
+  .ml-score > .ml-team:last-child {
+    justify-content: flex-end;
+    flex-direction: row-reverse;
+    text-align: right;
+  }
+  .ml-team b {
+    font-size: 10px;
+    line-height: 1.1;
+  }
+  .ml-team > .crest,
+  .ml-team > [class*="crest"],
+  .ml-team > img {
+    width: 22px !important;
+    height: 22px !important;
+    font-size: 10px !important;
+  }
+  .ml-center { gap: 1px; }
+  .ml-digits { font-size: 24px; gap: 5px; }
+  .ml-phase { font-size: 6.5px; letter-spacing: .08em; }
+  .ml-order-chip { display: none; }
+
+  .ml-poss-live { height: 3px; margin-top: 2px; }
+  .ml-bar { height: 2px; margin-top: 3px; }
+
+  .ml-main {
+    display: contents;
+  }
+
+  .ml-rail {
+    grid-column: 1;
+    grid-row: 2;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    border-right: 1px solid #f1f5f9;
+    background: #fbfdff;
+  }
+
+  .ml-tabs {
+    display: flex;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 2px;
+    margin: 0;
+    padding: 4px 0;
+    border-top: 0;
+    overflow-y: auto;
+  }
+
+  .ml-tab {
+    width: 100%;
+    padding: 7px 6px;
+    border: 0;
+    border-left: 3px solid transparent;
+    border-bottom: 0;
+    text-align: left;
+    font-size: 8px;
+    line-height: 1.15;
+    white-space: normal;
+  }
+
+  .ml-tab.is-on {
+    border-left-color: #0f172a;
+    background: #fff;
+    color: #0f172a;
+  }
+
+  .ml-tab__dot { top: 5px; right: 4px; }
+
+  .ml-body {
+    grid-column: 2;
+    grid-row: 2;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .ml-pane {
+    padding: 5px 10px 7px;
+    min-height: 0;
+  }
+
+  .ml-feed-legend {
+    padding-bottom: 3px;
+    margin-bottom: 0;
+  }
+  .ml-feed-legend b { font-size: 6.5px; }
+  .ml-feed-legend__team { font-size: 7px; gap: 3px; }
+  .ml-feed-legend__team i { width: 5px; height: 5px; }
+
+  .ml-footer {
+    grid-column: 3;
+    grid-row: 2;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 5px;
+    padding: 7px;
+    border-top: 0;
+    border-left: 1px solid #f1f5f9;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .ml-controls {
+    flex-direction: column;
+    width: 100%;
+    gap: 5px;
+  }
+
+  .ml-ctrl,
+  .ml-btn {
+    width: 100%;
+    flex: 0 0 auto;
+    padding: 7px 5px;
+    font-size: 8.5px;
+  }
+
+  .ml-speed {
+    width: 100%;
+  }
+
+  .ml-speed button {
+    flex: 1;
+    padding: 6px 2px;
+    font-size: 8px;
+  }
+
+  #ml-skip { margin-left: 0; }
+
+  .ml-quit__box {
+    width: min(420px, calc(100vw - 32px));
+  }
+}
+
+/* Très petits écrans paysage (ex. 640×360) */
+@media (orientation: landscape) and (max-height: 380px) {
+  .modal-panel--match { grid-template-columns: 78px minmax(0, 1fr) 104px; }
+  .ml-team b { font-size: 9px; }
+  .ml-digits { font-size: 21px; }
+  .ml-tab { font-size: 7.5px; padding: 6px 5px; }
+  .ml-ctrl, .ml-btn { font-size: 8px; padding: 6px 4px; }
 }
 
 
