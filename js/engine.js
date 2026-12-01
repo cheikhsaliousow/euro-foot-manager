@@ -132,6 +132,7 @@
       clubSponsors: {},
       mail: [],
       offers: [],
+      negotiations: {},
       settings: { autoSubs: false },
       training: { focus: 'attaque', intensity: 'normal', usedRound: -1, sessions: 0, plans: {} },
       facilities: { stade: 1, entrainement: 1, formation: 1, medical: 1, boutique: 1, media: 1 },
@@ -4258,7 +4259,7 @@
     if (!entry) return null;
     const p = playerById(state, pid);
     if (!p) return null;
-    if (entry.kind !== 'free' && String(p.clubId) !== String(entry.clubId)) return null;
+    if (entry.kind !== 'free' && entry.clubId && String(p.clubId) !== String(entry.clubId)) return null;
     return entry;
   }
 
@@ -4321,6 +4322,122 @@
     return { status: 'accepted', wage, years, bonus, agent, role, player: p };
   }
 
+  /* ── Négociation de transfert (modèle FootLord) ─────────── */
+  function negotiationFor(state, pid) {
+    if (!state.negotiations || typeof state.negotiations !== 'object') state.negotiations = {};
+    if (!state.negotiations[pid]) {
+      state.negotiations[pid] = { tension: 0, lastFee: 0, noChange: 0, ask: 0, agreedFee: 0 };
+    }
+    return state.negotiations[pid];
+  }
+
+  function transferAskPrice(state, pid) {
+    const entry = marketEntryFor(state, pid);
+    const p = playerById(state, pid);
+    if (!entry || !p) return 0;
+    const neg = negotiationFor(state, pid);
+    if (!neg.ask) {
+      let h = 0;
+      const text = String(p.id) + '-' + (state.season || 0);
+      for (let i = 0; i < text.length; i += 1) h = (h * 31 + text.charCodeAt(i)) >>> 0;
+      const variance = 1.06 + (h % 9) / 100;
+      neg.ask = Math.max(10000, Math.round(entry.price * variance / 10000) * 10000);
+    }
+    return neg.ask;
+  }
+
+  function feeResponseWeights(pct) {
+    if (pct < 5) return [1, 3, 16, 80];
+    if (pct < 10) return [5, 10, 20, 65];
+    if (pct < 15) return [10, 25, 25, 35];
+    if (pct < 20) return [15, 30, 30, 25];
+    if (pct < 25) return [25, 35, 25, 15];
+    if (pct < 30) return [40, 30, 25, 5];
+    if (pct < 50) return [60, 30, 8, 2];
+    if (pct < 75) return [90, 8, 2, 0];
+    return [100, 0, 0, 0];
+  }
+
+  function pickWeightedIndex(weights) {
+    const total = weights.reduce((a, b) => a + b, 0);
+    let roll = Math.random() * total;
+    for (let i = 0; i < weights.length; i += 1) {
+      roll -= weights[i];
+      if (roll < 0) return i;
+    }
+    return weights.length - 1;
+  }
+
+  function submitFeeOffer(state, pid, fee) {
+    const entry = marketEntryFor(state, pid);
+    const p = playerById(state, pid);
+    if (!entry || !p || entry.kind !== 'transfer') return { error: 'Joueur indisponible.' };
+    if (!isMercatoOpen(state)) {
+      const info = mercatoInfo(state);
+      return { error: 'Mercato fermé. Ouverture le ' + fmtDateLong(info.openDate) + '.' };
+    }
+    const ask = transferAskPrice(state, pid);
+    const neg = negotiationFor(state, pid);
+    const value = Math.max(0, Math.round(Number(fee) / 10000) * 10000);
+    if (!(value > 0)) return { error: 'Montant invalide.' };
+    if (value + Math.round(value * 0.06) > state.budget) {
+      return { error: 'Budget insuffisant pour cette indemnité (commission incluse).' };
+    }
+    if (neg.lastFee > 0 && value < neg.lastFee) {
+      neg.tension = 1;
+      return { status: 'rejected', tension: 1, message: 'Le club se sent insulté : votre nouvelle offre est inférieure à la précédente.' };
+    }
+    const same = neg.lastFee > 0 && value === neg.lastFee;
+    if (same && neg.noChange > 0) {
+      neg.tension = 1;
+      return { status: 'rejected', tension: 1, message: 'Vous avez déjà proposé ce montant. Le club met fin aux discussions.' };
+    }
+    neg.lastFee = value;
+    neg.noChange = same ? neg.noChange + 1 : 0;
+
+    if (value >= ask * 0.99) {
+      neg.agreedFee = value;
+      neg.tension = Math.max(0, neg.tension - 0.2);
+      return { status: 'accepted', fee: value, tension: neg.tension };
+    }
+
+    const pct = (1 - value / Math.max(ask, 1)) * 100;
+    const base = feeResponseWeights(pct);
+    const t = neg.tension;
+    const mods = t >= 0.8 ? [1.8, 1.4, 1 / 1.4, 1 / 1.8]
+      : t >= 0.6 ? [1.6, 1.3, 1 / 1.3, 1 / 1.6]
+      : t >= 0.4 ? [1.4, 1.2, 1 / 1.2, 1 / 1.4]
+      : t >= 0.2 ? [1.2, 1.1, 1 / 1.1, 1 / 1.2]
+      : [1, 1, 1, 1];
+    const weights = base.map((w, i) => w * mods[i]);
+    const outcome = pickWeightedIndex(weights);
+    let delta = 0;
+    let status = 'rejected';
+    let counter = ask;
+    if (outcome === 3) { status = 'accepted'; counter = value; delta = 0; }
+    else if (outcome === 2) { status = 'good_counter'; counter = Math.round((ask - (ask - value) * (0.3 + Math.random() * 0.4)) / 10000) * 10000; delta = 0.1; }
+    else if (outcome === 1) { status = 'bad_counter'; counter = Math.round((ask - (ask - value) * (0.1 + Math.random() * 0.2)) / 10000) * 10000; delta = 0.2; }
+    else { status = 'not_accepted'; counter = ask; delta = 0.4; }
+    neg.tension = Math.min(1, neg.tension + delta);
+    if (neg.tension >= 1) {
+      return { status: 'rejected', tension: 1, message: 'Les discussions sont rompues. Le club ne veut plus négocier.' };
+    }
+    if (status === 'accepted') {
+      neg.agreedFee = value;
+      return { status: 'accepted', fee: value, tension: neg.tension };
+    }
+    return {
+      status,
+      counter,
+      tension: neg.tension,
+      message: status === 'good_counter'
+        ? 'Le club est proche d\'un accord et demande ' + D.money(counter) + '.'
+        : status === 'bad_counter'
+          ? 'Le club refuse mais reste ouvert à ' + D.money(counter) + '.'
+          : 'Offre très éloignée des attentes. Le club demande ' + D.money(counter) + '.'
+    };
+  }
+
   function makeTransferOffer(state, pid, offer) {
     const entry = marketEntryFor(state, pid);
     const p = playerById(state, pid);
@@ -4343,11 +4460,13 @@
     }
 
     const asking = entry.price;
-    if (fee < asking * 0.75) {
-      return { status: 'rejected', message: 'Le club juge l\'offre trop basse. Il demande ' + D.money(asking) + '.' };
-    }
-    if (fee < asking * 0.95) {
-      return { status: 'counter', counterFee: asking, message: 'Offre refusée. Le club accepte de discuter à ' + D.money(asking) + '.' };
+    if (!offer.skipFeeCheck) {
+      if (fee < asking * 0.75) {
+        return { status: 'rejected', message: 'Le club juge l\'offre trop basse. Il demande ' + D.money(asking) + '.' };
+      }
+      if (fee < asking * 0.95) {
+        return { status: 'counter', counterFee: asking, message: 'Offre refusée. Le club accepte de discuter à ' + D.money(asking) + '.' };
+      }
     }
 
     const playerDecision = playerWageDecision(state, p, wage, bonus, years, offer.role);
@@ -4371,6 +4490,7 @@
     p.loanListed = false;
     p.blockOffers = false;
     state.market = state.market.filter(m => m.pid !== pid);
+    if (state.negotiations) delete state.negotiations[pid];
     addTx(state, 'Transfert · ' + p.name, -(fee + bonus + agent), 'user-plus');
     addNews(state, 'Transfert conclu : ' + p.name,
       D.ROLE_NAMES[p.pos] + ' de ' + p.age + ' ans (' + p.overall + ' OVR) signe ' + years + ' ans pour ' + D.money(fee) +
@@ -4768,6 +4888,7 @@
         s.date = (s.round || 0) >= roundsOf(s) ? s.calendar.end : (s.calendar.league[(s.round || 0) + 1] || s.calendar.start);
       }
       if (!Array.isArray(s.offers)) s.offers = [];
+      if (!s.negotiations || typeof s.negotiations !== 'object') s.negotiations = {};
       ensurePlayerMarketFields(s);
       ensureIncomingOffers(s);
       processOffers(s);
@@ -8545,6 +8666,7 @@
     marketList, generateMarket, marketEntryFor,
     transferValueFor, wageDemandFor, wageBill, ensureWageBudget, loanCount, stadiumCapacity, facilityEffect,
     makeTransferOffer, makeLoanOffer, signFreeAgent, renewContract, generateSaleOffers, acceptSaleOffer, processLoans, pendingLoanOptions,
+    submitFeeOffer, transferAskPrice, negotiationFor,
     doTraining, facilityCost, upgradeFacility,
     addNews, unreadCount, markNewsRead,
     ensureManagerCareer, managerConfidence, managerContractInfo, managerObjectiveScore,

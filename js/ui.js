@@ -1329,6 +1329,9 @@ let matchLiveHalfTimer = null;
   let scoutIndex = null;
   const MARKET_PER_PAGE = 24;
   let offerPid = null;
+  let offerNegStep = 'fee';
+  let offerAgreedFee = 0;
+  let offerTension = 0;
   let salePid = null;
   let incomingOfferId = null;
   let incomingOfferStep = 0;
@@ -1943,13 +1946,43 @@ let matchLiveHalfTimer = null;
     const kind = entry.kind || 'transfer';
     const club = p.clubId === '__free__' ? null : clubOf(p.clubId);
     const clubName = p.foreignClub || (club ? club.name : null);
+
+    /* Étape 1 FootLord : négociation de l'indemnité. */
+    if (kind === 'transfer' && offerNegStep === 'fee') {
+      const neg = E.negotiationFor(state, pid);
+      offerTension = Number(neg.tension) || 0;
+      const suggested = Math.round(entry.price * 0.9 / 10000) * 10000;
+      const tensionPct = Math.round(offerTension * 100);
+      $('#offer-modal-card').innerHTML =
+        '<div class="p-5 border-b border-slate-100"><div class="flex items-start justify-between gap-3">' +
+          '<div><p class="text-[9px] font-bold uppercase tracking-[.16em] text-emerald-700">Négociation · étape 1</p>' +
+            '<h3 class="text-[18px] font-bold text-slate-900 mt-1">' + esc(p.name) + '</h3>' +
+            '<p class="text-[10px] text-slate-500 mt-0.5">' + (clubName ? esc(clubName) + ' · ' : '') + p.age + ' ans · ' + esc(D.ROLE_NAMES[p.pos]) + ' · ' + p.overall + ' OVR</p></div>' +
+          '<button type="button" data-action="offer-close" class="w-8 h-8 rounded-full grid place-items-center hover:bg-slate-100" aria-label="Fermer"><i data-lucide="x" class="w-4 h-4 text-slate-500"></i></button>' +
+        '</div></div>' +
+        '<div class="p-5">' +
+          '<div class="flex items-center justify-between rounded-lg bg-slate-50 border border-slate-100 px-3 py-2 mb-3"><span class="text-[9px] uppercase tracking-wider text-slate-500">Valeur du joueur</span><b class="text-[12px] text-slate-900">' + money(entry.price) + '</b></div>' +
+          offerField('Indemnité de transfert (€)', offerInput('neg-fee', suggested, 10000, 100000)) +
+          '<div class="mt-3" id="neg-tension"><div class="flex items-center justify-between text-[8.5px] text-slate-500 mb-1"><span>Tension des discussions</span><b class="' + (offerTension >= 0.6 ? 'text-rose-600' : offerTension >= 0.3 ? 'text-amber-600' : 'text-emerald-600') + '">' + tensionPct + ' %</b></div>' + bar(tensionPct, offerTension >= 0.6 ? 'bar--rose' : offerTension >= 0.3 ? 'bar--amber' : 'bar--emerald') + '</div>' +
+          '<p class="text-[9px] text-slate-500 mt-2">Le club ne dévoile pas son prix. Proposez, il répondra par une contre-offre ou un refus. Une offre trop basse ou répétée fait monter la tension.</p>' +
+          '<p id="offer-message" class="mt-3 hidden text-[10px] font-semibold"></p>' +
+          '<div class="mt-4 flex items-center gap-2">' +
+            '<button type="button" data-action="submit-offer" class="rounded-lg bg-slate-900 hover:bg-slate-800 px-4 py-2.5 text-[11px] font-bold text-white">Proposer l\'indemnité</button>' +
+            '<button type="button" data-action="offer-close" class="rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-4 py-2.5 text-[11px] font-semibold text-slate-700">Annuler</button>' +
+          '</div>' +
+        '</div>';
+      showModal('offer-modal');
+      refreshIcons();
+      return;
+    }
+
     const demand = E.wageDemandFor(state, p);
     const years = p.age >= 30 ? 2 : 4;
     const kindLabel = kind === 'loan' ? 'Prêt' : kind === 'free' ? 'Agent libre' : 'Transfert';
     const share = entry.wageShare || 100;
 
     const feeField = kind === 'transfer'
-      ? offerField('Indemnité de transfert (€)', offerInput('offer-fee', entry.price))
+      ? '<div class="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 sm:col-span-2"><p class="text-[8px] font-bold uppercase tracking-wider text-emerald-700">Indemnité acceptée</p><p class="text-[13px] font-bold text-emerald-800 mt-0.5">' + money(offerAgreedFee || entry.price) + '</p></div>'
       : kind === 'loan'
         ? offerField('Indemnité de prêt (€)', offerInput('offer-fee', entry.price))
         : '';
@@ -1980,7 +2013,9 @@ let matchLiveHalfTimer = null;
     }));
     const askingText = kind === 'free'
       ? 'Joueur libre : aucune indemnité de transfert.'
-      : 'Le club demande ' + money(entry.price) + '. Le joueur réclame ' + money(demand) + ' / semaine.';
+      : kind === 'transfer'
+        ? 'Indemnité convenue : ' + money(offerAgreedFee || entry.price) + '. Le joueur réclame ' + money(demand) + ' / semaine.'
+        : 'Le club demande ' + money(entry.price) + '. Le joueur réclame ' + money(demand) + ' / semaine.';
     const agentText = kind === 'loan'
       ? 'Indemnité de prêt + salaire partagé.'
       : kind === 'free'
@@ -1989,7 +2024,7 @@ let matchLiveHalfTimer = null;
 
     $('#offer-modal-card').innerHTML =
       '<div class="p-5 border-b border-slate-100"><div class="flex items-start justify-between gap-3">' +
-        '<div><p class="text-[9px] font-bold uppercase tracking-[.16em] text-emerald-700">' + (kind === 'loan' ? 'Négociation de prêt' : kind === 'free' ? 'Signature d\'un agent libre' : 'Négociation de transfert') + '</p>' +
+        '<div><p class="text-[9px] font-bold uppercase tracking-[.16em] text-emerald-700">' + (kind === 'loan' ? 'Négociation de prêt' : kind === 'free' ? 'Signature d\'un agent libre' : 'Négociation · étape 2') + '</p>' +
           '<h3 class="text-[18px] font-bold text-slate-900 mt-1">' + esc(p.name) + '</h3>' +
           '<p class="text-[10px] text-slate-500 mt-0.5">' + (clubName ? esc(clubName) + ' · ' : '') + p.age + ' ans · ' + esc(D.ROLE_NAMES[p.pos]) + ' · ' + p.overall + ' OVR · contrat ' + p.contract + ' an' + (p.contract > 1 ? 's' : '') + '</p></div>' +
         '<button type="button" data-action="offer-close" class="w-8 h-8 rounded-full grid place-items-center hover:bg-slate-100" aria-label="Fermer"><i data-lucide="x" class="w-4 h-4 text-slate-500"></i></button>' +
@@ -2083,6 +2118,26 @@ let matchLiveHalfTimer = null;
       const el = document.getElementById(id);
       return el ? Number(el.value) || 0 : 0;
     };
+
+    /* Étape 1 : indemnité. */
+    if (kind === 'transfer' && offerNegStep === 'fee') {
+      const out = E.submitFeeOffer(state, offerPid, val('neg-fee'));
+      if (out.error) { offerMessage(out.error, 'bad'); return; }
+      offerTension = Number(out.tension) || 0;
+      if (out.status === 'accepted') {
+        offerAgreedFee = Number(out.fee) || 0;
+        offerNegStep = 'contract';
+        openOffer(offerPid);
+        offerMessage('Indemnité acceptée : ' + money(offerAgreedFee) + '. Négociez maintenant le contrat.', 'good');
+        return;
+      }
+      const field = document.getElementById('neg-fee');
+      if (field && out.counter) field.value = out.counter;
+      renderTension(out.tension);
+      offerMessage(out.message || 'Offre refusée.', out.status === 'rejected' ? 'bad' : 'warn');
+      return;
+    }
+
     const roleEl = document.getElementById('offer-role');
     const role = roleEl ? roleEl.value : 'first';
     let out;
@@ -2096,13 +2151,20 @@ let matchLiveHalfTimer = null;
     } else if (kind === 'free') {
       out = E.signFreeAgent(state, offerPid, { wage: val('offer-wage'), years: val('offer-years'), bonus: val('offer-bonus'), role });
     } else {
-      out = E.makeTransferOffer(state, offerPid, { fee: val('offer-fee'), wage: val('offer-wage'), years: val('offer-years'), bonus: val('offer-bonus'), role });
+      out = E.makeTransferOffer(state, offerPid, {
+        fee: offerAgreedFee || val('offer-fee'),
+        wage: val('offer-wage'), years: val('offer-years'), bonus: val('offer-bonus'), role,
+        skipFeeCheck: !!offerAgreedFee
+      });
     }
 
     if (out.error) { offerMessage(out.error, 'bad'); return; }
     if (out.status === 'accepted') {
       E.save(state);
       hideModal('offer-modal');
+      offerNegStep = 'fee';
+      offerAgreedFee = 0;
+      offerTension = 0;
       toast(kind === 'loan' ? 'Prêt conclu' : kind === 'free' ? 'Joueur signé' : 'Transfert conclu', 'success');
       renderCurrent();
       return;
@@ -2114,6 +2176,15 @@ let matchLiveHalfTimer = null;
       return;
     }
     offerMessage(out.message || 'Offre refusée.', 'bad');
+  }
+
+  function renderTension(value) {
+    const t = Math.max(0, Math.min(1, Number(value) || 0));
+    const root = document.getElementById('neg-tension');
+    if (!root) return;
+    const pct = Math.round(t * 100);
+    root.innerHTML = '<div class="flex items-center justify-between text-[8.5px] text-slate-500 mb-1"><span>Tension des discussions</span><b class="' + (t >= 0.6 ? 'text-rose-600' : t >= 0.3 ? 'text-amber-600' : 'text-emerald-600') + '">' + pct + ' %</b></div>' +
+      bar(pct, t >= 0.6 ? 'bar--rose' : t >= 0.3 ? 'bar--amber' : 'bar--emerald');
   }
 
   function openSale(pid) {
@@ -4672,7 +4743,7 @@ let matchLiveHalfTimer = null;
         '</div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Match</p><p class="panel-sub">Options de simulation</p></div></div><div class="p-4"><div class="flex items-start justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-900">Remplacements automatiques</p><p class="text-[9px] text-slate-500 mt-0.5">Le staff remplace les joueurs fatigués à la mi-temps et à la 70e minute.</p></div><button type="button" data-action="toggle-auto-subs" class="rounded-full px-3 py-1.5 text-[9.5px] font-bold ' + (state.settings && state.settings.autoSubs ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500') + '">' + (state.settings && state.settings.autoSubs ? 'Activé' : 'Désactivé') + '</button></div></div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Nouvelle carrière</p><p class="panel-sub">Cette action efface la partie en cours</p></div></div><div class="p-4"><p class="text-[10px] text-slate-500">Commencez avec un autre club ou un autre manager. La sauvegarde actuelle sera supprimée définitivement.</p><button type="button" data-action="reset-game" class="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-2 text-[10.5px] font-bold text-white"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Recommencer une carrière</button></div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261289</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261291</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
       '</div>';
   }
 
@@ -6588,9 +6659,9 @@ let matchLiveHalfTimer = null;
             marketFilter = 'all'; marketPos = 'all'; marketAge = 'all'; marketOvr = 'all'; marketPot = 'all';
             marketContract = 'all'; marketNat = 'all'; marketClub = 'all'; marketName = ''; marketSort = 'ovr'; marketPage = 0;
             renderCurrent(); return;
-          case 'open-offer': openOffer(actionEl.dataset.pid); return;
+          case 'open-offer': offerNegStep = 'fee'; offerAgreedFee = 0; offerTension = 0; openOffer(actionEl.dataset.pid); return;
           case 'submit-offer': submitOffer(); return;
-          case 'offer-close': hideModal('offer-modal'); return;
+          case 'offer-close': offerNegStep = 'fee'; offerAgreedFee = 0; offerTension = 0; hideModal('offer-modal'); return;
           case 'open-sale': openSale(actionEl.dataset.pid); return;
           case 'accept-sale': acceptSale(Number(actionEl.dataset.index)); return;
           case 'sale-close': hideModal('sale-modal'); return;
