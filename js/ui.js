@@ -492,8 +492,10 @@ let matchLiveHalfTimer = null;
   }
 
   let advancing = false;
+  let advancePreparing = false;
   let advanceTimer = null;
   let advanceIso = null;
+  let openingMatch = false;
 
   function ribbonEventInfo(list) {
     if (!list.length) return null;
@@ -616,9 +618,12 @@ let matchLiveHalfTimer = null;
 
   async function continueTime() {
     if (advancing) { stopAdvance(); return; }
+    if (advancePreparing) return;
     if (!window.FOOTLORD_ALL) {
+      advancePreparing = true;
       toast('Chargement des sélections…');
       try { await ensureScoutRows(); } catch (e) { /* noms générés en secours */ }
+      finally { advancePreparing = false; }
     }
     if (E.leagueDue(state)) {
       toast('Un match vous attend : jouez-le avant d\'avancer.', 'warn');
@@ -3697,27 +3702,34 @@ let matchLiveHalfTimer = null;
 
   /* ── Match animé ────────────────────────────────────────── */
   async function playMatch() {
+    if (openingMatch) return;
     if (state.seasonOver) { toast('La saison est terminée.', 'warn'); return; }
-    if (!window.FOOTLORD_ALL) {
-      try { await ensureScoutRows(); } catch (e) { /* noms générés en secours */ }
-    }
-    matchSnapshot = JSON.parse(JSON.stringify(state));
-    const res = E.playRound(state);
-    if (res.error) {
-      matchSnapshot = null;
-      toast(res.error, 'error');
-      return;
-    }
-    E.save(state);
-    if (res.bye) {
-      matchSnapshot = null;
-      toast('Journée ' + res.round + ' : repos, vous ne jouez pas.', 'warn');
-      renderCurrent();
+    openingMatch = true;
+    try {
+      if (!window.FOOTLORD_ALL) {
+        toast('Chargement des sélections…');
+        try { await ensureScoutRows(); } catch (e) { /* noms générés en secours */ }
+      }
+      matchSnapshot = JSON.parse(JSON.stringify(state));
+      const res = E.playRound(state);
+      if (res.error) {
+        matchSnapshot = null;
+        toast(res.error, 'error');
+        return;
+      }
+      E.save(state);
+      if (res.bye) {
+        matchSnapshot = null;
+        toast('Journée ' + res.round + ' : repos, vous ne jouez pas.', 'warn');
+        renderCurrent();
+        renderHeader();
+        return;
+      }
+      openMatchLive(res);
       renderHeader();
-      return;
+    } finally {
+      openingMatch = false;
     }
-    openMatchLive(res);
-    renderHeader();
   }
 
   /* ── Match (score, chrono, fil) ────────────────────────── */
