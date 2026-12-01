@@ -1101,10 +1101,38 @@ let matchLiveHalfTimer = null;
           '<p class="mt-2 text-[8.5px] text-slate-500">Le capitaine apporte un petit bonus de leadership à l\'équipe.</p>' +
         '</div></div>';
 
+    const setPieces = E.ensureSetPieceRoles(state);
+    const takerPool = starters.concat(bench).filter((p, i, arr) => p && p.posCat !== 'GK' && arr.findIndex(x => x && x.id === p.id) === i);
+    const setPieceRolesPanel =
+      '<div class="panel"><div class="panel-head"><div><p class="panel-title">Tireurs</p><p class="panel-sub">Penalty · coup franc · corner</p></div><span class="chip-stat bg-sky-50 text-sky-700">≤ 5</span></div>' +
+        '<div class="p-3 space-y-2">' +
+          E.SET_PIECE_ROLES.map(role => {
+            const ids = (setPieces && setPieces[role.key]) || [];
+            const chips = ids.map((id, index) => {
+              const p = E.playerById(state, id);
+              if (!p) return '';
+              return '<span class="inline-flex items-center gap-1 rounded bg-slate-100 pl-1.5 pr-0.5 py-0.5 text-[8.5px] font-semibold text-slate-700"><b class="text-slate-400 tabular-nums">' + (index + 1) + '</b>' + esc(shortName(p)) +
+                '<button type="button" data-action="set-piece-remove" data-role="' + role.key + '" data-pid="' + p.id + '" class="w-4 h-4 grid place-items-center rounded hover:bg-slate-200 text-slate-400" aria-label="Retirer"><i data-lucide="x" class="w-2.5 h-2.5"></i></button></span>';
+            }).join('');
+            const options = takerPool.filter(p => ids.indexOf(String(p.id)) < 0)
+              .map(p => '<option value="' + p.id + '">' + esc(p.name) + ' · ' + p.pos + '</option>').join('');
+            return '<div class="rounded-lg border border-slate-100 p-2">' +
+              '<div class="flex items-center justify-between"><span class="text-[8px] font-bold uppercase tracking-[.14em] text-slate-400">' + role.label + '</span><span class="text-[7.5px] text-slate-400">1er disponible</span></div>' +
+              '<div class="mt-1 flex flex-wrap gap-1">' + (chips || '<span class="text-[8.5px] text-slate-400">Aucun tireur</span>') + '</div>' +
+              (takerPool.length > ids.length
+                ? '<div class="mt-1.5 flex items-center gap-1"><select id="set-piece-add-' + role.key + '" class="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-[8.5px] font-semibold text-slate-700 outline-none"><option value="">Ajouter un tireur…</option>' + options + '</select>' +
+                  '<button type="button" data-action="set-piece-add" data-role="' + role.key + '" class="w-6 h-6 grid place-items-center rounded-lg bg-slate-900 text-white" aria-label="Ajouter"><i data-lucide="plus" class="w-3 h-3"></i></button></div>'
+                : '') +
+            '</div>';
+          }).join('') +
+          '<p class="text-[8.5px] text-slate-500">Le premier tireur disponible sur le terrain s\'occupe des penalties, coups francs et corners. Les buts sur ces phases sont crédités au tireur.</p>' +
+        '</div></div>';
+
     const side =
       '<div class="space-y-4">' +
         formationPanel +
         captainPanel +
+        setPieceRolesPanel +
         consignesPanel +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Automatismes</p><p class="panel-sub">Cohésion du onze</p></div><span class="chip-stat ' + (familiarity >= 75 ? 'bg-emerald-50 text-emerald-700' : familiarity >= 50 ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-600') + '">' + familiarity + ' %</span></div>' +
           '<div class="p-4 space-y-3">' +
@@ -1708,12 +1736,12 @@ let matchLiveHalfTimer = null;
     const options = [];
     for (let y = minYears; y <= maxYears; y += 1) options.push(y);
     const avg = Math.round(E.SKILL_KEYS.reduce((sum, k) => sum + (Number(staff.skills && staff.skills[k]) || 0), 0) / E.SKILL_KEYS.length);
-    $('#renew-modal-card').innerHTML =
+    $('#staff-renew-modal-card').innerHTML =
       '<div class="p-5 border-b border-slate-100"><div class="flex items-start justify-between gap-3">' +
         '<div><p class="text-[9px] font-bold uppercase tracking-[.16em] text-amber-700">Renouvellement du staff</p>' +
           '<h3 class="text-[18px] font-bold text-slate-900 mt-1">' + esc(staff.name + ' ' + staff.surname) + '</h3>' +
           '<p class="text-[10px] text-slate-500 mt-0.5">' + esc((E.STAFF_TYPES[staff.type] || {}).label || staff.type) + ' · ' + staff.age + ' ans · moyenne ' + avg + '</p></div>' +
-        '<button type="button" data-action="renew-close" class="w-8 h-8 rounded-full grid place-items-center hover:bg-slate-100" aria-label="Fermer"><i data-lucide="x" class="w-4 h-4 text-slate-500"></i></button>' +
+        '<button type="button" data-action="staff-renew-close" class="w-8 h-8 rounded-full grid place-items-center hover:bg-slate-100" aria-label="Fermer"><i data-lucide="x" class="w-4 h-4 text-slate-500"></i></button>' +
       '</div></div>' +
       '<div class="p-5">' +
         '<div class="grid grid-cols-2 gap-2">' +
@@ -1723,36 +1751,36 @@ let matchLiveHalfTimer = null;
         (reluctant
           ? '<p class="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-[10px] font-semibold text-rose-700">Ce membre ne souhaite pas prolonger : il vise un club plus huppé.</p>'
           : '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">' +
-              offerField('Salaire annuel proposé (€)', offerInput('renew-salary', ask, 5000, 5000)) +
-              offerField('Durée (saisons)', dropdownHTML({ id: 'renew-years', value: required, options: options.map(v => [v, v + ' saison' + (v > 1 ? 's' : '')]) })) +
+              offerField('Salaire annuel proposé (€)', offerInput('staff-renew-salary', ask, 5000, 5000)) +
+              offerField('Durée (saisons)', dropdownHTML({ id: 'staff-renew-years', value: required, options: options.map(v => [v, v + ' saison' + (v > 1 ? 's' : '')]) })) +
             '</div>' +
             '<p class="text-[10px] text-slate-600 mt-3">Il demande environ <b>' + money(ask) + ' / an</b> et souhaite <b>' + required + ' saison' + (required > 1 ? 's' : '') + '</b> de plus. Une offre trop basse le fera refuser.</p>' +
-            '<p id="renew-message" class="mt-3 hidden text-[10px] font-semibold"></p>' +
+            '<p id="staff-renew-message" class="mt-3 hidden text-[10px] font-semibold"></p>' +
             '<div class="mt-4 flex items-center gap-2">' +
               '<button type="button" data-action="submit-staff-renew" class="rounded-lg bg-slate-900 hover:bg-slate-800 px-4 py-2.5 text-[11px] font-bold text-white">Proposer la prolongation</button>' +
-              '<button type="button" data-action="renew-close" class="rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-4 py-2.5 text-[11px] font-semibold text-slate-700">Annuler</button>' +
+              '<button type="button" data-action="staff-renew-close" class="rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-4 py-2.5 text-[11px] font-semibold text-slate-700">Annuler</button>' +
             '</div>') +
       '</div>';
-    showModal('renew-modal');
+    showModal('staff-renew-modal');
     refreshIcons();
   }
 
   function submitStaffRenewal() {
     const val = id => { const el = document.getElementById(id); return el ? Number(el.value) || 0 : 0; };
     const out = E.renewStaffContract(state, staffRenewId, {
-      salary: val('renew-salary'),
-      years: val('renew-years')
+      salary: val('staff-renew-salary'),
+      years: val('staff-renew-years')
     });
     if (out.error) { renewMessage(out.error, 'bad'); return; }
     if (out.status === 'accepted') {
       E.save(state);
-      hideModal('renew-modal');
+      hideModal('staff-renew-modal');
       renderCurrent();
       toast('Contrat prolongé : ' + out.staff.name + ' ' + out.staff.surname + ' jusqu\'en ' + out.staff.contractUntil + '.', 'success');
       return;
     }
     if (out.status === 'counter') {
-      const el = document.getElementById('renew-salary');
+      const el = document.getElementById('staff-renew-salary');
       if (el && out.counterSalary) el.value = out.counterSalary;
       renewMessage(out.message, 'warn');
       return;
@@ -1761,7 +1789,7 @@ let matchLiveHalfTimer = null;
   }
 
   function renewMessage(text, tone) {
-    const el = document.getElementById('renew-message');
+    const el = document.getElementById('staff-renew-message');
     if (!el) return;
     el.classList.remove('hidden');
     el.className = 'mt-3 text-[10px] font-semibold ' + (tone === 'warn' ? 'text-amber-600' : 'text-rose-600');
@@ -5333,7 +5361,7 @@ let matchLiveHalfTimer = null;
         '</div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Match</p><p class="panel-sub">Options de simulation</p></div></div><div class="p-4"><div class="flex items-start justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-900">Remplacements automatiques</p><p class="text-[9px] text-slate-500 mt-0.5">Le staff remplace les joueurs fatigués à la mi-temps et à la 70e minute.</p></div><button type="button" data-action="toggle-auto-subs" class="rounded-full px-3 py-1.5 text-[9.5px] font-bold ' + (state.settings && state.settings.autoSubs ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500') + '">' + (state.settings && state.settings.autoSubs ? 'Activé' : 'Désactivé') + '</button></div></div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Nouvelle carrière</p><p class="panel-sub">Cette action efface la partie en cours</p></div></div><div class="p-4"><p class="text-[10px] text-slate-500">Commencez avec un autre club ou un autre manager. La sauvegarde actuelle sera supprimée définitivement.</p><button type="button" data-action="reset-game" class="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-2 text-[10.5px] font-bold text-white"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Recommencer une carrière</button></div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261301</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261302</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
       '</div>';
   }
 
@@ -5778,7 +5806,7 @@ let matchLiveHalfTimer = null;
     (result.events || []).forEach(e => {
       if (!e || !e.type) return;
       if (e.type === 'goal') {
-        addEvent({ min: e.min, added: e.added || 0, half: e.half || (e.min <= 45 ? 1 : 2), side: e.side, type: 'goal', visible: true, playerName: e.playerName, assistName: e.assistName });
+        addEvent({ min: e.min, added: e.added || 0, half: e.half || (e.min <= 45 ? 1 : 2), side: e.side, type: 'goal', visible: true, playerName: e.playerName, assistName: e.assistName, variant: e.variant || null });
       } else if (e.type === 'yellow' || e.type === 'red' || e.type === 'injury') {
         addEvent({ min: e.min, added: e.added || 0, side: e.side, type: e.type, visible: true, playerName: e.playerName });
       }
@@ -5800,8 +5828,15 @@ let matchLiveHalfTimer = null;
     addShots('home', homeLineup, awayLineup, savesA, shotsH - onTargetH);
     addShots('away', awayLineup, homeLineup, savesH, shotsA - onTargetA);
 
-    for (let i = 0; i < cornersH; i += 1) addEvent({ min: rand(2, 89), side: 'home', type: 'corner', visible: true });
-    for (let i = 0; i < cornersA; i += 1) addEvent({ min: rand(2, 89), side: 'away', type: 'corner', visible: true });
+    const cornerTakerFor = (side) => {
+      if (side === 'home' ? !userHome : !userAway) return null;
+      const list = E.setPieceTakers(state, 'corner');
+      return list[0] || null;
+    };
+    const takerH = cornerTakerFor('home');
+    const takerA = cornerTakerFor('away');
+    for (let i = 0; i < cornersH; i += 1) addEvent({ min: rand(2, 89), side: 'home', type: 'corner', visible: true, playerName: takerH ? takerH.name : '' });
+    for (let i = 0; i < cornersA; i += 1) addEvent({ min: rand(2, 89), side: 'away', type: 'corner', visible: true, playerName: takerA ? takerA.name : '' });
 
     /* Quelques actions dans le temps additionnel pour que le temps
        annoncé soit réellement joué dans le fil. */
@@ -6008,13 +6043,20 @@ let matchLiveHalfTimer = null;
     const eventText = (e) => {
       const team = e.side === 'home' ? home : e.side === 'away' ? away : null;
       switch (e.type) {
-        case 'goal': return '<b>But de ' + esc(e.playerName || '') + '</b>' + (e.assistName ? ' <em>passe de ' + esc(e.assistName) + '</em>' : '');
+        case 'goal': {
+          const how = e.variant === 'penalty' ? ' <em>sur penalty</em>'
+            : e.variant === 'freekick' ? ' <em>sur coup franc direct</em>'
+            : e.variant === 'corner' ? ' <em>sur corner</em>' : '';
+          const assist = e.assistName && e.variant !== 'corner' ? ' <em>passe de ' + esc(e.assistName) + '</em>'
+            : e.assistName && e.variant === 'corner' ? ' <em>centre de ' + esc(e.assistName) + '</em>' : '';
+          return '<b>But de ' + esc(e.playerName || '') + '</b>' + how + assist;
+        }
         case 'yellow': return 'Carton jaune · ' + esc(e.playerName || '');
         case 'red': return 'Carton rouge · ' + esc(e.playerName || '');
         case 'injury': return 'Blessure · ' + esc(e.playerName || '');
         case 'save': return 'Frappe de ' + esc(e.playerName || '') + ' repoussée par ' + esc(e.gkName || 'le gardien');
         case 'miss': return e.variant === 'post' ? esc(e.playerName || '') + ' trouve le poteau' : esc(e.playerName || '') + ' manque le cadre';
-        case 'corner': return 'Corner';
+        case 'corner': return e.playerName ? 'Corner de ' + esc(e.playerName) : 'Corner';
         case 'sub': return '<b>' + esc(e.playerName || '') + '</b> remplace ' + esc(e.outName || '');
         case 'added': return '+' + Number(e.added) + ' minute' + (Number(e.added) > 1 ? 's' : '') + ' de temps additionnel';
         case 'kickoff': return "Coup d'envoi";
@@ -7433,6 +7475,24 @@ let matchLiveHalfTimer = null;
           }
           case 'staff-offer': openStaffOffer(actionEl.dataset.id); return;
           case 'submit-staff-offer': submitStaffOffer(); return;
+          case 'set-piece-add': {
+            const role = actionEl.dataset.role;
+            const sel = document.getElementById('set-piece-add-' + role);
+            const pid = sel ? sel.value : '';
+            if (!pid) { toast('Choisissez un joueur.', 'warn'); return; }
+            const res = E.addSetPieceTaker(state, role, pid);
+            if (res.error) { toast(res.error, 'warn'); return; }
+            save();
+            renderCurrent();
+            return;
+          }
+          case 'set-piece-remove': {
+            const res = E.removeSetPieceTaker(state, actionEl.dataset.role, actionEl.dataset.pid);
+            if (res.error) { toast(res.error, 'warn'); return; }
+            save();
+            renderCurrent();
+            return;
+          }
           case 'set-tactic-style': {
             E.ensureTactics(state);
             state.tactics.style = actionEl.dataset.style || 'equilibre';
@@ -7702,7 +7762,7 @@ let matchLiveHalfTimer = null;
           case 'staff-tab': staffTab = actionEl.dataset.tab || 'coach'; renderCurrent(); return;
           case 'staff-renew': openStaffRenewal(actionEl.dataset.id); return;
           case 'submit-staff-renew': submitStaffRenewal(); return;
-          case 'renew-close': hideModal('renew-modal'); return;
+          case 'staff-renew-close': hideModal('staff-renew-modal'); return;
           case 'staff-let-go': {
             const res = E.letStaffLeave(state, actionEl.dataset.id);
             if (res.error) { toast(res.error, 'warn'); return; }

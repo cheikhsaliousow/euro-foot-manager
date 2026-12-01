@@ -2515,6 +2515,78 @@
     return TACTIC_MENTALITIES[clamp(Number(state.tactics.mentalityLevel) || 0, 0, 4)];
   }
 
+  /* ── Tireurs (penalty, coup franc, corner) ──────────────── */
+  const SET_PIECE_ROLES = [
+    { key: 'penalty', label: 'Penalty' },
+    { key: 'freekick', label: 'Coup franc' },
+    { key: 'corner', label: 'Corner' }
+  ];
+
+  function setPieceScore(p, role) {
+    const attrs = (p && p.attrs) || {};
+    const overall = Number(p && p.overall) || 60;
+    if (role === 'penalty') return ((Number(attrs.shoot) || overall) + 2 * overall) / 3;
+    if (role === 'freekick') return Number(attrs.shoot) || overall;
+    return Number(attrs.pass) || overall;
+  }
+
+  function ensureSetPieceRoles(state) {
+    if (!state) return null;
+    if (!state.setPieceRoles || typeof state.setPieceRoles !== 'object') state.setPieceRoles = {};
+    const roles = state.setPieceRoles;
+    const pool = squadOf(state).filter(p => !isInjured(state, p));
+    SET_PIECE_ROLES.forEach(def => {
+      if (!Array.isArray(roles[def.key])) roles[def.key] = [];
+      roles[def.key] = roles[def.key]
+        .map(String)
+        .filter(id => pool.some(p => String(p.id) === id))
+        .slice(0, 5);
+      if (!roles[def.key].length) {
+        roles[def.key] = pool
+          .filter(p => p.posCat !== 'GK')
+          .slice()
+          .sort((a, b) => setPieceScore(b, def.key) - setPieceScore(a, def.key))
+          .slice(0, 5)
+          .map(p => String(p.id));
+      }
+    });
+    return roles;
+  }
+
+  function setPieceTakers(state, role) {
+    const roles = ensureSetPieceRoles(state);
+    const ids = (roles && roles[role]) || [];
+    const out = [];
+    ids.forEach(id => {
+      const p = playerById(state, id);
+      if (p && p.clubId === state.clubId && out.indexOf(p) < 0) out.push(p);
+    });
+    return out;
+  }
+
+  function addSetPieceTaker(state, role, pid) {
+    if (!SET_PIECE_ROLES.some(r => r.key === role)) return { error: 'Rôle inconnu.' };
+    const p = playerById(state, pid);
+    if (!p || p.clubId !== state.clubId) return { error: 'Joueur introuvable.' };
+    if (p.posCat === 'GK') return { error: 'Un gardien ne peut pas être tireur.' };
+    const roles = ensureSetPieceRoles(state);
+    const list = roles[role].slice();
+    if (list.indexOf(String(pid)) >= 0) return { error: 'Ce joueur figure déjà dans la liste.' };
+    if (list.length >= 5) return { error: 'Cinq tireurs maximum.' };
+    list.push(String(pid));
+    roles[role] = list;
+    state.updatedAt = Date.now();
+    return { ok: true, role, list };
+  }
+
+  function removeSetPieceTaker(state, role, pid) {
+    const roles = ensureSetPieceRoles(state);
+    if (!roles[role]) return { error: 'Rôle inconnu.' };
+    roles[role] = roles[role].filter(id => String(id) !== String(pid));
+    state.updatedAt = Date.now();
+    return { ok: true, role, list: roles[role] };
+  }
+
   function clubAttrAverage(state, clubId, attrs, isUser) {
     const ids = isUser ? state.lineup : autoLineupFor(state, clubId, '4-3-3');
     const players = (ids || []).map(id => playerById(state, id)).filter(p => p && p.clubId === clubId);
@@ -2621,6 +2693,8 @@
   function simulateMatch(state, homeId, awayId) {
     const userHome = homeId === state.clubId;
     const userAway = awayId === state.clubId;
+    const userSide = userHome ? 'home' : userAway ? 'away' : null;
+    if (userSide) ensureSetPieceRoles(state);
     const { lambdaH, lambdaA } = matchLambdas(state, homeId, awayId);
 
     const homeLineup = (userHome ? lineupPlayers(state) : autoLineupFor(state, homeId, '4-3-3').map(id => playerById(state, id))).filter(Boolean);
@@ -2647,12 +2721,37 @@
     awayLineup.forEach(p => { ratings.away[p.id] = 6.0; });
     const goalWeight = p => p.posCat === 'ATT' ? 9 : p.posCat === 'MIL' ? 3.4 : p.posCat === 'DEF' ? 1.1 : 0.02;
     const assistWeight = p => p.posCat === 'MIL' ? 5 : p.posCat === 'ATT' ? 3 : p.posCat === 'GK' ? 0.08 : 1.4;
+    const roleTaker = (side, lineup, role) => {
+      const explicit = side === userSide && state.setPieceRoles ? (state.setPieceRoles[role] || []) : [];
+      for (let i = 0; i < explicit.length; i += 1) {
+        const found = lineup.find(p => String(p.id) === String(explicit[i]));
+        if (found && found.posCat !== 'GK') return found;
+      }
+      return lineup
+        .filter(p => p.posCat !== 'GK')
+        .slice()
+        .sort((a, b) => setPieceScore(b, role) - setPieceScore(a, role))[0] || null;
+    };
 
     const addGoal = (minute, side, added, half) => {
       const lineup = side === 'home' ? homeLineup : awayLineup;
-      const scorer = weightedPick(lineup, goalWeight);
+      let scorer = weightedPick(lineup, goalWeight);
       const assistPool = lineup.filter(p => !scorer || p.id !== scorer.id);
-      const assist = Math.random() < (side === 'home' ? 0.72 : 0.68) ? weightedPick(assistPool, assistWeight) : null;
+      let assist = Math.random() < (side === 'home' ? 0.72 : 0.68) ? weightedPick(assistPool, assistWeight) : null;
+      let variant = null;
+      const setPiece = Math.random();
+      if (setPiece < 0.08) {
+        const taker = roleTaker(side, lineup, 'penalty');
+        if (taker) { scorer = taker; assist = null; variant = 'penalty'; }
+      } else if (setPiece < 0.15) {
+        const taker = roleTaker(side, lineup, 'freekick');
+        if (taker) { scorer = taker; assist = null; variant = 'freekick'; }
+      } else if (setPiece < 0.24) {
+        const taker = roleTaker(side, lineup, 'corner');
+        const headerPool = lineup.filter(p => !taker || p.id !== taker.id);
+        const header = weightedPick(headerPool, p => p.posCat === 'ATT' ? 6 : p.posCat === 'DEF' ? 4 : p.posCat === 'MIL' ? 3 : 0.1);
+        if (taker && header) { scorer = header; assist = taker; variant = 'corner'; }
+      }
       events.push({
         min: minute,
         added: added || 0,
@@ -2661,7 +2760,8 @@
         type: 'goal',
         playerId: scorer ? scorer.id : null,
         playerName: scorer ? scorer.name : 'But contre son camp',
-        assistName: assist ? assist.name : null
+        assistName: assist ? assist.name : null,
+        variant
       });
       const own = ratings[side];
       const opp = ratings[side === 'home' ? 'away' : 'home'];
@@ -2702,7 +2802,8 @@
         } else if (roll < 0.76) {
           events.push({ min, side, type: 'save', playerId: p.id, playerName: p.name, gkName: keeper ? keeper.name : 'le gardien' });
         } else {
-          events.push({ min, side, type: 'corner' });
+          const taker = roleTaker(side, lineup, 'corner');
+          events.push({ min, side, type: 'corner', playerId: taker ? taker.id : null, playerName: taker ? taker.name : '' });
         }
       }
     };
@@ -9368,6 +9469,7 @@
     INJURY_TYPES, injuryLabel, isInjured, injuryDaysLeft, injuryDurationText, injuryText,
     tickInjuries, ensureInjuryFields, processInjuriesForResult,
     TACTIC_STYLES, TACTIC_MENTALITY_LABELS, ensureTactics, tacticMentalityValue, tacticModsFor,
+    SET_PIECE_ROLES, setPieceScore, ensureSetPieceRoles, setPieceTakers, addSetPieceTaker, removeSetPieceTaker,
     SQUAD_ROLES, squadRoleOf, ensureSquadRoles, moraleLevel, moraleComponents, ensureMoraleState,
     tickMorale, pendingPlayerRequests, acceptPlayerRequest, refusePlayerRequest, setSquadRole,
     ensureSocial, addSocialPost, fanMoodShift, socialMatchPost, socialTransferPost, socialInjuryPost,
