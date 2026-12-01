@@ -1291,6 +1291,12 @@
 
   /* ── Force d'une équipe ─────────────────────────────────── */
   function strengthFor(state, clubId, isUser) {
+    if (String(clubId).indexOf('nt-') === 0) {
+      const code = String(clubId).slice(3);
+      const nation = state.nations && state.nations[code];
+      const rating = nation ? (nation.strength || 70) : 70;
+      return { attack: rating, defense: rating, overall: rating, fit: 1 };
+    }
     const formation = isUser ? formationOf(state) : D.FORMATIONS['4-3-3'];
     const ids = isUser ? state.lineup : autoLineupFor(state, clubId, '4-3-3');
     const club = D.findClub ? D.findClub(clubId) : D.CLUB_BY_ID[clubId];
@@ -3242,6 +3248,7 @@
       if (!s.afcon) s.afcon = createContinental(s, 'afcon');
       if (!s.copa) s.copa = createContinental(s, 'copa');
       if (!s.asianCup) s.asianCup = createContinental(s, 'asian');
+      ['afcon', 'copa', 'asian'].forEach(kind => ensureContinentalFormat(s, kind));
       if (!s.caf) s.caf = createClubContinental(s, 'caf');
       if (!s.libertadores) s.libertadores = createClubContinental(s, 'libertadores');
       if (!s.afc) s.afc = createClubContinental(s, 'afc');
@@ -3759,27 +3766,51 @@
     AE: { name: 'Émirats arabes unis', strength: 76, conf: 'AFC' },
     UZ: { name: 'Ouzbékistan', strength: 74, conf: 'AFC' },
     JO: { name: 'Jordanie', strength: 74, conf: 'AFC' },
-    TH: { name: 'Thaïlande', strength: 73, conf: 'AFC' }
+    TH: { name: 'Thaïlande', strength: 73, conf: 'AFC' },
+    CD: { name: 'RD Congo', strength: 77, conf: 'CAF' },
+    GN: { name: 'Guinée', strength: 76, conf: 'CAF' },
+    CV: { name: 'Cap-Vert', strength: 74, conf: 'CAF' },
+    AO: { name: 'Angola', strength: 74, conf: 'CAF' },
+    ZM: { name: 'Zambie', strength: 73, conf: 'CAF' },
+    KE: { name: 'Kenya', strength: 72, conf: 'CAF' },
+    UG: { name: 'Ouganda', strength: 72, conf: 'CAF' },
+    TZ: { name: 'Tanzanie', strength: 71, conf: 'CAF' },
+    SD: { name: 'Soudan', strength: 70, conf: 'CAF' },
+    MZ: { name: 'Mozambique', strength: 70, conf: 'CAF' },
+    GQ: { name: 'Guinée équatoriale', strength: 71, conf: 'CAF' },
+    GA: { name: 'Gabon', strength: 72, conf: 'CAF' },
+    VN: { name: 'Vietnam', strength: 73, conf: 'AFC' },
+    OM: { name: 'Oman', strength: 72, conf: 'AFC' },
+    BH: { name: 'Bahreïn', strength: 71, conf: 'AFC' },
+    SY: { name: 'Syrie', strength: 70, conf: 'AFC' },
+    PS: { name: 'Palestine', strength: 70, conf: 'AFC' },
+    IN: { name: 'Inde', strength: 69, conf: 'AFC' },
+    ID: { name: 'Indonésie', strength: 70, conf: 'AFC' },
+    MY: { name: 'Malaisie', strength: 71, conf: 'AFC' },
+    KG: { name: 'Kirghizistan', strength: 69, conf: 'AFC' },
+    LB: { name: 'Liban', strength: 69, conf: 'AFC' },
+    KW: { name: 'Koweït', strength: 68, conf: 'AFC' },
+    TJ: { name: 'Tadjikistan', strength: 70, conf: 'AFC' },
+    PE: { name: 'Pérou', strength: 77, conf: 'CONMEBOL' },
+    CL: { name: 'Chili', strength: 76, conf: 'CONMEBOL' },
+    BO: { name: 'Bolivie', strength: 72, conf: 'CONMEBOL' },
+    VE: { name: 'Venezuela', strength: 73, conf: 'CONMEBOL' }
   };
 
   function ensureNationTeam(state, code, name, strength, conf) {
     if (state.nations && state.nations[code]) return state.nations[code];
     state.nations = state.nations || {};
-    const used = new Set(state.players.map(p => p.name));
-    const club = {
-      id: 'nt-' + code,
+    /* Les sélections ajoutées pour élargir un tournoi n'ont pas besoin
+       d'un effectif complet : leur force nationale est utilisée pour la
+       simulation. Cela évite d'ajouter des centaines de joueurs. */
+    state.nations[code] = {
+      code,
       name,
-      short: code,
-      country: name,
-      flag: '',
-      c1: '#0f172a',
-      c2: '#ffffff',
-      rating: strength,
-      nat: code
+      conf: conf || 'International',
+      strength,
+      clubId: 'nt-' + code,
+      players: []
     };
-    const squad = D.buildSquad(club, ((state.season || 2026) * 733 + code.charCodeAt(0) * 131 + (code.charCodeAt(1) || 0) * 17) >>> 0, used);
-    state.players.push(...squad);
-    state.nations[code] = { code, name, conf: conf || 'International', strength, clubId: club.id, players: squad.map(p => p.id) };
     return state.nations[code];
   }
 
@@ -4050,16 +4081,25 @@
     const def = kind === 'afcon'
       ? {
           name: 'CAN', conf: 'CAF', edition: 2027 + 2 * Math.floor(Math.max(0, season - 2026) / 2),
-          codes: ['MA', 'SN', 'NG', 'EG', 'DZ', 'TN', 'CI', 'GH', 'CM', 'ZA', 'ML', 'BF']
+          groups: 6, thirds: 4, firstStage: 'r16',
+          codes: ['MA', 'SN', 'NG', 'EG', 'DZ', 'TN', 'CI', 'GH', 'CM', 'ZA', 'ML', 'BF',
+            'CD', 'GN', 'CV', 'AO', 'ZM', 'KE', 'UG', 'TZ', 'SD', 'MZ', 'GQ', 'GA'],
+          winText: 'remporte la CAN'
         }
       : kind === 'asian'
         ? {
             name: "Coupe d'Asie", conf: 'AFC', edition: 2027 + 4 * Math.floor(Math.max(0, season - 2026) / 4),
-            codes: ['JP', 'KR', 'IR', 'SA', 'QA', 'AU', 'CN', 'IQ', 'AE', 'UZ', 'JO', 'TH']
+            groups: 6, thirds: 4, firstStage: 'r16',
+            codes: ['JP', 'KR', 'IR', 'SA', 'QA', 'AU', 'CN', 'IQ', 'AE', 'UZ', 'JO', 'TH',
+              'VN', 'OM', 'BH', 'SY', 'PS', 'IN', 'ID', 'MY', 'KG', 'LB', 'KW', 'TJ'],
+            winText: "remporte la Coupe d'Asie"
           }
         : {
             name: 'Copa América', conf: 'CONMEBOL', edition: 2028 + 4 * Math.floor(Math.max(0, season - 2026) / 4),
-            codes: ['BR', 'AR', 'UY', 'CO', 'EC', 'PY', 'US', 'MX', 'CA', 'CR', 'PA', 'JM']
+            groups: 4, thirds: 0, firstStage: 'qf',
+            codes: ['BR', 'AR', 'UY', 'CO', 'EC', 'PY', 'PE', 'CL', 'BO', 'VE',
+              'US', 'MX', 'CA', 'CR', 'PA', 'JM'],
+            winText: 'remporte la Copa América'
           };
     def.codes.forEach(code => {
       const info = nationInfo(code);
@@ -4067,7 +4107,10 @@
     });
     const codes = shuffleCodes(def.codes.slice(), season * 3571 + (kind === 'afcon' ? 31 : 97));
     const groups = [];
-    for (let i = 0; i < 3; i += 1) groups.push(codes.slice(i * 4, i * 4 + 4));
+    for (let i = 0; i < def.groups; i += 1) groups.push(codes.slice(i * 4, i * 4 + 4));
+    const labels = def.firstStage === 'r16'
+      ? { r16: '8es de finale', qf: 'Quarts de finale', sf: 'Demi-finales', final: 'Finale' }
+      : { qf: 'Quarts de finale', sf: 'Demi-finales', final: 'Finale' };
     return {
       kind,
       name: def.name,
@@ -4081,13 +4124,24 @@
       stage: 'groups',
       knockout: null,
       winner: null,
-      thirdCount: 2,
-      firstStage: 'qf',
-      labels: { qf: 'Quarts de finale', sf: 'Demi-finales', final: 'Finale' },
+      thirdCount: def.thirds,
+      firstStage: def.firstStage,
+      labels,
       newsTitle: def.name + ' : vainqueur',
-      winText: 'remporte la ' + def.name,
+      winText: def.winText,
       history: []
     };
+  }
+
+  function ensureContinentalFormat(state, kind) {
+    const key = kind === 'copa' ? 'copa' : kind === 'afcon' ? 'afcon' : 'asianCup';
+    const comp = state[key];
+    if (!comp) return;
+    const expected = kind === 'copa' ? 4 : 6;
+    if (comp.groups && comp.groups.length === expected) return;
+    if (comp.stage === 'groups' && !comp.winner && (comp.matchday || 0) === 0) {
+      state[key] = createContinental(state, kind);
+    }
   }
 
   function buildContinentalKnockout(comp) {
@@ -4121,7 +4175,7 @@
       comp.results[comp.matchday] = day;
       const played = comp.matchday + 1;
       comp.matchday += 1;
-      if (comp.matchday >= 3) buildContinentalKnockout(comp);
+      if (comp.matchday >= 3) buildKnockout(state, comp);
       state.updatedAt = Date.now();
       return { meta: { label: 'Phase de groupes · Journée ' + played + ' / 3' }, results: day };
     }
@@ -4138,20 +4192,7 @@
       else { tie.winner = Math.random() < 0.5 ? tie.a : tie.b; tie.pens = true; }
     });
     const result = { meta: { label: k.label }, ties: k.ties };
-    if (k.stage === 'final') {
-      comp.winner = k.ties[0].winner;
-      comp.stage = 'done';
-      const nation = state.nations ? state.nations[comp.winner] : null;
-      addNews(state, comp.newsTitle, (nation ? nation.name : comp.winner) + ' ' + comp.winText + '.', comp.winner === state.clubId ? 'good' : 'info');
-      state.history.push({ season: state.season, cup: comp.name, pos: 1, prize: 0 });
-    } else {
-      const winners = k.ties.map(t => t.winner);
-      const next = k.stage === 'qf' ? 'sf' : 'final';
-      const ties = [];
-      for (let i = 0; i < winners.length; i += 2) ties.push({ a: winners[i], b: winners[i + 1] });
-      comp.knockout = { stage: next, label: comp.labels[next], ties };
-      comp.stage = next;
-    }
+    advanceTournament(state, comp);
     state.updatedAt = Date.now();
     return result;
   }

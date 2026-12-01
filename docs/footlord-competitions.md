@@ -122,7 +122,23 @@ Déroulement :
   compétition soit toujours terminée ;
 - tableaux de groupes, résultats et historique sont affichés.
 
-## 5. Retraites et nouveaux jeunes
+## 5. Sélections nationales
+
+Les compétitions de nations utilisent maintenant les formats réels :
+
+| Compétition | Équipes | Groupes | Qualification | Premier tour |
+|---|---:|---:|---|---|
+| Euro | 24 | 6 × 4 | 2 premiers + 4 meilleurs troisièmes | 8es |
+| Copa América | 16 | 4 × 4 | 2 premiers | Quarts |
+| CAN | 24 | 6 × 4 | 2 premiers + 4 meilleurs troisièmes | 8es |
+| Coupe d’Asie | 24 | 6 × 4 | 2 premiers + 4 meilleurs troisièmes | 8es |
+| Coupe du monde | 48 | 12 × 4 | 2 premiers + 8 meilleurs troisièmes | 16es |
+
+Les sélections ajoutées pour compléter un tournoi utilisent leur **force
+nationale** pour la simulation, sans créer un effectif complet. Les 48
+sélections de base gardent leur effectif.
+
+## 6. Retraites et nouveaux jeunes
 
 Le modèle FootLord a été repris :
 
@@ -146,7 +162,7 @@ La retraite est vérifiée à l’expiration du contrat, pas automatiquement à 
 
 Les noms des retraités ne sont pas réutilisés pour les nouveaux jeunes.
 
-## 6. Performances mesurées
+## 7. Performances mesurées
 
 | Cas | Résultat |
 |---|---:|
@@ -155,13 +171,16 @@ Les noms des retraités ne sont pas réutilisés pour les nouveaux jeunes.
 | Nouvelle carrière mobile avec 68 coupes | **0,71 s** après le clic |
 | Démarrage mobile à chaud | **1,62 s** |
 | Sauvegarde DZ1 avec 68 coupes | **2,05 Mo** |
+| Nouvelle carrière DZ1 avec CAN/Asie/Copa élargis | **1,78 Mo** |
 | Sauvegarde EN2 avec buteurs et cartons | **2,95 Mo** |
 | Coupes simulées | 68 / 68 avec vainqueur |
 | Compétitions continentales | 4 × 32 clubs |
+| CAN / Coupe d'Asie | 24 équipes, 6 groupes |
+| Copa América | 16 équipes, 4 groupes |
 | Marché mondial | **45 622 joueurs** |
 | Premier chargement du marché mondial (téléphone) | **3,8 s** |
 
-## 7. Limites restantes
+## 8. Limites restantes
 
 - Les barrages de groupe désignent un vainqueur et servent de trophée, mais
   la promotion du groupe est déjà assurée par le vainqueur du groupe.
@@ -172,8 +191,11 @@ Les noms des retraités ne sont pas réutilisés pour les nouveaux jeunes.
   complet sur cinq ans.
 - Les feuilles de match des autres pays gardent les buteurs et les cartons,
   mais pas les notes, la possession ou les tirs.
+- Les sélections ajoutées pour compléter la CAN, la Coupe d'Asie ou la Copa
+  utilisent leur force nationale pour la simulation, sans effectif détaillé.
+  Les 48 sélections de base gardent leur effectif.
 
-## 8. Fichiers
+## 9. Fichiers
 
 | Fichier | Rôle |
 |---|---|
