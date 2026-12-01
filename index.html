@@ -62,7 +62,7 @@
     <div class="start-shell w-full min-h-screen">
       <main class="start-main w-full max-w-4xl mx-auto min-h-screen p-6 md:p-10 flex flex-col">
 
-        <div class="flex items-center justify-between mb-6 pb-5 border-b border-slate-200/70">
+        <div class="start-topbar flex items-center justify-between mb-6 pb-5 border-b border-slate-200/70">
           <div class="flex items-center gap-2.5 rounded-xl bg-white/85 backdrop-blur-md px-3 py-1.5 shadow-sm">
             <span class="brand-accent" aria-hidden="true"></span>
             <div>
@@ -73,7 +73,7 @@
           <span id="start-mobile-step" class="text-[9px] font-semibold text-slate-500">1 / 4</span>
         </div>
 
-        <div class="flex items-center justify-between gap-3 mb-5">
+        <div class="start-stepbar flex items-center justify-between gap-3 mb-5">
           <div>
             <p class="text-[9px] font-semibold uppercase tracking-[.2em] text-emerald-700">Nouvelle carrière</p>
             <p id="start-step-label" class="text-[10px] text-slate-500 mt-0.5">Étape 1 sur 4 — Le manager</p>
@@ -128,14 +128,15 @@
           <!-- Étape 2 : pays -->
           <section data-start-step="2" class="hidden">
             <h2 class="text-[22px] font-semibold text-slate-900">Choisissez votre pays</h2>
-            <p class="text-[11px] text-slate-600 mt-1">Les pays affichés sont ceux réellement disponibles dans le jeu.</p>
-            <div class="mt-4 grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-1 max-h-[calc(100vh-250px)] overflow-y-auto pr-1" id="start-country-list"></div>
+            <p class="start-country-sub text-[11px] text-slate-600 mt-1">66 pays disponibles, du championnat national aux divisions européennes.</p>
+            <input id="start-country-search" type="text" placeholder="Rechercher un pays…" autocomplete="off" class="mt-3">
+            <div class="mt-2 grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-1 max-h-[calc(100vh-280px)] overflow-y-auto pr-1" id="start-country-list"></div>
           </section>
 
           <!-- Étape 3 : championnat + club -->
           <section data-start-step="3" class="hidden">
             <h2 class="text-[22px] font-semibold text-slate-900">Choisissez votre club</h2>
-            <p class="text-[11px] text-slate-600 mt-1">Deux divisions par pays. Le budget et l'objectif dépendent de votre choix.</p>
+            <p class="text-[11px] text-slate-600 mt-1">Choisissez une division, puis un club. Le budget et l'objectif dépendent de votre choix.</p>
             <div id="start-league-list" class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
             <p id="start-league-info" class="mt-3 text-[10px] text-slate-500"></p>
             <div id="start-club-grid" class="mt-2 grid grid-cols-2 md:grid-cols-3 gap-2 max-h-[38vh] overflow-y-auto pr-1"></div>
@@ -333,14 +334,14 @@
 <script src="js/cups.js"></script>
 <script src="js/data-real.js"></script>
 <script src="js/data-club-logos.js"></script>
-<script src="js/data-footlord-players.js"></script>
+<script src="js/data-footlord-world.js?v=20261203"></script>
 <script src="js/footlord-db.js?v=20261201"></script>
-<script src="js/data.js?v=20261201"></script>
+<script src="js/data.js?v=20261203"></script>
 <script src="js/data-nations.js"></script>
 <script src="js/data-world.js"></script>
 <script src="js/data-sponsors.js"></script>
 <script src="js/engine.js?v=20261201"></script>
-<script src="js/ui.js?v=20261202"></script>
+<script src="js/ui.js?v=20261207"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

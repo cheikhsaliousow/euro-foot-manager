@@ -175,6 +175,49 @@ Résultat mesuré après signature de Kylian Mbappé sur mobile :
 La sauvegarde ne contient donc qu’un joueur et une entrée de marché, pas les
 45 622 lignes.
 
+### Monde complet : 91 ligues, 1 493 clubs
+
+Le monde EFM contient maintenant les 20 ligues historiques plus 71 ligues
+FootLord :
+
+```text
+91 ligues     66 pays     1 493 clubs
+```
+
+Les 71 nouvelles ligues ne pèsent que **0,22 Mo** : noms, pays, division,
+stade, capacité, force et couleurs. Les effectifs ne sont pas chargés avec.
+
+Quand une carrière démarre dans une de ces ligues :
+
+1. la base compacte est chargée en arrière-plan dès l’étape « pays » ;
+2. les 45 622 joueurs sont regroupés par équipe ;
+3. seuls les clubs de la ligue active sont instanciés, avec un maximum de
+   25 joueurs par club ;
+4. les clubs historiques sont reliés à leur équipe FootLord (360 clubs) ; les
+   19 clubs sans données gardent des joueurs générés.
+
+Les groupes FootLord sont joués comme des championnats séparés :
+
+```text
+it3a / it3b / it3c    e3ga / e3gb
+arg2a / arg2b         in2a / in2b
+mls1a / mls1b
+```
+
+Résultat sur le téléphone :
+
+| Mesure | Résultat |
+|---|---:|
+| Nouvelle carrière DZ1 | **0,87 s** après le clic |
+| Mur choix du club → jeu | **1,4 s** |
+| Effectif Olympique Akbou | **23 joueurs réels** |
+| Sauvegarde DZ1 | **2,02 Mo** |
+| Clubs | **1 493** |
+| Pays | **66** |
+
+Le détail du reverse engineering et de l’intégration est dans
+`docs/footlord-world-integration.md`.
+
 ## 6. Fiabilité testée
 
 | Cas | Résultat |
@@ -225,8 +268,10 @@ Décision :
 | Fichier | Rôle |
 |---|---|
 | `js/data-footlord-all.js` | 45 622 joueurs, format compact et dictionnaires (2,7 Mo) |
+| `js/data-footlord-world.js` | 71 ligues + 1 114 clubs FootLord + mapping (0,22 Mo) |
 | `js/ui.js` | scouting, index, filtres, pagination, négociation |
-| `js/data.js` | `buildExternalPlayer`, noms de pays, joueur EFM à la volée |
+| `js/data.js` | fusion des ligues, effectifs à la demande, joueur EFM à la volée |
 | `js/footlord-db.js` | prototype IndexedDB (optionnel) |
 | `tests/footlord-db.html` | test d’import/recherche IndexedDB |
 | `docs/footlord-market-system.md` | mécaniques du marché et du scouting |
+| `docs/footlord-world-integration.md` | mondes, ligues, clubs et performances |

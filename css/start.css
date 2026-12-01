@@ -181,3 +181,12 @@
   #start-screen .start-main h2 { font-size: 18px; }
   #start-country-list { max-height: calc(100dvh - 220px); }
 }
+
+@media (max-height: 480px) {
+  #start-screen .start-topbar { display: none; }
+  #start-screen .start-main { padding: 10px 14px; }
+  #start-screen .start-stepbar { margin-bottom: 8px; }
+  #start-screen .start-main h2 { font-size: 18px; }
+  #start-screen .start-country-sub { display: none; }
+  #start-country-list { max-height: calc(100dvh - 170px); }
+}

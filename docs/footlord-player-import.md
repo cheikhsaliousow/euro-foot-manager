@@ -71,10 +71,16 @@ Les rôles secondaires sont conservés dans `altPos` pour l’affichage.
   les valeurs FootLord. Sinon un joueur à 212 M€ casserait les budgets EFM
   (les clubs ont 6–51 M€).
 
+> **Mise à jour** : `js/data-footlord-players.js` (9,4 Mo, 8 965 joueurs) n’est
+> plus chargé au démarrage. Les effectifs viennent maintenant de la base
+> compacte `js/data-footlord-all.js` (45 622 joueurs, 2,7 Mo), chargée à la
+> demande et regroupée par équipe FootLord. Voir
+> `docs/footlord-world-integration.md`.
+
 ## Pourquoi les anciennes parties ne changent pas
 
-La sauvegarde EFM stocke les joueurs dans `localStorage`. Modifier
-`data-footlord-players.js` ne réécrit pas une sauvegarde existante.
+La sauvegarde EFM stocke les joueurs dans `localStorage`. Modifier la base de
+données ne réécrit pas une sauvegarde existante.
 
 **Pour voir la nouvelle base :** démarre une **nouvelle carrière**.
 
@@ -86,17 +92,22 @@ contrats en cours. Ce n’est pas recommandé.
 
 | Fichier | Rôle |
 |---|---|
-| `js/data-footlord-players.js` | 8 965 joueurs réels, 360 clubs |
-| `js/data.js` | utilise la base réelle si le club est couvert |
+| `js/data-footlord-all.js` | 45 622 joueurs réels, format compact (2,7 Mo) |
+| `js/data-footlord-world.js` | 71 ligues, 1 114 clubs, mapping des clubs |
+| `js/data.js` | effectifs à la demande depuis la base compacte |
 | `js/engine.js` | auto-composition : priorité aux postes naturels |
-| `js/ui.js` | drapeaux pour les nouvelles nationalités |
-| `index.html` | charge le fichier de données |
+| `js/ui.js` | scouting, démarrage de carrière, drapeaux |
+| `index.html` | charge le monde et charge les joueurs à la demande |
 
 ## Régénérer la base
 
-Le script de génération est dans
-`C:\Users\mouha\AppData\Local\Temp\opencode\footlord-re\build_efm_data.js`.
-Il lit `datapack_aug2026.bin` et `efm_club_map2.json`.
+Les scripts de génération sont dans
+`C:\Users\mouha\AppData\Local\Temp\opencode\footlord-re` :
+
+- `build_all_players.js` : base compacte des 45 622 joueurs ;
+- `build_footlord_world.js` : 71 ligues, 1 114 clubs, mapping EFM.
+
+Ils lisent `datapack_aug2026.bin` et `efm_club_map2.json`.
 
 ## Limites
 

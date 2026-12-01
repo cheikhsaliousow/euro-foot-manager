@@ -1012,7 +1012,7 @@ let matchLiveHalfTimer = null;
   let marketName = '';
   let marketClub = 'all';
   let marketSort = 'ovr';
-  const SCOUT_DATA_SRC = 'js/data-footlord-all.js?v=20261201';
+  const SCOUT_DATA_SRC = 'js/data-footlord-all.js?v=20261203';
   let scoutRows = [];
   let scoutPage = 0;
   let scoutLoading = false;
@@ -1226,6 +1226,7 @@ let matchLiveHalfTimer = null;
         p: r[4],
         o: r[5],
         t: teams[r[6]] || '',
+        _ti: r[6],
         l: league[1] || '',
         lg: league[0] || '',
         c: r[8],
@@ -1277,17 +1278,21 @@ let matchLiveHalfTimer = null;
     return window.innerWidth < 900 ? 10 : 20;
   }
 
-  async function ensureScoutDB() {
-    scoutLoadingCard('Chargement de la base mondiale…', 20);
-    if (!window.FOOTLORD_ALL) {
-      await loadScriptOnce(SCOUT_DATA_SRC);
-    }
+  async function ensureScoutRows() {
+    if (window.FOOTLORD_ALL && window.FOOTLORD_ALL.length) return scoutDataRows();
+    await loadScriptOnce(SCOUT_DATA_SRC);
     if (!window.FOOTLORD_ALL || !window.FOOTLORD_ALL.length) {
       const stale = document.querySelector('script[data-efm-src="' + SCOUT_DATA_SRC + '"]');
       if (stale) stale.remove();
       scoutScriptPromise = null;
       throw new Error('Fichier joueurs introuvable.');
     }
+    return scoutDataRows();
+  }
+
+  async function ensureScoutDB() {
+    scoutLoadingCard('Chargement de la base mondiale…', 20);
+    await ensureScoutRows();
     if (!scoutIndex) {
       scoutLoadingCard('Préparation de la base mondiale…', 45);
       await new Promise(resolve => setTimeout(resolve, 16));
@@ -4015,6 +4020,7 @@ let matchLiveHalfTimer = null;
   /* ── Écran de démarrage (style Euro Coach) ──────────────── */
   let startStep = 1;
   let selectedCountry = '';
+  let countryQuery = '';
   let selectedManagerStyle = 'equilibre';
 
   function countriesOf() {
@@ -4057,12 +4063,21 @@ let matchLiveHalfTimer = null;
   function renderCountries() {
     const list = $('#start-country-list');
     if (!list) return;
-    list.innerHTML = countriesOf().map(country => {
+    const query = countryQuery.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const all = countriesOf();
+    const shown = query
+      ? all.filter(country => country.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().includes(query))
+      : all;
+    if (!shown.length) {
+      list.innerHTML = '<p class="col-span-full py-4 text-center text-[10px] text-slate-500">Aucun pays ne correspond.</p>';
+      return;
+    }
+    list.innerHTML = shown.map(country => {
       const active = country.name === selectedCountry;
       return '<button type="button" data-country="' + esc(country.name) + '" title="' + esc(country.name) + '" class="start-choice ' + (active ? 'start-choice--active' : '') + ' relative aspect-square rounded-md p-1 flex flex-col items-center justify-center gap-0.5 text-center transition overflow-hidden">' +
         '<span class="inline-flex items-center justify-center overflow-hidden rounded-[3px] border border-black/10 shadow-sm bg-white">' + flagSVG(country.code) + '</span>' +
         '<span class="block text-[8px] font-semibold leading-[1.05] break-words px-0.5">' + esc(country.name) + '</span>' +
-        '<span class="block text-[7px] leading-none ' + (active ? 'text-slate-300' : 'text-slate-500') + '">' + country.leagues.length + ' division' + (country.leagues.length > 1 ? 's' : '') + '</span>' +
+        '<span class="block text-[7px] leading-none ' + (active ? 'text-slate-300' : 'text-slate-500') + '">' + country.leagues.length + ' ligue' + (country.leagues.length > 1 ? 's' : '') + '</span>' +
         '<span class="start-choice-check absolute right-0.5 top-0.5 w-2.5 h-2.5 rounded-full border-2 grid place-items-center ' + (active ? 'start-choice-check--on' : '') + '">' + (active ? '<i data-lucide="check" class="w-2 h-2"></i>' : '') + '</span>' +
       '</button>';
     }).join('');
@@ -4076,7 +4091,7 @@ let matchLiveHalfTimer = null;
     list.innerHTML = leagues.map(league => {
       const active = league.id === selectedLeagueId;
       return '<button type="button" data-league="' + league.id + '" class="start-choice ' + (active ? 'start-choice--active' : '') + ' rounded-xl px-3 py-2.5 text-left transition flex items-center gap-2.5">' +
-        '<span class="w-7 h-7 rounded-lg grid place-items-center text-[9px] font-bold ' + (active ? 'bg-white/15 text-white' : 'bg-slate-100 text-slate-600') + '">' + (league.division === 1 ? 'D1' : 'D2') + '</span>' +
+        '<span class="w-7 h-7 rounded-lg grid place-items-center text-[9px] font-bold ' + (active ? 'bg-white/15 text-white' : 'bg-slate-100 text-slate-600') + '">D' + (league.division || 1) + '</span>' +
         '<span class="min-w-0 flex-1"><span class="block text-[11px] font-semibold ' + (active ? 'text-white' : 'text-slate-900') + ' truncate">' + esc(league.name) + '</span><span class="block text-[8.5px] ' + (active ? 'text-slate-300' : 'text-slate-500') + '">' + league.clubs.length + ' clubs</span></span>' +
         '<span class="start-choice-check w-4 h-4 rounded-full border-2 grid place-items-center ' + (active ? 'start-choice-check--on' : '') + '">' + (active ? '<i data-lucide="check" class="w-2.5 h-2.5"></i>' : '') + '</span>' +
       '</button>';
@@ -4118,6 +4133,7 @@ let matchLiveHalfTimer = null;
     if (next) next.textContent = n === 1 ? 'Choisir mon pays' : n === 2 ? 'Choisir mon club' : n === 3 ? 'Contrat du président' : 'Signer et commencer';
 
     hideStartError();
+    if (n >= 2) ensureScoutRows().catch(() => {});
     if (n === 2) renderCountries();
     if (n === 3) { renderLeagues(); renderClubGrid(); }
     if (n === 4) renderRecap();
@@ -4148,20 +4164,38 @@ let matchLiveHalfTimer = null;
       '</div>';
   }
 
-  function kickoff() {
+  async function kickoff() {
     const name = ($('#manager-name').value || '').trim() || 'Alex Moreau';
     if (!selectedClubId) { showStartError('Choisissez un club.'); return; }
-    D.setActiveLeague(selectedLeagueId);
-    const profile = {
-      nationality: ($('#manager-nat') && $('#manager-nat').value) || 'FR',
-      age: Number($('#manager-age') && $('#manager-age').value) || 40,
-      style: selectedManagerStyle || 'equilibre',
-      formation: ($('#manager-formation') && $('#manager-formation').value) || '4-3-3'
-    };
-    state = E.newGame(name, selectedClubId, selectedLeagueId, profile);
-    E.save(state);
-    startGame();
-    toast('Bienvenue, ' + state.manager + ' ! La saison commence.');
+    const kickoffStart = performance.now();
+    const nextButton = $('#start-next');
+    if (nextButton) {
+      nextButton.disabled = true;
+      nextButton.textContent = 'Chargement des effectifs…';
+    }
+    try {
+      await ensureScoutRows();
+      D.setActiveLeague(selectedLeagueId);
+      const profile = {
+        nationality: ($('#manager-nat') && $('#manager-nat').value) || 'FR',
+        age: Number($('#manager-age') && $('#manager-age').value) || 40,
+        style: selectedManagerStyle || 'equilibre',
+        formation: ($('#manager-formation') && $('#manager-formation').value) || '4-3-3'
+      };
+      state = E.newGame(name, selectedClubId, selectedLeagueId, profile);
+      E.save(state);
+      startGame();
+      window.__efmKickoffMs = Math.round(performance.now() - kickoffStart);
+      toast('Bienvenue, ' + state.manager + ' ! La saison commence.');
+    } catch (error) {
+      console.warn('Effectifs indisponibles', error);
+      showStartError('Impossible de charger les effectifs. Réessayez.');
+    } finally {
+      if (nextButton && !state) {
+        nextButton.disabled = false;
+        nextButton.textContent = 'Signer et commencer';
+      }
+    }
   }
 
   function startNext() {
@@ -4202,6 +4236,14 @@ let matchLiveHalfTimer = null;
     if (nameInput) {
       nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') startNext(); });
       nameInput.addEventListener('input', hideStartError);
+    }
+
+    const countrySearch = $('#start-country-search');
+    if (countrySearch) {
+      countrySearch.addEventListener('input', () => {
+        countryQuery = countrySearch.value || '';
+        renderCountries();
+      });
     }
 
     const natHost = $('#manager-nat-dd');
@@ -4645,7 +4687,7 @@ let matchLiveHalfTimer = null;
   }
 
   /* ── Démarrage ──────────────────────────────────────────── */
-  function boot() {
+  async function boot() {
     bindStart();
     bindActions();
     renderClubGrid();
@@ -4657,6 +4699,7 @@ let matchLiveHalfTimer = null;
       state = saved;
       if (!state.lineup || !state.lineup.filter(Boolean).length) state.lineup = E.autoLineup(state);
       startGame();
+      window.__efmBootMs = Math.round(performance.now());
       return;
     }
 
@@ -4667,15 +4710,18 @@ let matchLiveHalfTimer = null;
       const anyClub = D.LEAGUES.reduce((found, l) => found || l.clubs.find(c => c.id === wantedClub), null);
       const club = anyClub || D.CLUBS[0];
       selectedLeagueId = club.leagueId || selectedLeagueId;
+      try { await ensureScoutRows(); } catch (error) { console.warn('Effectifs de démo indisponibles', error); }
       state = E.newGame('Alex Moreau', club.id, selectedLeagueId);
       E.save(state);
       startGame();
+      window.__efmBootMs = Math.round(performance.now());
       return;
     }
 
     $('#start-screen').classList.remove('hidden');
     showStartStep(1);
     refreshIcons();
+    window.__efmBootMs = Math.round(performance.now());
   }
 
   window.EFM.ui = { boot, showView, openPlayer, toast, get state() { return state; } };

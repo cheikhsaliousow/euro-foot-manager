@@ -345,8 +345,8 @@ réduisent même légèrement l’écart entre le haut et le bas.
 
 | Point | FootLord | EFM |
 |---|---|---|
-| Base | 45 622 joueurs, 1 475 clubs | 8 965 joueurs importés, 360 clubs + 45 622 via le scouting |
-| Portée | Monde entier | Pays de la carrière + monde entier via le scouting |
+| Base | 45 622 joueurs, 1 475 clubs, 84 ligues | 45 622 joueurs, 1 493 clubs, 91 ligues (effectifs à la demande) |
+| Portée | Monde entier | 66 pays jouables + monde entier via le scouting |
 | Prix | Valeur FootLord | Valeur EFM (budgets plus petits) |
 | Salaire | Formule FootLord | Formule EFM |
 | Tension | Jauge complète | Négociation simple |

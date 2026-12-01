@@ -91,10 +91,63 @@ window.EFM = window.EFM || {};
     };
   }
 
+  /* Ligues FootLord absentes du monde EFM d'origine : 71 championnats,
+     1 114 clubs, métadonnées seulement (les effectifs sont chargés à la
+     demande depuis la base compacte). */
+  function legacyExternalLeague(league) {
+    const flag = COUNTRY_FLAG[league.country] || '🏳️';
+    const clubs = (league.clubs || []).map(c => {
+      const strength = Math.max(40, Math.min(92, Math.round(Number(c.strength) || 55)));
+      return {
+        id: c.id,
+        name: c.name,
+        short: c.short || shortOfClub(c.name),
+        city: league.country,
+        country: league.country,
+        flag,
+        c1: c.c1 || '#1e293b',
+        c2: c.c2 || '#f8fafc',
+        rating: strength,
+        budget: Math.round((Number(c.budgetM) || 5) * 1000000),
+        stadium: Math.max(1000, Number(c.capacity) || 15000),
+        stadiumName: c.stadiumName || (c.name + ' Stadium'),
+        ticket: Math.round(12 + strength / 5),
+        logo: null,
+        leagueId: league.id,
+        leagueName: league.name,
+        flTeamId: Number(c.flTeamId) || 0
+      };
+    });
+    return {
+      id: league.id,
+      name: league.name,
+      country: league.country,
+      code: league.code || 'XX',
+      division: Number(league.division) || 1,
+      size: clubs.length,
+      clubs
+    };
+  }
+
   const REAL = (window.EFM && window.EFM.real) || { LEAGUES: [] };
-  const LEAGUE_LIST = REAL.LEAGUES.map(legacyLeague);
+  const FL_WORLD = (window.EFM && window.EFM.footlordWorld) || {};
+  const FL_CLUB_MAP = FL_WORLD.clubMap || {};
+  const LEAGUE_LIST = REAL.LEAGUES.map(legacyLeague)
+    .concat((FL_WORLD.leagues || []).map(legacyExternalLeague));
+  const FL_CLUB_NAMES = FL_WORLD.clubNames || {};
+  LEAGUE_LIST.forEach(league => {
+    league.clubs.forEach(club => {
+      const realName = FL_CLUB_NAMES[club.id];
+      if (realName && realName !== club.name) {
+        club.name = realName;
+        club.short = shortOfClub(realName);
+      }
+    });
+  });
   const LEAGUE_BY_ID = {};
   LEAGUE_LIST.forEach(l => { LEAGUE_BY_ID[l.id] = l; });
+  const ALL_CLUB_BY_ID = {};
+  LEAGUE_LIST.forEach(l => l.clubs.forEach(c => { ALL_CLUB_BY_ID[c.id] = c; }));
 
   const CLUBS = [];
   const CLUB_BY_ID = {};
@@ -116,11 +169,7 @@ window.EFM = window.EFM || {};
   function activeLeagueOf() { return activeLeague; }
 
   function findClub(id) {
-    for (let i = 0; i < LEAGUE_LIST.length; i += 1) {
-      const club = LEAGUE_LIST[i].clubs.find(c => c.id === id);
-      if (club) return club;
-    }
-    return CLUB_BY_ID[id] || null;
+    return ALL_CLUB_BY_ID[id] || CLUB_BY_ID[id] || null;
   }
 
   function leagueClubs(id) {
@@ -797,9 +846,55 @@ window.EFM = window.EFM || {};
   ];
 
   /* ── Base réelle FootLord ──────────────────────────────── */
+  function footlordRowToRaw(row) {
+    const age = clamp(Number(row.a) || 24, 16, 40);
+    const overall = clamp(Number(row.o) || 40, 40, 95);
+    const bonus = age <= 18 ? 12 : age <= 21 ? 8 : age <= 24 ? 4 : age <= 27 ? 2 : 0;
+    return {
+      id: Number(row.id),
+      n: row.n || 'Joueur',
+      a: age,
+      p: POS_CAT[row.p] ? row.p : 'MC',
+      o: overall,
+      po: Math.min(95, overall + bonus),
+      nat: row.nat || 'AF',
+      nationality: nationName(row.nat),
+      c: clamp(Number(row.c) || 2, 1, 5),
+      h: clamp(Number(row.h) || 180, 155, 210),
+      f: row.f === 1 || row.f === 'Gauche' ? 'Gauche' : row.f === 2 || row.f === 'Ambidextre' ? 'Ambidextre' : 'Droit',
+      alt: []
+    };
+  }
+
+  function footlordSquadIndex() {
+    if (window.__efmFlSquads) return window.__efmFlSquads;
+    const ids = window.FOOTLORD_TEAM_IDS || [];
+    const teamIndex = new Map();
+    for (let i = 0; i < ids.length; i += 1) teamIndex.set(Number(ids[i]), i);
+    const byTeam = new Map();
+    const rows = window.FOOTLORD_ALL || [];
+    for (const row of rows) {
+      if (row._ti === undefined) continue;
+      if (!byTeam.has(row._ti)) byTeam.set(row._ti, []);
+      byTeam.get(row._ti).push(row);
+    }
+    window.__efmFlSquads = { teamIndex, byTeam, cache: new Map() };
+    return window.__efmFlSquads;
+  }
+
   function footlordSquadFor(clubId) {
-    const squads = (window.EFM && window.EFM.footlordSquads) || null;
-    return squads && squads[clubId] ? squads[clubId] : null;
+    const club = findClub(clubId);
+    const flTeamId = Number((club && club.flTeamId) || FL_CLUB_MAP[clubId] || 0);
+    if (!flTeamId || !window.FOOTLORD_ALL || !window.FOOTLORD_ALL.length) return null;
+    const index = footlordSquadIndex();
+    const team = index.teamIndex.get(flTeamId);
+    if (team === undefined) return null;
+    let raw = index.cache.get(team);
+    if (!raw) {
+      raw = (index.byTeam.get(team) || []).map(footlordRowToRaw);
+      index.cache.set(team, raw);
+    }
+    return raw.length ? raw : null;
   }
 
   function splitFullName(fullName) {
@@ -895,23 +990,7 @@ window.EFM = window.EFM || {};
   }
 
   function buildExternalPlayer(row) {
-    const age = clamp(Number(row.a) || 24, 16, 40);
-    const overall = clamp(Number(row.o) || 40, 40, 95);
-    const bonus = age <= 18 ? 12 : age <= 21 ? 8 : age <= 24 ? 4 : age <= 27 ? 2 : 0;
-    const raw = {
-      id: Number(row.id),
-      n: row.n || 'Joueur',
-      a: age,
-      p: POS_CAT[row.p] ? row.p : 'MC',
-      o: overall,
-      po: clamp(overall + bonus, overall, 95),
-      nat: row.nat || 'AF',
-      nationality: nationName(row.nat),
-      c: clamp(Number(row.c) || 2, 1, 5),
-      h: clamp(Number(row.h) || 180, 155, 210),
-      f: row.f === 1 || row.f === 'Gauche' ? 'Gauche' : row.f === 2 || row.f === 'Ambidextre' ? 'Ambidextre' : 'Droit',
-      alt: []
-    };
+    const raw = footlordRowToRaw(row);
     const player = buildFootlordPlayer({ id: '__scout__' }, raw, 0);
     player.clubId = '__scout__';
     player.foreignClub = row.t || '';
@@ -926,6 +1005,14 @@ window.EFM = window.EFM || {};
     const r = makeRng(hashString('shirts-' + club.id));
     players.sort((a, b) => b.overall - a.overall || a.age - b.age);
     if (usedNames) players.forEach(p => usedNames.add(p.name));
+    if (players.length > 25) {
+      const reserve = players.slice(25);
+      players.splice(25);
+      if (players.filter(p => p.posCat === 'GK').length < 2) {
+        const extraGk = reserve.find(p => p.posCat === 'GK');
+        if (extraGk) players[players.length - 1] = extraGk;
+      }
+    }
 
     /* Certains clubs du pack n'ont qu'un gardien ou 4 milieux.
        On complète avec de jeunes joueurs, sans dépasser 25. */
@@ -1047,7 +1134,7 @@ window.EFM = window.EFM || {};
   window.EFM.data = {
     CLUBS, CLUB_BY_ID, LEAGUES: LEAGUE_LIST, LEAGUE_BY_ID, setActiveLeague, activeLeagueOf, leagueClubs, findClub,
     NAMES, NAT_NAMES, nationName, FOREIGN_POOL, POSITIONS, POS_CAT, NAT_FLAGS, ROLE_NAMES, FORMATIONS,
-    makeRng, rnd, pick, generateWorld, buildSquad, buildPlayer, buildExternalPlayer, ensureProfile, buildAttributes,
+    makeRng, rnd, pick, generateWorld, buildSquad, buildPlayer, buildExternalPlayer, footlordSquadFor, ensureProfile, buildAttributes,
     playerValue, playerWage, personalityLabel, growthLabel, ARCHETYPES, ROSTER_PLAN,
     money, moneyFull, posCategory, ovrClass
   };
