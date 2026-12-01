@@ -150,15 +150,16 @@ Les temps incluent le rendu, pas seulement le calcul.
 
 ## 7. Limites
 
-- Les Apertura/Clausura ont maintenant deux tableaux et une finale ; le
-  classement général n’est pas remis à zéro au milieu de saison.
-- Les groupes ont des barrages de fin de saison, mais sans montée/descente
-  réelle.
+- Les Apertura/Clausura ont deux phases séparées et une remise à zéro des
+  points au début du Clausura.
+- La montée/descente est réelle dans les divisions à ligue unique ; les
+  divisions en groupes restent hors pyramide.
 - Les 66 pays ont une coupe nationale ; la coupe du joueur est jouable, les
-  autres sont simulées en fin de saison.
-- CAF Champions League, CONMEBOL Libertadores et AFC Champions League sont
-  ajoutées (16 clubs, élimination directe).
-- Pas encore de CONCACAF Champions Cup.
+  autres jouent réellement leurs tours en arrière-plan.
+- CAF, CONMEBOL Libertadores, AFC et CONCACAF sont des compétitions à
+  32 clubs avec phase de groupes puis élimination directe.
+- Les retraites suivent le modèle FootLord et les clubs renouvellent leurs
+  effectifs avec de jeunes joueurs.
 - Les 19 clubs fallback gardent des joueurs générés.
 - Les anciennes carrières gardent leurs effectifs ; les nouvelles utilisent la
   base réelle.

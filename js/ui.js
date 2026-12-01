@@ -38,7 +38,7 @@ let matchLiveHalfTimer = null;
     club: ['Mon club', 'Infrastructures, objectif et histoire'],
     coupes: ['Coupes', 'Les 66 coupes nationales et les coupes de la Ligue'],
     europe: ['Europe', 'La Ligue des champions, journée après journée'],
-    monde: ['Monde', 'CAF Champions League, Libertadores et AFC'],
+    monde: ['Monde', 'CAF, Libertadores, AFC et CONCACAF'],
     recompenses: ['Récompenses', 'Le palmarès de la saison'],
     selections: ['Sélections', 'L\'Euro et la Coupe du monde des nations'],
     parametres: ['Paramètres', 'Sauvegarde et préférences']
@@ -297,10 +297,16 @@ let matchLiveHalfTimer = null;
       if (state.seasonOver) {
         const row = E.userRow(state);
         const table = E.tableView(state);
+        const change = state.divisionChange;
+        const changeLine = change
+          ? '<p class="mt-1 text-[11px] font-semibold ' + (change.direction === 'up' ? 'text-emerald-700' : 'text-rose-700') + '">' +
+            (change.direction === 'up' ? 'Montée en ' : 'Relégation en ') + esc(change.to) + ' pour la saison prochaine.</p>'
+          : '';
         return '<div class="panel p-6 text-center">' +
           '<div class="w-12 h-12 mx-auto rounded-2xl bg-amber-50 text-amber-600 grid place-items-center"><i data-lucide="trophy" class="w-6 h-6"></i></div>' +
           '<h3 class="mt-3 text-[16px] font-semibold">Saison terminée</h3>' +
           '<p class="mt-1 text-[11px] text-slate-600">Vous terminez ' + ord(row.pos) + ' avec ' + row.pts + ' points. Champion : ' + table[0].club.name + '.</p>' +
+          changeLine +
           '<button type="button" data-action="new-season" class="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 px-4 py-2.5 text-[11px] font-semibold text-white"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Lancer la saison suivante</button>' +
           '</div>';
       }
@@ -948,7 +954,7 @@ let matchLiveHalfTimer = null;
       ['club', 'shield', 'indigo', 'Mon club', 'Infrastructures, objectif du président et historique.', 'Stade niveau ' + state.facilities.stade],
       ['coupes', 'trophy', 'amber', 'Coupes', 'Les 66 coupes nationales et les coupes de la Ligue.', state.cup ? state.cup.name : 'Coupe nationale'],
       ['europe', 'globe', 'blue', 'Europe', 'La Ligue des champions : phase de ligue et phase finale.', state.europe ? (state.europe.stage === 'league' ? 'Journée ' + (state.europe.matchday + 1) + ' / 8' : state.europe.stage === 'done' ? 'Terminée' : 'Phase finale') : 'Ligue des champions'],
-      ['monde', 'globe', 'emerald', 'Monde', 'CAF Champions League, Libertadores et AFC Champions League.', state.caf && state.caf.stage !== 'done' ? 'CAF · ' + state.caf.stage.toUpperCase() : 'Compétitions continentales'],
+      ['monde', 'globe', 'emerald', 'Monde', 'CAF, Libertadores, AFC et CONCACAF : groupes puis phase finale.', state.caf && state.caf.stage !== 'done' ? (state.caf.stage === 'groups' ? 'CAF · J' + Math.min((state.caf.matchday || 0) + 1, 6) + ' / 6' : 'CAF · ' + state.caf.stage.toUpperCase()) : 'Compétitions continentales'],
       ['selections', 'flag', 'blue', 'Sélections', 'L\'Euro et la Coupe du monde : groupes et phase finale.', state.worldCup && state.worldCup.stage !== 'done' ? 'Mondial · ' + (state.worldCup.stage === 'groups' ? 'J' + (state.worldCup.matchday + 1) + ' / 3' : 'Phase finale') : state.euro ? (state.euro.stage === 'done' ? 'Terminé' : state.euro.stage === 'groups' ? 'Euro · J' + (state.euro.matchday + 1) + ' / 3' : 'Euro · phase finale') : 'Euro'],
       ['recompenses', 'award', 'amber', 'Récompenses', 'Ballon d\'Or, Golden Boy, Golden Glove et équipe-type.', state.awards && state.awards.length ? 'Saison ' + state.awards[state.awards.length - 1].season : 'Fin de saison'],
       ['parametres', 'settings', 'slate', 'Paramètres', 'Sauvegarde, export et nouvelle carrière.', 'Sauvegarde automatique']
@@ -969,14 +975,23 @@ let matchLiveHalfTimer = null;
   /* ── Classement ─────────────────────────────────────────── */
   function renderClassement() {
     const split = E.splitInfo(state);
-    let table = E.tableView(state);
-    if (split && classementStage === 'apertura') table = split.apertura;
-    if (split && classementStage === 'clausura') table = split.clausura;
-    const legend = E.leagueLegend(state);
     const rounds = E.roundsOf(state);
-    const shown = state.seasonOver ? (split && classementStage !== 'general' ? split.half : rounds) : Math.min(state.round, split && classementStage !== 'general' ? split.half : rounds);
+    const activeStage = split
+      ? (classementStage === 'stage' || !classementStage ? split.stage : classementStage)
+      : 'general';
+    let table = E.tableView(state);
+    if (split && activeStage === 'apertura') table = split.apertura;
+    if (split && activeStage === 'clausura') table = split.clausura;
+    const legend = E.leagueLegend(state);
+    const stageTotal = split && (activeStage === 'apertura' || activeStage === 'clausura') ? split.half : rounds;
+    let stagePlayed;
+    if (activeStage === 'clausura') stagePlayed = Math.max(0, Math.min(state.round || 0, rounds) - split.half);
+    else if (activeStage === 'apertura') stagePlayed = Math.min(state.round || 0, split.half);
+    else stagePlayed = Math.min(state.round || 0, rounds);
+    if (state.seasonOver) stagePlayed = stageTotal;
+    const shown = stagePlayed;
     const stageTabs = split
-      ? '<div class="euro-tabs mb-3">' + [['general', 'Général'], ['apertura', 'Apertura'], ['clausura', 'Clausura']].map(x => '<button type="button" data-action="classement-stage" data-stage="' + x[0] + '" class="euro-tab ' + (classementStage === x[0] ? 'is-on' : '') + '">' + x[1] + '</button>').join('') + '</div>'
+      ? '<div class="euro-tabs mb-3">' + [['stage', 'Phase en cours'], ['apertura', 'Apertura'], ['clausura', 'Clausura'], ['general', 'Année']].map(x => '<button type="button" data-action="classement-stage" data-stage="' + x[0] + '" class="euro-tab ' + (classementStage === x[0] ? 'is-on' : '') + '">' + x[1] + '</button>').join('') + '</div>'
       : '';
     const splitFinal = state.splitFinal
       ? '<div class="panel mb-3"><div class="panel-head"><div><p class="panel-title">Finale Apertura / Clausura</p><p class="panel-sub">' + esc((clubOf(state.splitFinal.aperturaWinner) || {}).name) + ' vs ' + esc((clubOf(state.splitFinal.clausuraWinner) || {}).name) + '</p></div><span class="chip-stat bg-amber-50 text-amber-700">' + esc((clubOf(state.splitFinal.winner) || {}).name) + ' · ' + state.splitFinal.hg + '-' + state.splitFinal.ag + (state.splitFinal.pens ? ' (tab)' : '') + '</span></div></div>'
@@ -1005,7 +1020,7 @@ let matchLiveHalfTimer = null;
 
     $('#view-classement').innerHTML = stageTabs + splitFinal + groupPlayoff +
       '<div class="grid grid-cols-1 xl:grid-cols-3 gap-4">' +
-        '<div class="xl:col-span-2 panel overflow-hidden"><div class="panel-head"><div><p class="panel-title">' + leagueNameOf(state) + ' · Saison ' + E.seasonLabel(state) + '</p><p class="panel-sub">Victoire 3 pts · nul 1 pt · ' + (state.seasonOver ? 'saison terminée' : shown === 0 ? 'avant la 1re journée' : 'après la journée ' + shown + ' / ' + rounds) + '</p></div><span class="ml-auto chip-stat bg-slate-100 text-slate-600">' + (state.seasonOver ? 'Final' : 'En cours') + '</span></div><div><table class="data-table w-full"><thead><tr><th class="ctr">#</th><th>Club</th><th class="ctr">J</th><th class="ctr">V</th><th class="ctr">N</th><th class="ctr">D</th><th class="ctr">BP</th><th class="ctr">BC</th><th class="ctr">Diff</th><th class="ctr">Pts</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>' +
+        '<div class="xl:col-span-2 panel overflow-hidden"><div class="panel-head"><div><p class="panel-title">' + leagueNameOf(state) + (split && activeStage !== 'general' ? ' · ' + (activeStage === 'clausura' ? 'Clausura' : 'Apertura') : '') + ' · Saison ' + E.seasonLabel(state) + '</p><p class="panel-sub">Victoire 3 pts · nul 1 pt · ' + (state.seasonOver ? 'saison terminée' : shown === 0 ? 'avant la 1re journée' : 'après la journée ' + shown + ' / ' + stageTotal) + (split && activeStage === 'clausura' ? ' · points du Clausura remis à zéro' : '') + '</p></div><span class="ml-auto chip-stat bg-slate-100 text-slate-600">' + (state.seasonOver ? 'Final' : 'En cours') + '</span></div><div><table class="data-table w-full"><thead><tr><th class="ctr">#</th><th>Club</th><th class="ctr">J</th><th class="ctr">V</th><th class="ctr">N</th><th class="ctr">D</th><th class="ctr">BP</th><th class="ctr">BC</th><th class="ctr">Diff</th><th class="ctr">Pts</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>' +
         '<div class="space-y-4">' +
           '<div class="panel"><div class="panel-head"><div><p class="panel-title">Vos buteurs</p><p class="panel-sub">Cette saison</p></div></div><div class="p-3">' +
             (scorers.length ? scorers.map(p => '<div class="flex items-center gap-2 py-1.5 border-b border-slate-100 last:border-0">' + ovrBadge(p.overall) + '<div class="min-w-0 flex-1"><p class="text-[10.5px] font-semibold text-slate-800 truncate">' + esc(p.name) + '</p><p class="text-[8.5px] text-slate-400">' + D.ROLE_NAMES[p.pos] + '</p></div><span class="text-[12px] font-bold text-slate-900 tabular-nums">' + p.goals + '</span></div>').join('') : '<p class="text-[10px] text-slate-500">Aucun but marqué.</p>') +
@@ -2533,7 +2548,8 @@ let matchLiveHalfTimer = null;
 
   let euroTab = 'ucl';
   let mondeTab = 'caf';
-  let classementStage = 'general';
+  let mondeGroup = 'user';
+  let classementStage = 'stage';
 
   function euroTabs(superInfo) {
     const tabs = [
@@ -2666,42 +2682,97 @@ let matchLiveHalfTimer = null;
     const winner = comp.winner ? clubOf(comp.winner) : null;
     const status = comp.stage === 'done' ? (comp.winner === state.clubId ? 'Vainqueur' : 'Terminée') : !inComp ? 'Non qualifié' : comp.userOut ? 'Éliminé' : 'En course';
     const date = meta && meta.date ? ' · ' + E.fmtDateLong(meta.date) : '';
+    const groups = comp.groups || [];
+    const userGroup = E.continentalGroupOfUser(comp, state.clubId);
+    const isGroups = comp.stage === 'groups';
+
+    let body = '';
+    let buttonLabel = 'Jouer le tour';
+    if (isGroups) {
+      buttonLabel = 'Jouer la journée';
+      if (mondeGroup !== 'user' && !groups.some(g => g.name === mondeGroup)) {
+        mondeGroup = userGroup ? userGroup.name : (groups[0] ? groups[0].name : 'A');
+      }
+      const selected = mondeGroup === 'user' && userGroup
+        ? userGroup
+        : (groups.find(g => g.name === mondeGroup) || userGroup || groups[0]);
+      if (!selected) {
+        body = '<div class="panel p-4 text-[10px] text-slate-500">Groupes indisponibles.</div>';
+      } else {
+        const rows = E.continentalGroupRows(selected).map((r, i) => {
+          const c = clubOf(r.id);
+          const me = r.id === state.clubId;
+          return '<tr class="' + (me ? 'bg-amber-50' : '') + '">' +
+            '<td class="text-center"><span class="inline-grid place-items-center w-5 h-5 rounded-md bg-slate-100 text-[9px] font-bold text-slate-600">' + (i + 1) + '</span></td>' +
+            '<td><div class="crest-line">' + crest(c, 'xs') + '<span class="text-[10.5px] font-semibold text-slate-900 truncate">' + esc(c ? c.name : '?') + (me ? ' <span class="text-[8px] font-bold text-amber-600">VOUS</span>' : '') + '</span></div></td>' +
+            '<td class="ctr num">' + r.mp + '</td><td class="ctr num">' + r.w + '</td><td class="ctr num">' + r.d + '</td><td class="ctr num">' + r.l + '</td>' +
+            '<td class="ctr num">' + r.gf + '</td><td class="ctr num">' + r.ga + '</td><td class="ctr num">' + (r.gd > 0 ? '+' : '') + r.gd + '</td>' +
+            '<td class="ctr"><span class="text-[11px] font-bold text-slate-900 tabular-nums">' + r.pts + '</span></td></tr>';
+        }).join('');
+        const pairs = (selected.pairs || [])[comp.matchday] || [];
+        const pairRows = pairs.map(pair => {
+          const a = clubOf(pair[0]);
+          const b = clubOf(pair[1]);
+          const mine = pair[0] === state.clubId || pair[1] === state.clubId;
+          return '<div class="cup-fixture' + (mine ? ' is-me' : '') + '"><span class="cup-fixture__team cup-fixture__team--home">' + esc(a ? a.name : '?') + '</span><span class="cup-fixture__vs">vs</span><span class="cup-fixture__team">' + esc(b ? b.name : '?') + '</span></div>';
+        }).join('');
+        const groupTabs = groups.map(g => {
+          const isUser = userGroup && g.name === userGroup.name;
+          return '<button type="button" data-action="monde-group" data-group="' + g.name + '" class="euro-tab ' + (selected.name === g.name ? 'is-on' : '') + '">' + (isUser ? '★ ' : '') + 'Groupe ' + g.name + '</button>';
+        }).join('');
+        body = '<div class="euro-tabs mb-3">' + (userGroup ? '<button type="button" data-action="monde-group" data-group="user" class="euro-tab ' + (mondeGroup === 'user' ? 'is-on' : '') + '">Mon groupe</button>' : '') + groupTabs + '</div>' +
+          '<div class="grid grid-cols-1 xl:grid-cols-3 gap-4">' +
+            '<div class="xl:col-span-2 panel overflow-hidden"><div class="panel-head"><div><p class="panel-title">Groupe ' + esc(selected.name) + '</p><p class="panel-sub">Les 2 premiers passent en 1/8</p></div><span class="ml-auto chip-stat bg-slate-100 text-slate-600">J' + Math.min((comp.matchday || 0) + 1, 6) + ' / 6</span></div>' +
+              '<div><table class="data-table w-full"><thead><tr><th class="ctr">#</th><th>Club</th><th class="ctr">J</th><th class="ctr">V</th><th class="ctr">N</th><th class="ctr">D</th><th class="ctr">BP</th><th class="ctr">BC</th><th class="ctr">Diff</th><th class="ctr">Pts</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+            '</div>' +
+            '<div class="panel"><div class="panel-head"><div><p class="panel-title">Journée ' + Math.min((comp.matchday || 0) + 1, 6) + '</p><p class="panel-sub">' + pairs.length + ' match(s)</p></div></div><div class="px-4 py-2">' + (pairRows || '<p class="py-2 text-[10px] text-slate-500">Journée à venir.</p>') + '</div></div>' +
+          '</div>';
+      }
+    } else {
+      const ties = comp.knockout ? comp.knockout.ties : [];
+      const tieRows = ties.map(t => {
+        const a = clubOf(t.a);
+        const b = clubOf(t.b);
+        const score = t.legs ? (t.hg != null ? t.hg + ' - ' + t.ag : '') : '';
+        const mine = t.a === state.clubId || t.b === state.clubId;
+        return '<div class="cup-fixture' + (mine ? ' is-me' : '') + '"><span class="cup-fixture__team cup-fixture__team--home">' + esc(a ? a.name : '?') + '</span><span class="cup-fixture__vs">' + (score || 'vs') + '</span><span class="cup-fixture__team">' + esc(b ? b.name : '?') + '</span></div>';
+      }).join('');
+      const history = comp.history.length
+        ? comp.history.slice().reverse().map(round => '<div class="mini-row"><span class="mini-row__tag">' + esc((round.label || '').slice(0, 9)) + '</span><div class="min-w-0 flex-1"><p class="mini-row__main">' + esc(round.label || '') + '</p><p class="mini-row__sub">' + round.ties.slice(0, 4).map(t => {
+          const a = clubOf(t.a); const b = clubOf(t.b);
+          return esc((a ? a.short : '?') + ' ' + (t.hg != null ? t.hg + '-' + t.ag : 'vs') + ' ' + (b ? b.short : '?'));
+        }).join(' · ') + '</p></div></div>').join('')
+        : '<p class="py-3 text-[10px] text-slate-500">La phase finale commence après les groupes.</p>';
+      body = '<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">' +
+          '<div class="panel"><div class="panel-head"><div><p class="panel-title">' + esc(meta ? meta.label : 'Dernier tour') + '</p><p class="panel-sub">' + ties.length + ' confrontation(s)</p></div></div><div class="px-4 py-2">' + (tieRows || '<p class="py-2 text-[10px] text-slate-500">Aucune confrontation.</p>') + '</div></div>' +
+          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Tours précédents</p><p class="panel-sub">Résultats</p></div></div><div class="px-4 py-1">' + history + '</div></div>' +
+        '</div>';
+    }
+
+    const formatLine = comp.groups && comp.groups.length
+      ? comp.teams.length + ' clubs · 8 groupes de 4 · les 2 premiers en 1/8 de finale'
+      : comp.teams.length + ' clubs · phase finale à élimination directe';
     const tieText = tie
-      ? (tie.a === state.clubId ? 'vs ' + ((clubOf(tie.b) || {}).name || '') + ' · aller à l\'extérieur' : '@ ' + ((clubOf(tie.a) || {}).name || '') + ' · retour à domicile')
+      ? (tie.a === state.clubId ? 'vs ' + ((clubOf(tie.b) || {}).name || '') : '@ ' + ((clubOf(tie.a) || {}).name || ''))
       : '';
-    const ties = comp.knockout ? comp.knockout.ties : [];
-    const tieRows = ties.map(t => {
-      const a = clubOf(t.a);
-      const b = clubOf(t.b);
-      const score = t.legs ? (t.hg != null ? t.hg + ' - ' + t.ag : '') : '';
-      const mine = t.a === state.clubId || t.b === state.clubId;
-      return '<div class="cup-fixture' + (mine ? ' is-me' : '') + '"><span class="cup-fixture__team cup-fixture__team--home">' + esc(a ? a.name : '?') + '</span><span class="cup-fixture__vs">' + (score || 'vs') + '</span><span class="cup-fixture__team">' + esc(b ? b.name : '?') + '</span></div>';
-    }).join('');
-    const history = comp.history.length
-      ? comp.history.slice().reverse().map(round => '<div class="mini-row"><span class="mini-row__tag">' + esc((round.label || '').slice(0, 9)) + '</span><div class="min-w-0 flex-1"><p class="mini-row__main">' + esc(round.label || '') + '</p><p class="mini-row__sub">' + round.ties.slice(0, 4).map(t => {
-        const a = clubOf(t.a); const b = clubOf(t.b);
-        return esc((a ? a.short : '?') + ' ' + (t.hg != null ? t.hg + '-' + t.ag : 'vs') + ' ' + (b ? b.short : '?'));
-      }).join(' · ') + '</p></div></div>').join('')
-      : '<p class="py-3 text-[10px] text-slate-500">La compétition commence en février.</p>';
     $('#view-monde').innerHTML =
       '<div class="euro-tabs mb-4">' + tabs + '</div>' +
       '<div class="panel mb-4"><div class="p-5"><div class="flex flex-wrap items-start justify-between gap-3"><div>' +
         '<p class="text-[9px] font-bold uppercase tracking-[.18em] text-emerald-700">' + esc(defs[mondeTab].short) + ' · ' + esc(comp.continent) + '</p>' +
         '<h3 class="text-[22px] font-bold mt-1 text-slate-900">' + esc(comp.name) + '</h3>' +
-        '<p class="text-[10px] text-slate-500 mt-1">16 clubs · phase finale à élimination directe · ' + esc(meta ? meta.label : 'Terminée') + date + '</p>' +
-        (tieText ? '<p class="text-[11px] font-semibold text-slate-800 mt-2">' + esc(tieText) + '</p>' : '') +
+        '<p class="text-[10px] text-slate-500 mt-1">' + esc(formatLine) + ' · ' + esc(meta ? meta.label : 'Terminée') + date + '</p>' +
+        (tieText ? '<p class="text-[11px] font-semibold text-slate-800 mt-2">' + esc(tieText) + (isGroups ? ' · ' + (tie.a === state.clubId ? 'à domicile' : 'à l\'extérieur') : '') + '</p>' : '') +
         '<p class="text-[10px] text-slate-500 mt-2">' + (inComp ? 'Votre club est qualifié.' : 'Votre club ne s\'est pas qualifié cette saison.') + (winner ? ' Vainqueur : ' + esc(winner.name) + '.' : '') + '</p>' +
       '</div><div class="text-right"><span class="chip-stat bg-slate-100 text-slate-700">' + status + '</span>' +
-        (canPlay ? '<div class="mt-3"><button type="button" data-action="play-monde" data-kind="' + mondeTab + '" class="rounded-lg bg-slate-900 px-4 py-2.5 text-[11px] font-bold text-white hover:bg-slate-800">Jouer le tour</button></div>' : '') +
+        (canPlay ? '<div class="mt-3"><button type="button" data-action="play-monde" data-kind="' + mondeTab + '" class="rounded-lg bg-slate-900 px-4 py-2.5 text-[11px] font-bold text-white hover:bg-slate-800">' + buttonLabel + '</button></div>' : '') +
       '</div></div></div></div>' +
-      '<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">' + esc(meta ? meta.label : 'Dernier tour') + '</p><p class="panel-sub">' + ties.length + ' confrontation(s)</p></div></div><div class="px-4 py-2">' + (tieRows || '<p class="py-2 text-[10px] text-slate-500">Aucune confrontation.</p>') + '</div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Tours précédents</p><p class="panel-sub">Résultats</p></div></div><div class="px-4 py-1">' + history + '</div></div>' +
-      '</div>' +
-      '<div class="panel mt-4 p-4 text-[9.5px] text-slate-500">Les 16 meilleurs clubs du continent sont qualifiés. Les tours se jouent en aller-retour, sauf la finale. Prime : ' + money(defs[mondeTab].prize) + ' pour le vainqueur.</div>';
+      body +
+      '<div class="panel mt-4 p-4 text-[9.5px] text-slate-500">Les meilleurs clubs du continent sont qualifiés. Phase de groupes puis élimination directe (aller-retour, finale sèche). Prime : ' + money(defs[mondeTab].prize) + ' pour le vainqueur.</div>';
   }
 
   function playMondeAction(kind) {
+    const comp = state[kind];
+    const wasGroups = comp && comp.stage === 'groups';
     const out = E.playClubContinental(state, kind);
     if (out.error) { toast(out.error, 'warn'); return; }
     E.save(state);
@@ -2710,9 +2781,9 @@ let matchLiveHalfTimer = null;
       openTieResult(state[mondeTab].name, out.meta.label, {
         homeId: result.a, awayId: result.b, hg: result.hg, ag: result.ag,
         winner: result.winner, pens: result.pens, legs: result.legs
-      }, true);
+      }, !wasGroups);
     } else {
-      toast('Tour continental joué.');
+      toast(wasGroups ? 'Journée continentale jouée.' : 'Tour continental joué.');
     }
     renderCurrent();
   }
@@ -4566,7 +4637,8 @@ let matchLiveHalfTimer = null;
           case 'play-match': playMatch(); return;
           case 'play-cup': playCupRoundAction(actionEl.dataset.id); return;
           case 'play-europe': playEuropeRoundAction(); return;
-          case 'monde-tab': mondeTab = actionEl.dataset.tab; renderCurrent(); return;
+          case 'monde-tab': mondeTab = actionEl.dataset.tab; mondeGroup = 'user'; renderCurrent(); return;
+          case 'monde-group': mondeGroup = actionEl.dataset.group; renderCurrent(); return;
           case 'classement-stage': classementStage = actionEl.dataset.stage || 'general'; renderCurrent(); return;
           case 'play-monde': playMondeAction(actionEl.dataset.kind); return;
           case 'play-europa': playEuropaRoundAction(); return;

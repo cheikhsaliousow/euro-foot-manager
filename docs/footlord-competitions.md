@@ -1,118 +1,132 @@
-# Compétitions : Apertura/Clausura, groupes, coupes et continents
+# Compétitions et renouvellement des effectifs
 
-## 1. Apertura / Clausura
+## 1. Montée et descente réelles
 
-Les championnats FootLord de type `apertura_clausura` (Argentine, Mexique,
-Paraguay, Pérou, Uruguay, Venezuela…) sont maintenant joués en deux phases :
+La pyramide du pays du joueur est maintenant jouée avec une vraie composition
+de divisions :
 
-- les fixtures sont coupées en deux moitiés ;
-- l’onglet **Classement** propose **Général / Apertura / Clausura** ;
-- chaque phase a son propre classement ;
-- à la fin de la saison, les deux premiers de chaque phase jouent une
-  **finale Apertura / Clausura** ;
-- le vainqueur reçoit une prime et une entrée dans l’historique.
+- `state.divisions` mémorise les clubs de chaque division du pays ;
+- à la fin de la saison, les 3 derniers d’une division descendent et les
+  3 premiers de la division inférieure montent ;
+- les clubs échangent réellement de division ;
+- le club du joueur change de championnat, d’objectif et de calendrier ;
+- les effectifs de toute la pyramide nationale sont conservés.
 
-Ce n’est pas encore un championnat avec reset complet des points au milieu de
-saison, mais les deux tableaux, les qualifiés et la finale existent.
-
-## 2. Groupes et barrages
-
-Les championnats FootLord à groupes sont séparés en groupes jouables :
+Exemple testé :
 
 ```text
-IT3    it3a / it3b / it3c
-E3G    e3ga / e3gb
-ARG2   arg2a / arg2b
-IN2    in2a / in2b
-MLS1   mls1a / mls1b
+en2 (Championship) 24e  →  gb3 (League One)
+en2 1er              →  en (Premier League)
+gb3 1er              →  en2 (Championship)
 ```
 
-À la fin de la saison, les 4 premiers du groupe du joueur et les 4 premiers
-des groupes voisins (qualifiés par niveau) disputent des **barrages** :
+Les niveaux découpés en groupes (`it3a/b/c`, `e3ga/b`, `arg2a/b`, MLS)
+restent hors pyramide pour éviter de mélanger plusieurs groupes dans une
+même division.
 
-- 8, 12 ou 16 équipes ;
-- tours préliminaires si nécessaire ;
-- quarts, demi-finales, finale ;
-- vainqueur enregistré dans l’historique et prime.
+## 2. Apertura / Clausura
 
-Les barrages sont visibles dans le Classement après la dernière journée.
+Les championnats `apertura_clausura` ont maintenant deux phases réellement
+séparées :
+
+- le classement **Phase en cours** affiche l’Apertura puis le Clausura ;
+- au passage au Clausura, les points repartent de zéro ;
+- les onglets **Apertura**, **Clausura** et **Année** permettent de comparer ;
+- une news annonce la remise à zéro ;
+- les deux vainqueurs disputent la finale Apertura / Clausura.
 
 ## 3. Coupes nationales
 
-Les 66 pays du monde EFM ont maintenant une coupe nationale :
+Les 66 pays ont une coupe nationale :
 
 - 10 coupes historiques avec leur vrai nom ;
-- 56 nouvelles coupes avec un nom réel quand il est connu
-  (Copa Argentina, Copa do Brasil, King Cup, US Open Cup…) ;
-- un nom générique « Coupe nationale · Pays » sinon.
+- 56 coupes FootLord avec un nom réel quand il est connu ;
+- un sélecteur de 68 compétitions (66 coupes + 2 coupes de la Ligue).
 
-La coupe du pays du joueur reste **jouable tour par tour**. Les autres coupes
-sont simulées en arrière-plan à la fin de la saison pour éviter de calculer
-des milliers de matchs sur mobile.
-
-L’écran Coupes affiche :
-
-- les onglets des compétitions principales ;
-- un sélecteur avec les **68 compétitions** (66 coupes + 2 coupes de la Ligue) ;
-- le vainqueur et l’état de chaque coupe.
+La coupe du pays du joueur reste jouable tour par tour. Les autres coupes ne
+sont plus décidées par un simple tirage : chaque tour est réellement simulé
+(préliminaires, byes, quarts, demi-finales, finale) avec un modèle allégé pour
+ne pas charger les effectifs des autres pays.
 
 ## 4. Compétitions continentales de clubs
 
-Trois nouvelles compétitions sont présentes :
+Quatre compétitions sont disponibles dans **Plus → Monde** :
 
-| Compétition | Continent | Équipes | Prime |
-|---|---|---:|---:|
-| CAF Champions League | Afrique | 16 | 6 M€ |
-| CONMEBOL Libertadores | Amérique du Sud | 16 | 8 M€ |
-| AFC Champions League | Asie | 16 | 6 M€ |
+| Compétition | Continent | Clubs | Groupes | Prime |
+|---|---|---:|---:|---:|
+| CAF Champions League | Afrique | 32 | 8 × 4 | 6 M€ |
+| CONMEBOL Libertadores | Amérique du Sud | 32 | 8 × 4 | 8 M€ |
+| AFC Champions League | Asie | 32 | 8 × 4 | 6 M€ |
+| CONCACAF Champions Cup | Amérique du Nord | 32 | 8 × 4 | 5 M€ |
 
-Elles sont accessibles depuis **Plus → Monde**.
+Déroulement :
 
-- les 16 meilleurs clubs du continent sont qualifiés ;
-- phase finale à élimination directe ;
-- aller-retour jusqu’en demi-finale, finale sèche ;
-- calendrier dédié (février → mai) ;
-- le club du joueur joue ses tours avec le bouton **Jouer le tour** ;
+- 32 meilleurs clubs du continent ;
+- 8 groupes de 4, 6 journées ;
+- les 2 premiers de chaque groupe passent en 1/8 ;
+- 1/8, quarts et demi-finales en aller-retour ;
+- finale sèche ;
+- calendrier février → mai, avant la fin de la saison ;
+- le club du joueur joue ses journées avec **Jouer la journée** ;
 - les compétitions sans club du joueur sont simulées automatiquement ;
-- vainqueur, prime et historique sont enregistrés.
+- les tours non joués sont simulés à la fin de la saison pour que la
+  compétition soit toujours terminée ;
+- tableaux de groupes, résultats et historique sont affichés.
 
-## 5. Performances
+## 5. Retraites et nouveaux jeunes
 
-Tests desktop avec les nouveaux systèmes :
+Le modèle FootLord a été repris :
+
+```text
+33 ans : 10 %     34 ans : 18 %     35 ans : 30 %
+36 ans : 45 %     37 ans : 60 %     38 ans : 75 %
+39 ans : 90 %     40 ans : 100 %
+```
+
+La retraite est vérifiée à l’expiration du contrat, pas automatiquement à un
+âge fixe.
+
+- les clubs IA remplacent immédiatement chaque retraité par un jeune du même
+  rôle (16–19 ans, contrat de 4 ans, valeur proche de l’équipe) ;
+- le club du joueur reçoit une news avec les retraités ;
+- un jeune du centre de formation arrive pour chaque retraité ;
+- si l’effectif passe sous 20 joueurs, le centre de formation est complété ;
+- les jeunes de l’académie de 20 ans et plus sont promus ou libérés ;
+- tous les clubs de la pyramide nationale sont maintenus à au moins
+  20 joueurs.
+
+Les noms des retraités ne sont pas réutilisés pour les nouveaux jeunes.
+
+## 6. Performances mesurées
 
 | Cas | Résultat |
 |---|---:|
-| Saison complète ARGC (Apertura/Clausura) | **1,95 s** |
-| Saison complète IT3A (groupes + barrages) | **2,94 s** |
+| Saison complète EN2 (46 journées, 68 coupes, 4 continentales) | **1,85 s** desktop |
+| Nouvelle saison après montée/descente | **0,80 s** |
 | Nouvelle carrière mobile avec 68 coupes | **0,71 s** après le clic |
 | Démarrage mobile à chaud | **1,62 s** |
-| Coupes dans l’état | **68** |
-| Compétitions continentales | 3 × 16 clubs |
 | Sauvegarde DZ1 avec 68 coupes | **2,05 Mo** |
-| Sélecteur de coupes | 68 options, 7 onglets rapides |
-| Sauvegarde | pas de joueurs supplémentaires, uniquement les tableaux et historiques |
+| Sauvegarde après 3 saisons | environ **2,5 Mo** |
+| Coupes simulées | 68 / 68 avec vainqueur |
+| Compétitions continentales | 4 × 32 clubs |
 
-Les simulations de saison complète restent ponctuelles. En jeu normal, un
-tour de coupe ou de continent ne simule que les matchs du tour.
+## 7. Limites restantes
 
-## 6. Limites restantes
+- Les divisions découpées en groupes ne participent pas encore à la
+  montée/descente.
+- Les barrages de groupe désignent un vainqueur mais ne déplacent pas encore
+  le club.
+- Les coupes des autres pays n’enregistrent pas leur historique tour par tour
+  dans la sauvegarde (seul le vainqueur et le tour atteint sont conservés).
+- Les compétitions continentales utilisent les 32 meilleurs clubs par
+  réputation, sans qualification par pays.
 
-- Pas encore de montée/descente réelle entre divisions : les barrages de
-  groupe désignent un vainqueur et une prime, sans déplacer le club.
-- L’Apertura et le Clausura ne réinitialisent pas les points du classement
-  général ; les deux tableaux sont séparés pour l’affichage et la finale.
-- Les compétitions continentales sont des tableaux à 16, pas une phase de
-  groupes complète.
-- Les coupes des autres pays sont décidées en fin de saison, sans historique
-  tour par tour.
-- Pas encore de CONCACAF Champions Cup.
-
-## 7. Fichiers
+## 8. Fichiers
 
 | Fichier | Rôle |
 |---|---|
-| `js/engine.js` | formats de ligue, barrages, coupes, compétitions continentales |
+| `js/engine.js` | pyramide, montée/descente, phases, coupes, continents, retraites |
+| `js/data.js` | composition dynamique des divisions (`setActiveClubs`) |
 | `js/cups.js` | 66 coupes nationales + coupes de la Ligue |
-| `js/ui.js` | onglets Apertura/Clausura, barrages, écran Monde, sélecteur de coupes |
-| `js/data-footlord-world.js` | format et groupe d’origine |
+| `js/ui.js` | onglets Apertura/Clausura, groupes continentaux, fin de saison |
 | `docs/footlord-competitions.md` | ce document |

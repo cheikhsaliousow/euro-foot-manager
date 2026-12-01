@@ -173,6 +173,25 @@ window.EFM = window.EFM || {};
     return league;
   }
 
+  /* Composition dynamique : la montée/descente change les clubs d'une
+     division sans modifier les données statiques du pack. */
+  function setActiveClubs(id, clubIds) {
+    const league = LEAGUE_BY_ID[id] || activeLeague;
+    if (!league) return null;
+    const clubs = (clubIds || [])
+      .map(cid => ALL_CLUB_BY_ID[cid] || null)
+      .filter(Boolean);
+    if (!clubs.length) return setActiveLeague(id);
+    activeLeague = league;
+    CLUBS.length = 0;
+    Object.keys(CLUB_BY_ID).forEach(key => { delete CLUB_BY_ID[key]; });
+    clubs.forEach(club => {
+      CLUBS.push(club);
+      CLUB_BY_ID[club.id] = club;
+    });
+    return league;
+  }
+
   function activeLeagueOf() { return activeLeague; }
 
   function findClub(id) {
@@ -1139,7 +1158,7 @@ window.EFM = window.EFM || {};
   function ovrClass(o) { return o >= 80 ? 'ovr--elite' : o >= 72 ? 'ovr--good' : o >= 64 ? 'ovr--ok' : 'ovr--low'; }
 
   window.EFM.data = {
-    CLUBS, CLUB_BY_ID, LEAGUES: LEAGUE_LIST, LEAGUE_BY_ID, setActiveLeague, activeLeagueOf, leagueClubs, findClub,
+    CLUBS, CLUB_BY_ID, LEAGUES: LEAGUE_LIST, LEAGUE_BY_ID, setActiveLeague, setActiveClubs, activeLeagueOf, leagueClubs, findClub,
     NAMES, NAT_NAMES, nationName, FOREIGN_POOL, POSITIONS, POS_CAT, NAT_FLAGS, ROLE_NAMES, FORMATIONS,
     makeRng, rnd, pick, generateWorld, buildSquad, buildPlayer, buildExternalPlayer, footlordSquadFor, ensureProfile, buildAttributes,
     playerValue, playerWage, personalityLabel, growthLabel, ARCHETYPES, ROSTER_PLAN,
