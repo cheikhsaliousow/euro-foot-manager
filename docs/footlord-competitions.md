@@ -104,9 +104,11 @@ CONCACAF : Mexique 16, États-Unis 16
 
 Ces places sont **dynamiques** : à la fin de chaque saison, chaque pays reçoit
 des points de coefficient (1 pour la participation, puis 2/3/4/5 selon le tour
-atteint, 6 pour le vainqueur), avec une décroissance de 25 % par saison. Les
-32 places sont ensuite redistribuées au prorata des coefficients, avec au
-moins une place par pays. Les places initiales ci-dessus servent de base.
+atteint, 6 pour le vainqueur). Le coefficient est la **somme des cinq
+dernières saisons**, comme le coefficient UEFA : les points plus anciens
+sortent après cinq ans. Les 32 places sont ensuite redistribuées au prorata
+des coefficients, avec au moins une place par pays. Les places initiales
+ci-dessus servent de base.
 
 Déroulement :
 
@@ -231,9 +233,9 @@ Les noms des retraités ne sont pas réutilisés pour les nouveaux jeunes.
   la promotion du groupe est déjà assurée par le vainqueur du groupe.
 - Les autres matchs des barrages de promotion sont simulés automatiquement ;
   seuls les matchs du club du joueur sont joués.
-- Les coefficients continentaux sont simplifiés (participation + tours
-  atteints + vainqueur) et ne reproduisent pas encore le coefficient UEFA
-  complet sur cinq ans.
+- Les coefficients continentaux utilisent désormais une fenêtre de cinq
+  saisons, mais restent simplifiés dans le barème des points (participation,
+  tours atteints, vainqueur).
 - Les feuilles de match des autres pays gardent les buteurs et les cartons,
   mais pas les notes, la possession ou les tirs.
 - Le résultat des sélections est calibré par leur force nationale ; les 23

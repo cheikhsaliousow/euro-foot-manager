@@ -5809,6 +5809,15 @@
       });
     }
     if (!state.continentalSeasonPoints) state.continentalSeasonPoints = {};
+    if (!state.continentalCoefficientHistory) {
+      state.continentalCoefficientHistory = {};
+      Object.keys(CONTINENTAL_COUNTRY_SLOTS).forEach(continent => {
+        const table = CONTINENTAL_COUNTRY_SLOTS[continent] || {};
+        const seed = {};
+        continentalCountries(continent).forEach(country => { seed[country] = table[country] || 1; });
+        state.continentalCoefficientHistory[continent] = Array.from({ length: 5 }, () => ({ season: null, points: { ...seed } }));
+      });
+    }
   }
 
   function awardContinentalPoints(state) {
@@ -5837,16 +5846,17 @@
   }
 
   function applyContinentalCoefficients(state) {
-    if (!state.countryCoefficients) initContinentalState(state);
+    if (!state.countryCoefficients || !state.continentalCoefficientHistory) initContinentalState(state);
     Object.keys(CLUB_CONTINENTALS).forEach(kind => {
       const continent = CLUB_CONTINENTALS[kind].continent;
-      const coeff = state.countryCoefficients[continent] || {};
-      continentalCountries(continent).forEach(country => {
-        coeff[country] = (coeff[country] || 10) * 0.75;
-      });
       const points = (state.continentalSeasonPoints || {})[continent] || {};
-      Object.keys(points).forEach(country => {
-        coeff[country] = (coeff[country] || 0) + points[country];
+      const history = state.continentalCoefficientHistory[continent] || [];
+      history.push({ season: state.season, points: { ...points } });
+      while (history.length > 5) history.shift();
+      state.continentalCoefficientHistory[continent] = history;
+      const coeff = {};
+      continentalCountries(continent).forEach(country => {
+        coeff[country] = history.reduce((sum, entry) => sum + (Number(entry.points && entry.points[country]) || 0), 0);
       });
       state.countryCoefficients[continent] = coeff;
       state.continentalSlots[continent] = allocateContinentalSlots(continent, coeff);
