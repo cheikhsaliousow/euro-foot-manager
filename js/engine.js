@@ -1770,6 +1770,65 @@
   }
 
   /* ── Aléas ──────────────────────────────────────────────── */
+  function forceFromAverage(average) {
+    let force = clamp(Number(average) || 60, 20, 95);
+    for (let i = 0; i < 4; i += 1) force = Math.pow(force, 1.75) / 20;
+    return force;
+  }
+
+  function matchForceFor(state, clubId, isUser) {
+    const formation = isUser ? formationOf(state) : D.FORMATIONS['4-3-3'];
+    const ids = isUser ? state.lineup : autoLineupFor(state, clubId, '4-3-3');
+    const values = [];
+    formation.slots.forEach((slot, i) => {
+      const p = playerById(state, ids[i]);
+      if (!p || p.clubId !== clubId) return;
+      const role = D.slotRole ? D.slotRole(slot) : 'CM';
+      const base = D.roleRating ? D.roleRating(p, role) : (p.overall || 60);
+      const value = base - 10
+        + (Number(p.fitness) - 80) / 10
+        + ((Number(p.form) || 60) - 60) * 0.05
+        + ((Number(p.morale) || 65) - 65) * 0.03;
+      values.push(clamp(value, 20, 95));
+    });
+    if (!values.length) {
+      const club = D.findClub ? D.findClub(clubId) : D.CLUB_BY_ID[clubId];
+      return forceFromAverage(club ? (club.rating || 60) : 55);
+    }
+    const average = values.reduce((sum, v) => sum + v, 0) / values.length;
+    let force = forceFromAverage(average);
+    const missing = Math.max(0, 11 - values.length);
+    if (missing) force *= Math.pow(0.6, missing);
+    return force;
+  }
+
+  function matchLambdas(state, homeId, awayId) {
+    const nationForce = (id) => {
+      const code = String(id).slice(3);
+      const nation = state.nations && state.nations[code];
+      return forceFromAverage(nation ? (nation.strength || 70) : 70);
+    };
+    let forceH = String(homeId).indexOf('nt-') === 0
+      ? nationForce(homeId)
+      : matchForceFor(state, homeId, homeId === state.clubId);
+    let forceA = String(awayId).indexOf('nt-') === 0
+      ? nationForce(awayId)
+      : matchForceFor(state, awayId, awayId === state.clubId);
+    forceH *= 1.05;
+    const total = forceH + forceA || 1;
+    const lambdaH = clamp(5.5 * Math.pow(forceH / total, 1.3), 0.12, 4.6);
+    const lambdaA = clamp(5.5 * Math.pow(forceA / total, 1.3), 0.12, 4.6);
+    return { lambdaH, lambdaA, forceH, forceA };
+  }
+
+  function simulateGoalsFromLambda(lambda) {
+    let goals = 0;
+    for (let minute = 1; minute <= 90; minute += 1) {
+      if (Math.random() < (lambda / 90) * Math.pow(0.667, goals)) goals += 1;
+    }
+    return Math.min(7, goals);
+  }
+
   function poisson(lambda) {
     const L = Math.exp(-Math.max(0.05, lambda));
     let k = 0, p = 1;
@@ -1786,66 +1845,123 @@
   }
 
   function simulateMatch(state, homeId, awayId) {
-    const sH = strengthFor(state, homeId, homeId === state.clubId);
-    const sA = strengthFor(state, awayId, awayId === state.clubId);
     const userHome = homeId === state.clubId;
     const userAway = awayId === state.clubId;
-
-    const xgH = clamp(1.28 * Math.pow(sH.attack / sA.defense, 2.05) * 1.13 * (0.78 + Math.random() * 0.44), 0.18, 4.4);
-    const xgA = clamp(1.28 * Math.pow(sA.attack / sH.defense, 2.05) * 0.95 * (0.78 + Math.random() * 0.44), 0.18, 4.4);
-
-    const hg = Math.min(7, poisson(xgH));
-    const ag = Math.min(7, poisson(xgA));
+    const { lambdaH, lambdaA } = matchLambdas(state, homeId, awayId);
 
     const homeLineup = (userHome ? lineupPlayers(state) : autoLineupFor(state, homeId, '4-3-3').map(id => playerById(state, id))).filter(Boolean);
     const awayLineup = (userAway ? lineupPlayers(state) : autoLineupFor(state, awayId, '4-3-3').map(id => playerById(state, id))).filter(Boolean);
 
-    const events = [];
-    const goalWeight = p => p.posCat === 'ATT' ? 9 : p.posCat === 'MIL' ? 3.4 : p.posCat === 'DEF' ? 1.1 : 0.02;
+    const homeGoalMinutes = [];
+    const awayGoalMinutes = [];
+    let hg = 0;
+    let ag = 0;
+    for (let minute = 1; minute <= 90; minute += 1) {
+      if (Math.random() < (lambdaH / 90) * Math.pow(0.667, hg)) {
+        hg += 1;
+        homeGoalMinutes.push(minute);
+      }
+      if (Math.random() < (lambdaA / 90) * Math.pow(0.667, ag)) {
+        ag += 1;
+        awayGoalMinutes.push(minute);
+      }
+    }
 
-    for (let i = 0; i < hg; i++) {
-      const scorer = weightedPick(homeLineup, goalWeight);
-      const assistPool = homeLineup.filter(p => !scorer || p.id !== scorer.id);
-      const assist = Math.random() < 0.72 ? weightedPick(assistPool, p => p.posCat === 'MIL' ? 5 : p.posCat === 'ATT' ? 3 : p.posCat === 'GK' ? 0.08 : 1.4) : null;
-      events.push({ min: 1 + Math.floor(Math.random() * 90), side: 'home', type: 'goal', playerId: scorer ? scorer.id : null, playerName: scorer ? scorer.name : 'But contre son camp', assistName: assist ? assist.name : null });
-    }
-    for (let i = 0; i < ag; i++) {
-      const scorer = weightedPick(awayLineup, goalWeight);
-      const assistPool = awayLineup.filter(p => !scorer || p.id !== scorer.id);
-      const assist = Math.random() < 0.68 ? weightedPick(assistPool, p => p.posCat === 'MIL' ? 5 : p.posCat === 'ATT' ? 3 : p.posCat === 'GK' ? 0.08 : 1.4) : null;
-      events.push({ min: 1 + Math.floor(Math.random() * 90), side: 'away', type: 'goal', playerId: scorer ? scorer.id : null, playerName: scorer ? scorer.name : 'But contre son camp', assistName: assist ? assist.name : null });
-    }
+    const events = [];
+    const ratings = { home: {}, away: {} };
+    homeLineup.forEach(p => { ratings.home[p.id] = 6.0; });
+    awayLineup.forEach(p => { ratings.away[p.id] = 6.0; });
+    const goalWeight = p => p.posCat === 'ATT' ? 9 : p.posCat === 'MIL' ? 3.4 : p.posCat === 'DEF' ? 1.1 : 0.02;
+    const assistWeight = p => p.posCat === 'MIL' ? 5 : p.posCat === 'ATT' ? 3 : p.posCat === 'GK' ? 0.08 : 1.4;
+
+    const addGoal = (minute, side) => {
+      const lineup = side === 'home' ? homeLineup : awayLineup;
+      const scorer = weightedPick(lineup, goalWeight);
+      const assistPool = lineup.filter(p => !scorer || p.id !== scorer.id);
+      const assist = Math.random() < (side === 'home' ? 0.72 : 0.68) ? weightedPick(assistPool, assistWeight) : null;
+      events.push({
+        min: minute,
+        side,
+        type: 'goal',
+        playerId: scorer ? scorer.id : null,
+        playerName: scorer ? scorer.name : 'But contre son camp',
+        assistName: assist ? assist.name : null
+      });
+      const own = ratings[side];
+      const opp = ratings[side === 'home' ? 'away' : 'home'];
+      Object.keys(own).forEach(id => { own[id] += 0.5; });
+      Object.keys(opp).forEach(id => { opp[id] -= 0.5; });
+      if (scorer) own[scorer.id] += 0.35;
+      if (assist) own[assist.id] += 0.3;
+    };
+    homeGoalMinutes.forEach(m => addGoal(m, 'home'));
+    awayGoalMinutes.forEach(m => addGoal(m, 'away'));
 
     const addCards = (lineup, side) => {
-      const count = Math.random() < 0.55 ? Math.floor(Math.random() * 3) : 0;
+      const count = Math.random() < 0.62 ? 1 + Math.floor(Math.random() * 3) : 0;
       const carded = new Set();
-      for (let i = 0; i < count; i++) {
+      for (let i = 0; i < count; i += 1) {
         const pool = lineup.filter(pl => !carded.has(pl.id));
         const p = weightedPick(pool, pl => pl.posCat === 'DEF' ? 5 : pl.posCat === 'MIL' ? 4 : 2);
         if (!p) break;
         carded.add(p.id);
-        events.push({ min: 10 + Math.floor(Math.random() * 80), side, type: 'yellow', playerId: p.id, playerName: p.name });
+        const red = Math.random() < 0.015;
+        events.push({ min: 10 + Math.floor(Math.random() * 80), side, type: red ? 'red' : 'yellow', playerId: p.id, playerName: p.name });
+        ratings[side][p.id] += red ? -1.2 : -0.9;
       }
     };
     addCards(homeLineup, 'home');
     addCards(awayLineup, 'away');
 
+    const addShots = (lineup, side, otherLineup, lambda) => {
+      const count = Math.max(3, Math.round(4 + lambda * 2.2));
+      const keeper = otherLineup.find(p => p.posCat === 'GK') || null;
+      for (let i = 0; i < count; i += 1) {
+        const p = weightedPick(lineup, pl => pl.posCat === 'ATT' ? 7 : pl.posCat === 'MIL' ? 3 : 1);
+        if (!p) break;
+        const roll = Math.random();
+        const min = 1 + Math.floor(Math.random() * 89);
+        if (roll < 0.42) {
+          events.push({ min, side, type: 'miss', variant: Math.random() < 0.18 ? 'post' : 'out', playerId: p.id, playerName: p.name });
+        } else if (roll < 0.76) {
+          events.push({ min, side, type: 'save', playerId: p.id, playerName: p.name, gkName: keeper ? keeper.name : 'le gardien' });
+        } else {
+          events.push({ min, side, type: 'corner' });
+        }
+      }
+    };
+    addShots(homeLineup, 'home', awayLineup, lambdaH);
+    addShots(awayLineup, 'away', homeLineup, lambdaA);
+
+    const cleanSheet = (side, conceded) => {
+      if (conceded !== 0) return;
+      const lineup = side === 'home' ? homeLineup : awayLineup;
+      lineup.forEach(p => {
+        if (p.posCat === 'GK' || p.posCat === 'DEF') ratings[side][p.id] += 0.5;
+        else if (p.posCat === 'MIL') ratings[side][p.id] += 0.4;
+      });
+    };
+    cleanSheet('home', ag);
+    cleanSheet('away', hg);
+
+    homeLineup.forEach(p => { ratings.home[p.id] = clamp(ratings.home[p.id] + 0.15 + Math.random() * 0.55, 3, 10); });
+    awayLineup.forEach(p => { ratings.away[p.id] = clamp(ratings.away[p.id] + 0.15 + Math.random() * 0.55, 3, 10); });
+    Object.keys(ratings.home).forEach(id => { ratings.home[id] = Math.round(ratings.home[id] * 10) / 10; });
+    Object.keys(ratings.away).forEach(id => { ratings.away[id] = Math.round(ratings.away[id] * 10) / 10; });
+
     events.sort((a, b) => a.min - b.min || (a.type === 'goal' ? -1 : 1));
 
     return {
-      hg, ag, events, homeLineup, awayLineup,
-      xgH: Math.round(xgH * 10) / 10,
-      xgA: Math.round(xgA * 10) / 10,
+      hg, ag, events, homeLineup, awayLineup, ratings,
+      xgH: Math.round(lambdaH * 10) / 10,
+      xgA: Math.round(lambdaA * 10) / 10,
       homeId, awayId
     };
   }
 
   function quickResult(state, homeId, awayId) {
-    const sH = strengthFor(state, homeId, false);
-    const sA = strengthFor(state, awayId, false);
-    const xgH = clamp(1.28 * Math.pow(sH.attack / sA.defense, 2.05) * 1.13 * (0.82 + Math.random() * 0.36), 0.15, 4.2);
-    const xgA = clamp(1.28 * Math.pow(sA.attack / sH.defense, 2.05) * 0.95 * (0.82 + Math.random() * 0.36), 0.15, 4.2);
-    return { hg: Math.min(7, poisson(xgH)), ag: Math.min(7, poisson(xgA)) };
+    const { lambdaH, lambdaA } = matchLambdas(state, homeId, awayId);
+    return { hg: simulateGoalsFromLambda(lambdaH), ag: simulateGoalsFromLambda(lambdaA) };
   }
 
   /* ── Classement ─────────────────────────────────────────── */
@@ -2101,14 +2217,16 @@
     });
 
     if (!forfeit) {
+      const officialRatings = result.ratings && result.ratings[userSide] ? result.ratings[userSide] : {};
       lineup.forEach(p => {
-        const rating = clamp(6.3 + (p.overall - 65) * 0.02 + (win ? 0.45 : draw ? 0.05 : -0.35) + (Math.random() * 0.9 - 0.45), 4.4, 9.7);
+        const fallback = 6.3 + (p.overall - 65) * 0.02 + (win ? 0.45 : draw ? 0.05 : -0.35) + (Math.random() * 0.9 - 0.45);
+        const rating = clamp(Number(officialRatings[p.id]) || fallback, 3, 10);
         p.apps++;
         p.ratingSum += rating;
         p.form = clamp(Math.round(p.form * 0.72 + rating * 10 * 0.28), 20, 96);
         p.fitness = clamp(p.fitness - (6 + Math.floor(Math.random() * 9)), 30, 100);
         p.goals += goalsByPlayer[p.id] || 0;
-        p.morale = clamp(p.morale + (win ? 3 : draw ? 0 : -4), 20, 99);
+        p.morale = clamp(p.morale + (win ? 3 : draw ? 0 : -4) + Math.round((rating - 6.5) * 1.4), 20, 99);
         const medicalLevel = Math.max(1, Number(state.facilities && state.facilities.medical) || 1);
         if (Math.random() < 0.055 * (1 - 0.05 * (medicalLevel - 1))) {
           p.injury = 1 + Math.floor(Math.random() * 3);

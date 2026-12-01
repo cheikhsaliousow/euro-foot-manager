@@ -4606,14 +4606,17 @@ let matchLiveHalfTimer = null;
         if (e.type === 'goal' && e.assistName) assistsBy[e.assistName] = (assistsBy[e.assistName] || 0) + 1;
         if ((e.type === 'yellow' || e.type === 'red') && e.playerId) cardsBy[e.playerId] = (cardsBy[e.playerId] || 0) + 1;
       });
+      const official = result.ratings && result.ratings[side] ? result.ratings[side] : {};
       return lineup.map(p => {
-        let note = 5.9 + ((p.overall || 70) - 70) * 0.02;
-        note += 1.3 * (goalsBy[p.id] || 0);
-        note += 0.7 * (assistsBy[p.name] || 0);
-        note -= 0.5 * (cardsBy[p.id] || 0);
-        note += gf > ga ? 0.5 : gf === ga ? 0.1 : -0.4;
-        note += (rng() * 0.8 - 0.4);
-        return { name: p.name, note: Math.round(clamp(note, 4.5, 9.5) * 10) / 10, pos: p.pos, team: side };
+        let note = official[p.id] != null ? Number(official[p.id]) : 5.9 + ((p.overall || 70) - 70) * 0.02;
+        if (official[p.id] == null) {
+          note += 1.3 * (goalsBy[p.id] || 0);
+          note += 0.7 * (assistsBy[p.name] || 0);
+          note -= 0.5 * (cardsBy[p.id] || 0);
+          note += gf > ga ? 0.5 : gf === ga ? 0.1 : -0.4;
+          note += (rng() * 0.8 - 0.4);
+        }
+        return { name: p.name, note: Math.round(clamp(note, 3, 10) * 10) / 10, pos: p.pos, team: side };
       }).sort((a, b) => b.note - a.note);
     };
 

@@ -312,6 +312,23 @@ Conclusion : **+5 points de moyenne = +18 points de victoire**, +10 points =
 
 Ces notes alimentent ensuite la forme et la progression.
 
+### Implémentation EFM du moteur
+
+Le moteur reprend maintenant :
+
+- la valeur de match par titulaire : note de rôle, fatigue, forme et moral ;
+- la transformation convexe `x^1,75 / 20` appliquée quatre fois ;
+- l’avantage domicile ;
+- `λ = 5,5 × (force / (force + force adverse))^1,3` ;
+- la probabilité de but par minute avec le taper `0,667^buts_déjà_marqués` ;
+- un fil de match avec buts, tirs, arrêts, corners et cartons ;
+- des notes de joueur calculées dès le coup d’envoi à `6,0`, puis buts,
+  passes, cartons, clean sheet et dérive ;
+- l’utilisation de ces notes pour la forme, le moral et les statistiques.
+
+Les trois styles inertes de FootLord ne sont pas reproduits : les styles et la
+mentalité gardent un effet lisible.
+
 ---
 
 ## 5. Tactiques
