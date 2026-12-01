@@ -239,7 +239,8 @@ let matchLiveHalfTimer = null;
       badge.classList.toggle('hidden', unread === 0);
     }
     const unreadOffers = (state.offers || []).filter(o => o.status === 'pending' && !o.read && (!o.date || o.date <= E.todayISO(state))).length;
-    const unreadMail = E.unreadMailCount(state) + unread + unreadOffers;
+    const unreadRequests = (state.playerRequests || []).filter(r => r.status === 'pending' && !r.read).length;
+    const unreadMail = E.unreadMailCount(state) + unread + unreadOffers + unreadRequests;
     const mailBadge = $('#mail-badge');
     if (mailBadge) {
       mailBadge.textContent = unreadMail;
@@ -1334,6 +1335,7 @@ let matchLiveHalfTimer = null;
   let offerTension = 0;
   let eosStep = 'summary';
   let eosLoans = {};
+  let staffOfferId = null;
   let salePid = null;
   let incomingOfferId = null;
   let incomingOfferStep = 0;
@@ -1629,6 +1631,60 @@ let matchLiveHalfTimer = null;
 
     $('#season-modal-card').innerHTML = head + body + footer;
     refreshIcons();
+  }
+
+  function openStaffOffer(id) {
+    const staff = (state.staffMarket || []).find(s => String(s.id) === String(id));
+    if (!staff) { toast('Candidat introuvable.', 'warn'); return; }
+    staffOfferId = staff.id;
+    const ask = E.staffSalaryAsk(staff);
+    const type = E.STAFF_TYPES[staff.type] || {};
+    $('#offer-modal-card').innerHTML =
+      '<div class="p-5 border-b border-slate-100"><div class="flex items-start justify-between gap-3">' +
+        '<div><p class="text-[9px] font-bold uppercase tracking-[.16em] text-indigo-700">Négociation du staff</p>' +
+          '<h3 class="text-[18px] font-bold text-slate-900 mt-1">' + esc(staff.name + ' ' + staff.surname) + '</h3>' +
+          '<p class="text-[10px] text-slate-500 mt-0.5">' + esc(type.label || staff.type) + ' · ' + staff.age + ' ans · moyenne ' + Math.round(E.SKILL_KEYS.reduce((sum, k) => sum + (Number(staff.skills && staff.skills[k]) || 0), 0) / E.SKILL_KEYS.length) + '</p></div>' +
+        '<button type="button" data-action="offer-close" class="w-8 h-8 rounded-full grid place-items-center hover:bg-slate-100" aria-label="Fermer"><i data-lucide="x" class="w-4 h-4 text-slate-500"></i></button>' +
+      '</div></div>' +
+      '<div class="p-5">' +
+        '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
+          offerField('Salaire annuel (€)', offerInput('staff-salary', ask, 5000, 5000)) +
+          offerField('Durée du contrat', dropdownHTML({ id: 'staff-years', value: 2, options: [1, 2, 3, 4].map(v => [v, v + ' an' + (v > 1 ? 's' : '')]) })) +
+          offerField('Prime de signature (€)', offerInput('staff-bonus', 0, 0, 10000)) +
+        '</div>' +
+        '<p class="text-[10px] text-slate-600 mt-3">Le candidat attend environ <b>' + money(ask) + ' / an</b>. Une offre trop basse le fera refuser.</p>' +
+        '<p id="offer-message" class="mt-3 hidden text-[10px] font-semibold"></p>' +
+        '<div class="mt-4 flex items-center gap-2">' +
+          '<button type="button" data-action="submit-staff-offer" class="rounded-lg bg-slate-900 hover:bg-slate-800 px-4 py-2.5 text-[11px] font-bold text-white">Proposer le contrat</button>' +
+          '<button type="button" data-action="offer-close" class="rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-4 py-2.5 text-[11px] font-semibold text-slate-700">Annuler</button>' +
+        '</div>' +
+      '</div>';
+    showModal('offer-modal');
+    refreshIcons();
+  }
+
+  function submitStaffOffer() {
+    const val = id => { const el = document.getElementById(id); return el ? Number(el.value) || 0 : 0; };
+    const out = E.hireStaffNegotiated(state, staffOfferId, {
+      salary: val('staff-salary'),
+      years: val('staff-years'),
+      bonus: val('staff-bonus')
+    });
+    if (out.error) { offerMessage(out.error, 'bad'); return; }
+    if (out.status === 'accepted') {
+      E.save(state);
+      hideModal('offer-modal');
+      renderCurrent();
+      toast('Staff recruté : ' + out.staff.name + ' ' + out.staff.surname + '.', 'success');
+      return;
+    }
+    if (out.status === 'counter') {
+      const el = document.getElementById('staff-salary');
+      if (el && out.counterSalary) el.value = out.counterSalary;
+      offerMessage(out.message, 'warn');
+      return;
+    }
+    offerMessage(out.message || 'Le candidat refuse.', 'bad');
   }
 
   let scoutScriptPromise = null;
@@ -3075,7 +3131,24 @@ let matchLiveHalfTimer = null;
       };
     });
     const transferMessages = transferMailMessages();
-    const all = (state.mail || []).concat(announcements, transferMessages)
+    const requestMessages = E.pendingPlayerRequests(state).map(r => {
+      const p = E.playerById(state, r.pid);
+      return {
+        id: 'request-' + r.id,
+        kind: 'request',
+        requestId: r.id,
+        pid: r.pid,
+        player: p,
+        request: r,
+        from: 'Vestiaire',
+        subject: (r.kind === 'salary' ? 'Revalorisation · ' : 'Temps de jeu · ') + (p ? p.name : 'Joueur'),
+        body: p ? p.name + ' demande ' + (r.kind === 'salary' ? 'une revalorisation salariale.' : 'plus de temps de jeu.') + ' Réponse avant le ' + E.fmtDateShort(r.deadline) + '.' : '',
+        date: r.date,
+        status: 'pending',
+        read: !!r.read
+      };
+    });
+    const all = (state.mail || []).concat(announcements, transferMessages, requestMessages)
       .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.id).localeCompare(String(a.id)));
     const unread = all.filter(m => !m.read && (m.status === 'pending' || m.kind === 'news')).length;
     const pending = all.filter(m => m.status === 'pending').length;
@@ -3129,6 +3202,12 @@ let matchLiveHalfTimer = null;
         fromName = m.from;
         side = (isUnread ? '<span class="mail-unread-dot" title="Non lu"></span>' : '') +
           '<span class="mail-slot-badge ' + (m.offer.kind === 'loan' ? 'mail-type--squad' : 'mail-type--transfer') + '">' + (m.offer.kind === 'loan' ? 'Prêt' : 'Transfert') + '</span>' +
+          '<span class="mail-label mail-label--pending">À traiter</span>';
+      } else if (m.kind === 'request') {
+        avatar = '<span class="mail-avatar mail-avatar--sm mail-type--board"><i data-lucide="message-circle"></i></span>';
+        fromName = 'Vestiaire';
+        side = (isUnread ? '<span class="mail-unread-dot" title="Non lu"></span>' : '') +
+          '<span class="mail-slot-badge mail-type--board">Demande</span>' +
           '<span class="mail-label mail-label--pending">À traiter</span>';
       } else {
         avatar = mailAvatar(m, 'sm');
@@ -3256,6 +3335,46 @@ let matchLiveHalfTimer = null;
                 '<button type="button" class="mail-btn mail-btn--ghost" data-action="reject-incoming-offer" data-id="' + o.id + '">Refuser</button>' +
                 '<button type="button" class="mail-btn" data-action="offer-negotiate" data-id="' + o.id + '">Négocier</button>' +
                 '<button type="button" class="mail-btn mail-btn--primary" data-action="accept-incoming-offer" data-id="' + o.id + '"><i data-lucide="check"></i> Accepter</button>' +
+              '</div>' +
+            '</div>' +
+          '</div></div></section>';
+      }
+      if (m.kind === 'request') {
+        const p = m.player;
+        const r = m.request;
+        const roleLabel = p ? ((E.SQUAD_ROLES.find(x => x.key === p.squadRole) || {}).label || 'Rotation') : '';
+        const comps = p ? E.moraleComponents(state, p) : null;
+        const ask = r.kind === 'salary' && p ? E.wageDemandFor(state, p) : 0;
+        return '<section class="mail-reader">' +
+          '<div class="mail-reader__bar">' +
+            '<button type="button" class="mail-iconbtn mail-back" data-action="mail-back" title="Retour à la boîte"><i data-lucide="arrow-left"></i></button>' +
+            '<span class="mail-reader__crumb">Demande du vestiaire</span>' +
+            '<div class="mail-reader__tools"><button type="button" class="mail-iconbtn" data-action="open-player" data-pid="' + (p ? p.id : '') + '" data-context="squad" title="Voir le joueur"><i data-lucide="user-round"></i></button></div>' +
+          '</div>' +
+          '<div class="mail-reader__scroll"><div class="mail-reader__content">' +
+            '<div class="mail-subjectrow"><h2 class="mail-subject">' + esc(m.subject) + '</h2><div class="mail-subjectrow__tags">' +
+              '<span class="mail-slot-chip mail-type--board"><i data-lucide="message-circle"></i> ' + (r.kind === 'salary' ? 'Salaire' : 'Temps de jeu') + '</span></div></div>' +
+            '<div class="mail-senderrow"><span class="mail-avatar mail-avatar--md mail-type--board"><i data-lucide="message-circle"></i></span>' +
+              '<div class="mail-senderrow__main"><p class="mail-senderrow__name">Vestiaire</p><p class="mail-senderrow__meta">Reçue le ' + E.fmtDateLong(m.date) + '</p></div>' +
+              '<span class="mail-senderrow__sector">Demande</span>' +
+            '</div>' +
+            '<div class="rounded-xl border border-slate-200 p-3 mt-3">' +
+              '<div class="flex items-center gap-3">' +
+                (p ? ovrBadge(p.overall) : '') +
+                '<div class="min-w-0 flex-1"><p class="text-[13px] font-bold text-slate-900 truncate">' + esc(p ? p.name : 'Joueur') + '</p>' +
+                  '<p class="text-[9px] text-slate-500">' + esc(roleLabel) + ' · moral ' + (p ? Math.round(p.morale) : 0) + ' % · ' + (p ? p.apps : 0) + ' matchs</p></div>' +
+                '<span class="chip-stat bg-slate-100 text-slate-700">' + (r.kind === 'salary' ? money(ask) + ' / sem' : 'Temps de jeu') + '</span>' +
+              '</div>' +
+            '</div>' +
+            '<div class="mail-body"><p>' + esc(m.body || '') + '</p></div>' +
+            (comps ? '<div class="rounded-lg bg-slate-50 border border-slate-100 p-2.5 text-[9px] text-slate-600">' +
+              'Minutes : <b>' + Math.round(comps.share * 100) + ' %</b> · Forme : <b>' + (comps.form >= 0 ? '+' : '') + comps.form + '</b> · Salaire : <b>' + (comps.salary >= 0 ? '+' : '') + comps.salary + '</b> · Résultats : <b>' + (comps.results >= 0 ? '+' : '') + comps.results + '</b>' +
+            '</div>' : '') +
+            '<div class="mail-decision">' +
+              '<div class="mail-decision__copy"><p class="mail-decision__title">Répondre à la demande</p><p class="mail-decision__hint">Accepter améliore la morale' + (r.kind === 'salary' ? ' mais augmente la masse salariale.' : ' et promet plus de temps de jeu.') + ' Refuser la fait baisser.</p></div>' +
+              '<div class="mail-decision__buttons">' +
+                '<button type="button" class="mail-btn mail-btn--ghost" data-action="request-refuse" data-id="' + r.id + '">Refuser</button>' +
+                '<button type="button" class="mail-btn mail-btn--primary" data-action="request-accept" data-id="' + r.id + '"><i data-lucide="check"></i> Accepter</button>' +
               '</div>' +
             '</div>' +
           '</div></div></section>';
@@ -3858,7 +3977,7 @@ let matchLiveHalfTimer = null;
       '<div class="flex items-center gap-2 py-2 border-b border-slate-100 last:border-0">' +
         '<span class="w-7 h-7 rounded-lg bg-slate-100 text-slate-500 grid place-items-center flex-none"><i data-lucide="' + E.STAFF_TYPES[s.type].icon + '" class="w-3.5 h-3.5"></i></span>' +
         '<span class="min-w-0 flex-1"><span class="block text-[10px] font-semibold text-slate-900 truncate">' + esc(s.name + ' ' + s.surname) + '</span><span class="block text-[8px] text-slate-500">' + staffValue(s) + ' de moyenne · ' + money(s.salary) + ' / an</span></span>' +
-        '<button type="button" data-action="hire-staff" data-id="' + s.id + '" class="rounded-lg bg-slate-900 px-2.5 py-1.5 text-[8.5px] font-bold text-white">Recruter</button>' +
+        '<button type="button" data-action="staff-offer" data-id="' + s.id + '" class="rounded-lg bg-slate-900 px-2.5 py-1.5 text-[8.5px] font-bold text-white">Recruter</button>' +
       '</div>'
     ).join('');
     const staffPanel =
@@ -4876,7 +4995,7 @@ let matchLiveHalfTimer = null;
         '</div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Match</p><p class="panel-sub">Options de simulation</p></div></div><div class="p-4"><div class="flex items-start justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-900">Remplacements automatiques</p><p class="text-[9px] text-slate-500 mt-0.5">Le staff remplace les joueurs fatigués à la mi-temps et à la 70e minute.</p></div><button type="button" data-action="toggle-auto-subs" class="rounded-full px-3 py-1.5 text-[9.5px] font-bold ' + (state.settings && state.settings.autoSubs ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500') + '">' + (state.settings && state.settings.autoSubs ? 'Activé' : 'Désactivé') + '</button></div></div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Nouvelle carrière</p><p class="panel-sub">Cette action efface la partie en cours</p></div></div><div class="p-4"><p class="text-[10px] text-slate-500">Commencez avec un autre club ou un autre manager. La sauvegarde actuelle sera supprimée définitivement.</p><button type="button" data-action="reset-game" class="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-2 text-[10.5px] font-bold text-white"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Recommencer une carrière</button></div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261292</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261293</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
       '</div>';
   }
 
@@ -5022,6 +5141,20 @@ let matchLiveHalfTimer = null;
         : '') +
     '</div>';
 
+    const moraleInfo = E.moraleComponents(state, p);
+    const roleKey = p.squadRole || 'rotation';
+    const roleBlock = '<div class="efm-profile__block"><p class="efm-profile__title">Rôle et moral</p>' +
+      '<div class="flex flex-wrap gap-1.5 mb-2">' +
+        E.SQUAD_ROLES.map(r => '<button type="button" data-action="set-squad-role" data-pid="' + p.id + '" data-role="' + r.key + '" class="chip-stat ' + (roleKey === r.key ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200') + '">' + r.label + '</button>').join('') +
+      '</div>' +
+      '<div class="space-y-1 text-[9px] text-slate-500">' +
+        '<div class="flex justify-between"><span>Moral</span><b class="text-slate-800">' + Math.round(p.morale) + ' %</b></div>' +
+        '<div class="flex justify-between"><span>Temps de jeu</span><b class="text-slate-800">' + Math.round(moraleInfo.share * 100) + ' %</b></div>' +
+        '<div class="flex justify-between"><span>Forme</span><b class="' + (moraleInfo.form >= 0 ? 'text-emerald-600' : 'text-rose-600') + '">' + (moraleInfo.form >= 0 ? '+' : '') + moraleInfo.form + '</b></div>' +
+        '<div class="flex justify-between"><span>Salaire vs attente</span><b class="' + (moraleInfo.salary >= 0 ? 'text-emerald-600' : 'text-rose-600') + '">' + (moraleInfo.salary >= 0 ? '+' : '') + moraleInfo.salary + '</b></div>' +
+        '<div class="flex justify-between"><span>Résultats</span><b class="' + (moraleInfo.results >= 0 ? 'text-emerald-600' : 'text-rose-600') + '">' + (moraleInfo.results >= 0 ? '+' : '') + moraleInfo.results + '</b></div>' +
+      '</div></div>';
+
     const generalSection =
       '<div class="efm-profile__foot">' +
         '<span>Valeur <b>' + money(p.value) + '</b></span>' +
@@ -5031,6 +5164,7 @@ let matchLiveHalfTimer = null;
       '</div>' +
       statsGrid +
       injuryBlock +
+      roleBlock +
       '<div class="efm-profile__block"><p class="efm-profile__title">Situation</p>' +
         '<div class="flex flex-wrap gap-1.5 mb-2">' +
           '<span class="chip-stat ' + (E.isInjured(state, p) ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700') + '">' + (E.isInjured(state, p) ? 'Blessé · ' + E.injuryDurationText(E.injuryDaysLeft(state, p)) : 'Disponible') + '</span>' +
@@ -6897,6 +7031,36 @@ let matchLiveHalfTimer = null;
           case 'set-mentality':
             state.tactics.mentality = actionEl.dataset.mentality;
             save(); renderCurrent(); return;
+          case 'request-accept': {
+            const res = E.acceptPlayerRequest(state, actionEl.dataset.id);
+            if (res.error) { toast(res.error, 'warn'); return; }
+            save();
+            renderCurrent();
+            toast('Demande acceptée : ' + res.player.name + ' est soulagé.');
+            return;
+          }
+          case 'request-refuse': {
+            const res = E.refusePlayerRequest(state, actionEl.dataset.id);
+            if (res.error) { toast(res.error, 'warn'); return; }
+            save();
+            renderCurrent();
+            toast('Demande refusée : la morale de ' + res.player.name + ' baisse.');
+            return;
+          }
+          case 'set-squad-role': {
+            const res = E.setSquadRole(state, actionEl.dataset.pid, actionEl.dataset.role);
+            if (res.error) { toast(res.error, 'warn'); return; }
+            save();
+            const card = document.getElementById('player-modal-card');
+            const scroll = card ? card.scrollTop : 0;
+            openPlayer(res.player.id, 'general');
+            const card2 = document.getElementById('player-modal-card');
+            if (card2) card2.scrollTop = scroll;
+            toast('Rôle : ' + (E.SQUAD_ROLES.find(r => r.key === res.player.squadRole) || {}).label + '.');
+            return;
+          }
+          case 'staff-offer': openStaffOffer(actionEl.dataset.id); return;
+          case 'submit-staff-offer': submitStaffOffer(); return;
           case 'set-tactic-style': {
             E.ensureTactics(state);
             state.tactics.style = actionEl.dataset.style || 'equilibre';
@@ -7000,6 +7164,10 @@ let matchLiveHalfTimer = null;
               const o = (state.offers || []).find(x => x.id === id.slice(6));
               if (o) o.read = true;
               save();
+            } else if (id.indexOf('request-') === 0) {
+              const r = (state.playerRequests || []).find(x => x.id === id.slice(8));
+              if (r) r.read = true;
+              save();
             } else {
               E.markMailRead(state, id);
               save();
@@ -7016,6 +7184,10 @@ let matchLiveHalfTimer = null;
             } else if (id.indexOf('offer-') === 0) {
               const o = (state.offers || []).find(x => x.id === id.slice(6));
               if (o) o.read = false;
+              save();
+            } else if (id.indexOf('request-') === 0) {
+              const r = (state.playerRequests || []).find(x => x.id === id.slice(8));
+              if (r) r.read = false;
               save();
             } else {
               E.markMailUnread(state, id);
@@ -7049,6 +7221,18 @@ let matchLiveHalfTimer = null;
               toast('Offre refusée.');
               return;
             }
+            if (id.indexOf('request-') === 0) {
+              const res = E.refusePlayerRequest(state, id.slice(8));
+              if (res.error) { toast(res.error, 'warn'); return; }
+              if (mailSelected === id) {
+                mailSelected = null;
+                mailMobileOpen = false;
+              }
+              save();
+              renderCurrent();
+              toast('Demande refusée.');
+              return;
+            }
             const mail = (state.mail || []).find(m => m.id === id);
             if (!mail) return;
             const res = E.deleteMail(state, mail.id);
@@ -7066,6 +7250,7 @@ let matchLiveHalfTimer = null;
             E.markAllMailRead(state);
             (state.news || []).forEach(n => { n.read = true; });
             (state.offers || []).forEach(o => { if (o.status === 'pending') o.read = true; });
+            (state.playerRequests || []).forEach(r => { if (r.status === 'pending') r.read = true; });
             save();
             renderCurrent();
             toast('Tous les messages sont marqués comme lus.');

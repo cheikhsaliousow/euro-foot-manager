@@ -203,6 +203,8 @@
     ensureManagerCareer(state);
     ensureInjuryFields(state);
     ensureTactics(state);
+    ensureMoraleState(state);
+    ensureSquadRoles(state);
     processOffers(state);
 
     addNews(state, 'Bienvenue sur le banc !',
@@ -4906,6 +4908,8 @@
       ensureBankLoan(s);
       ensureInjuryFields(s);
       ensureTactics(s);
+      ensureMoraleState(s);
+      ensureSquadRoles(s);
       if (!s.training) s.training = { focus: 'attaque', intensity: 'normal', usedRound: -1, sessions: 0, plans: {} };
       if (!s.training.plans) s.training.plans = {};
       if (!s.facilities) s.facilities = { stade: 1, entrainement: 1, formation: 1, medical: 1 };
@@ -7398,6 +7402,7 @@
     }
     state.lastTrainingDate = trainDate;
     tickInjuries(state);
+    tickMorale(state);
     checkStructureIntegrity(state);
     const cal = ensureCalendar(state);
     cal.windows.forEach(w => {
@@ -8641,6 +8646,215 @@
     return injured;
   }
 
+  /* ── Rôles et moral (FootLord) ──────────────────────────── */
+  const SQUAD_ROLES = [
+    { key: 'star', label: 'Cadre', share: 0.8, sens: 30 },
+    { key: 'first', label: 'Titulaire', share: 0.6, sens: 24 },
+    { key: 'rotation', label: 'Rotation', share: 0.35, sens: 16 },
+    { key: 'backup', label: 'Remplaçant', share: 0.12, sens: 8 },
+    { key: 'prospect', label: 'Espoir', share: 0.25, sens: 14 },
+    { key: 'young', label: 'Jeune', share: 0.05, sens: 4 },
+    { key: 'surplus', label: 'Indésirable', share: 0, sens: 0 }
+  ];
+  const SQUAD_ROLE_BY_KEY = {};
+  SQUAD_ROLES.forEach(r => { SQUAD_ROLE_BY_KEY[r.key] = r; });
+
+  function squadRoleOf(p) {
+    return SQUAD_ROLE_BY_KEY[p && p.squadRole] || SQUAD_ROLE_BY_KEY.rotation;
+  }
+
+  function ensureSquadRoles(state) {
+    if (!state || !Array.isArray(state.players)) return;
+    const squad = state.players.filter(p => p.clubId === state.clubId && !p.academy).slice().sort((a, b) => (b.overall || 0) - (a.overall || 0));
+    squad.forEach((p, index) => {
+      if (!p.squadRole) {
+        if ((p.age || 20) <= 21) p.squadRole = 'prospect';
+        else if (index < 3) p.squadRole = 'star';
+        else if (index < 8) p.squadRole = 'first';
+        else if (index < 16) p.squadRole = 'rotation';
+        else p.squadRole = 'backup';
+      }
+      if (!SQUAD_ROLE_BY_KEY[p.squadRole]) p.squadRole = 'rotation';
+    });
+  }
+
+  function moraleLevel(morale) {
+    const m = Number(morale) || 0;
+    if (m >= 80) return { index: 0, label: 'Excellent' };
+    if (m >= 62) return { index: 1, label: 'Bon' };
+    if (m >= 45) return { index: 2, label: 'Moyen' };
+    if (m >= 25) return { index: 3, label: 'Faible' };
+    return { index: 4, label: 'Crise' };
+  }
+
+  function moraleComponents(state, p) {
+    ensureSquadRoles(state);
+    const role = squadRoleOf(p);
+    const teamMatches = Math.max(1, Number(state.stats && state.stats.played) || 1);
+    const share = clamp((Number(p.apps) || 0) / teamMatches, 0, 1);
+    let minutes = 0;
+    if (role.share > 0) {
+      if (share >= role.share) minutes = Math.min(3, 6 * (share - role.share));
+      else minutes = -role.sens * Math.max(0, (role.share - share) / role.share - 0.15) / 0.85;
+    }
+    const avgRating = (Number(p.apps) || 0) ? (Number(p.ratingSum) || 0) / Number(p.apps) : 0;
+    const form = avgRating ? clamp((avgRating - 6.3) * 5, -5, 6) : 0;
+    const demand = Math.max(1, wageDemandFor(state, p));
+    const salary = clamp((((Number(p.wage) || 0) - demand) / demand) * 20, -12, 8);
+    const played = Math.max(1, Number(state.stats && state.stats.played) || 1);
+    const ppm = ((Number(state.stats && state.stats.wins) || 0) * 3 + (Number(state.stats && state.stats.draws) || 0)) / played;
+    const results = clamp((ppm - 1.35) * 3.5, -5, 5);
+    const contract = (role.key === 'star' || role.key === 'first') && Number(p.contract) <= 1 ? -4 : 0;
+    const captain = state.captain === p.id ? 3 : 0;
+    const surplus = role.key === 'surplus' ? -10 : 0;
+    const target = clamp(Math.round(62 + minutes + form + salary + results + contract + captain + surplus), 5, 99);
+    return { target, share, minutes: Math.round(minutes * 10) / 10, form: Math.round(form * 10) / 10, salary: Math.round(salary * 10) / 10, results: Math.round(results * 10) / 10, contract, captain, surplus, role: role.key };
+  }
+
+  function ensureMoraleState(state) {
+    if (!state) return;
+    if (!state.playerRequests) state.playerRequests = [];
+    if (!state.lastMoraleDate) state.lastMoraleDate = state.date;
+  }
+
+  function tickMorale(state) {
+    if (!state || !Array.isArray(state.players)) return;
+    ensureMoraleState(state);
+    const today = todayISO(state);
+    if (daysBetween(state.lastMoraleDate || today, today) < 7) return;
+    state.lastMoraleDate = today;
+    state.playerRequests.forEach(req => {
+      if (req.status !== 'pending') return;
+      if (req.deadline && today > req.deadline) {
+        req.status = 'expired';
+        const p = playerById(state, req.pid);
+        if (p && p.clubId === state.clubId) p.morale = clamp((Number(p.morale) || 60) - 6, 5, 99);
+      }
+    });
+    const squad = state.players.filter(p => p.clubId === state.clubId && !p.academy);
+    squad.forEach(p => {
+      const comps = moraleComponents(state, p);
+      const current = Number(p.morale) || 60;
+      p.morale = clamp(Math.round(current + (comps.target - current) * 0.35), 5, 99);
+      p.moraleTarget = comps.target;
+      const lastReq = (p.lastRequestDate && daysBetween(p.lastRequestDate, today) < 120) || p.requestCooldownUntil && today < p.requestCooldownUntil;
+      const open = state.playerRequests.some(r => r.pid === p.id && r.status === 'pending');
+      const openCount = state.playerRequests.filter(r => r.status === 'pending').length;
+      if (!open && !lastReq && openCount < 3 && p.morale < 35 && (Number(p.apps) || 0) >= 3 && Math.random() < 0.55) {
+        const kind = Math.random() < 0.6 ? 'minutes' : 'salary';
+        const req = {
+          id: 'req-' + uid(),
+          pid: p.id,
+          kind,
+          date: today,
+          deadline: addDays(today, 30),
+          status: 'pending',
+          createdAt: Date.now()
+        };
+        state.playerRequests.push(req);
+        p.lastRequestDate = today;
+      }
+    });
+    state.playerRequests = state.playerRequests.slice(-40);
+  }
+
+  function pendingPlayerRequests(state) {
+    ensureMoraleState(state);
+    return (state.playerRequests || []).filter(r => r.status === 'pending');
+  }
+
+  function acceptPlayerRequest(state, id) {
+    ensureMoraleState(state);
+    const req = (state.playerRequests || []).find(r => r.id === id && r.status === 'pending');
+    if (!req) return { error: 'Demande introuvable.' };
+    const p = playerById(state, req.pid);
+    if (!p || p.clubId !== state.clubId) return { error: 'Joueur introuvable.' };
+    if (req.kind === 'salary') {
+      const demand = Math.round(wageDemandFor(state, p) / 500) * 500;
+      p.wage = Math.max(Number(p.wage) || 0, demand);
+      p.morale = clamp((Number(p.morale) || 60) + 12, 5, 99);
+      addNews(state, 'Salaire revalorisé', p.name + ' obtient ' + D.money(p.wage) + ' / semaine. Morale en hausse.', 'good');
+    } else {
+      const order = ['surplus', 'young', 'backup', 'prospect', 'rotation', 'first', 'star'];
+      const index = order.indexOf(p.squadRole || 'rotation');
+      p.squadRole = order[Math.min(order.length - 1, index + 1)];
+      p.rolePromise = p.squadRole === 'star' ? 'star' : p.squadRole === 'first' ? 'first' : p.squadRole === 'rotation' ? 'rotation' : 'prospect';
+      p.morale = clamp((Number(p.morale) || 60) + 10, 5, 99);
+      p.minutesPromiseUntil = addDays(todayISO(state), 90);
+      addNews(state, 'Temps de jeu promis', p.name + ' passe ' + (SQUAD_ROLE_BY_KEY[p.squadRole] || {}).label.toLowerCase() + ' et jouera davantage.', 'good');
+    }
+    req.status = 'accepted';
+    state.updatedAt = Date.now();
+    return { ok: true, request: req, player: p };
+  }
+
+  function refusePlayerRequest(state, id) {
+    ensureMoraleState(state);
+    const req = (state.playerRequests || []).find(r => r.id === id && r.status === 'pending');
+    if (!req) return { error: 'Demande introuvable.' };
+    const p = playerById(state, req.pid);
+    if (!p || p.clubId !== state.clubId) return { error: 'Joueur introuvable.' };
+    p.morale = clamp((Number(p.morale) || 60) - 8, 5, 99);
+    p.requestCooldownUntil = addDays(todayISO(state), 90);
+    req.status = 'refused';
+    addNews(state, 'Demande refusée', p.name + ' est déçu. Sa morale baisse et il ne redemandera pas avant 90 jours.', 'bad');
+    state.updatedAt = Date.now();
+    return { ok: true, request: req, player: p };
+  }
+
+  function setSquadRole(state, pid, roleKey) {
+    const p = playerById(state, pid);
+    if (!p || p.clubId !== state.clubId) return { error: 'Joueur introuvable.' };
+    if (!SQUAD_ROLE_BY_KEY[roleKey]) return { error: 'Rôle inconnu.' };
+    const before = p.squadRole;
+    p.squadRole = roleKey;
+    const rank = { surplus: 0, young: 1, backup: 2, prospect: 3, rotation: 4, first: 5, star: 6 };
+    const diff = (rank[roleKey] || 0) - (rank[before] || 0);
+    if (diff > 0) p.morale = clamp((Number(p.morale) || 60) + 6, 5, 99);
+    else if (diff < 0) p.morale = clamp((Number(p.morale) || 60) - 10, 5, 99);
+    p.rolePromise = roleKey === 'star' ? 'star' : roleKey === 'first' ? 'first' : roleKey === 'rotation' ? 'rotation' : roleKey === 'prospect' || roleKey === 'young' ? 'prospect' : 'sub';
+    addNews(state, 'Rôle modifié', p.name + ' : ' + (SQUAD_ROLE_BY_KEY[roleKey] || {}).label + '.', diff >= 0 ? 'good' : 'bad');
+    state.updatedAt = Date.now();
+    return { ok: true, player: p };
+  }
+
+  function staffSalaryAsk(staff) {
+    return Math.max(10000, Math.round((Number(staff && staff.salary) || 0) / 1000) * 1000);
+  }
+
+  function hireStaffNegotiated(state, id, offer) {
+    ensureStaffState(state);
+    const index = (state.staffMarket || []).findIndex(s => String(s.id) === String(id));
+    if (index < 0) return { error: 'Candidat introuvable.' };
+    const staff = state.staffMarket[index];
+    const ask = staffSalaryAsk(staff);
+    const salary = Math.max(1000, Math.round((Number(offer.salary) || 0) / 500) * 500);
+    const years = Math.min(4, Math.max(1, Math.round(Number(offer.years) || 2)));
+    const bonus = Math.max(0, Math.round(Number(offer.bonus) || 0));
+    if (salary < ask * 0.8) {
+      return { status: 'rejected', message: (staff.name + ' ' + staff.surname) + ' refuse : il demande ' + D.money(ask) + ' / an.' };
+    }
+    if (salary < ask * 0.97) {
+      return { status: 'counter', counterSalary: ask, message: (staff.name + ' ' + staff.surname) + ' demande ' + D.money(ask) + ' / an.' };
+    }
+    if (bonus > state.budget) return { error: 'Budget insuffisant pour la prime de signature.' };
+    state.budget -= bonus;
+    state.staffMarket.splice(index, 1);
+    const signed = Object.assign({}, staff, {
+      salary,
+      contractUntil: state.season + years,
+      signingBonus: bonus,
+      hiredSeason: state.season
+    });
+    state.staff.push(signed);
+    addTx(state, 'Staff · ' + staff.name + ' ' + staff.surname, -bonus, 'users');
+    addNews(state, 'Staff recruté', (staff.name + ' ' + staff.surname) + ' rejoint le club comme ' +
+      ((FL.STAFF_TYPES[staff.type] || {}).label || staff.type) + ' pour ' + years + ' saison' + (years > 1 ? 's' : '') +
+      ' à ' + D.money(salary) + ' / an.', 'good');
+    state.updatedAt = Date.now();
+    return { status: 'accepted', staff: signed, salary, years, bonus };
+  }
+
   /* ── Export ─────────────────────────────────────────────── */
   window.EFM.engine = {
     ROUNDS, roundsFor, roundsOf, SAVE_KEY, TRAINING_FOCUS, FACILITIES, splitInfo, leagueFormatOf,
@@ -8661,7 +8875,7 @@
     ensureStructures, structureLevel, structureLevels, structureCost, structureRepairCost, structureIntegrity,
     structureBenefitsForClub, structureEffectText, upgradeStructure, repairStructure, checkStructureIntegrity,
     STAFF_TYPES: FL.STAFF_TYPES, SCOUT_ROLES: FL.SCOUT_ROLES, SKILL_KEYS: FL.SKILL_KEYS,
-    ensureStaffState, staffAverageSkills, staffWageMonthly, hireStaff, releaseStaff, setScoutNation, setScoutRoles,
+    ensureStaffState, staffAverageSkills, staffWageMonthly, hireStaff, hireStaffNegotiated, staffSalaryAsk, releaseStaff, setScoutNation, setScoutRoles,
     ACADEMY_LIMIT, academyCount, initUserAcademy, generateScoutCandidates, signAcademyCandidate, discardAcademyCandidate, promoteAcademyForSquad, runMonthlyTraining,
     marketList, generateMarket, marketEntryFor,
     transferValueFor, wageDemandFor, wageBill, ensureWageBudget, loanCount, stadiumCapacity, facilityEffect,
@@ -8677,6 +8891,8 @@
     INJURY_TYPES, injuryLabel, isInjured, injuryDaysLeft, injuryDurationText, injuryText,
     tickInjuries, ensureInjuryFields, processInjuriesForResult,
     TACTIC_STYLES, TACTIC_MENTALITY_LABELS, ensureTactics, tacticMentalityValue, tacticModsFor,
+    SQUAD_ROLES, squadRoleOf, ensureSquadRoles, moraleLevel, moraleComponents, ensureMoraleState,
+    tickMorale, pendingPlayerRequests, acceptPlayerRequest, refusePlayerRequest, setSquadRole,
     save, load, clearSave
   };
 })();
