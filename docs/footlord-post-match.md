@@ -67,6 +67,17 @@ fenêtre **Après-match** :
 Le MVP est calculé sur les notes officielles du moteur de match. Les buts et
 passes sont comptés depuis les événements, temps additionnel inclus.
 
+### Forfait
+
+Un forfait ouvre aussi la fiche d’après-match :
+
+- score 0-3 ;
+- verdict **Forfait** ;
+- aucun homme du match ;
+- résultats de la journée ;
+- classement ;
+- bouton Continuer.
+
 ## 3. Plein écran mobile
 
 La fenêtre après-match est maintenant réellement plein écran en paysage :

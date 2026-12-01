@@ -198,6 +198,7 @@
     ensureStructures(state);
     ensureStaffState(state);
     initUserAcademy(state);
+    ensurePreseasonFriendlies(state);
     processOffers(state);
 
     addNews(state, 'Bienvenue sur le banc !',
@@ -2732,8 +2733,12 @@
       hg: fixture.hg,
       ag: fixture.ag,
       events: [],
-      homeLineup: [],
-      awayLineup: [],
+      homeLineup: (fixture.home === state.clubId
+        ? lineupPlayers(state)
+        : autoLineupFor(state, fixture.home, '4-3-3').map(id => playerById(state, id))).filter(Boolean),
+      awayLineup: (fixture.away === state.clubId
+        ? lineupPlayers(state)
+        : autoLineupFor(state, fixture.away, '4-3-3').map(id => playerById(state, id))).filter(Boolean),
       xgH: 0,
       xgA: 0,
       homeId: fixture.home,
@@ -3494,6 +3499,7 @@
     state.__lastOfferTick = state.date;
     state.__lastFinanceMonth = state.date.slice(0, 7);
     state.lastTrainingDate = state.date;
+    ensurePreseasonFriendlies(state);
     processOffers(state);
     finishBackgroundCups(state);
     state.cups = createAllCups(state);
@@ -4577,6 +4583,7 @@
         save(s);
       }
       ensureWageBudget(s);
+      ensurePreseasonFriendlies(s);
       if (!s.training) s.training = { focus: 'attaque', intensity: 'normal', usedRound: -1, sessions: 0, plans: {} };
       if (!s.training.plans) s.training.plans = {};
       if (!s.facilities) s.facilities = { stade: 1, entrainement: 1, formation: 1, medical: 1 };
@@ -7097,6 +7104,74 @@
     simulateNationalTournaments(state);
   }
 
+  function ensurePreseasonFriendlies(state) {
+    if (!state || state.seasonOver) return;
+    if (state.friendliesSeason === state.season && Array.isArray(state.friendlies)) return;
+    /* Les sauvegardes déjà lancées ne reçoivent pas d'amicaux rétroactifs. */
+    if ((state.round || 0) > 0) {
+      state.friendliesSeason = state.season;
+      if (!Array.isArray(state.friendlies)) state.friendlies = [];
+      return;
+    }
+    const club = clubOf(state);
+    if (!club) return;
+    const pool = D.CLUBS
+      .filter(c => c.id !== state.clubId)
+      .sort((a, b) => Math.abs((a.rating || 60) - (club.rating || 60)) - Math.abs((b.rating || 60) - (club.rating || 60)))
+      .slice(0, 14)
+      .sort(() => Math.random() - 0.5)
+      .slice(0, 3);
+    const dates = [
+      state.season + '-07-12',
+      state.season + '-07-19',
+      state.season + '-07-26'
+    ];
+    state.friendlies = pool.map((opp, i) => ({
+      id: 'fr-' + state.season + '-' + i,
+      date: dates[i],
+      home: i % 2 === 0 ? state.clubId : opp.id,
+      away: i % 2 === 0 ? opp.id : state.clubId,
+      played: false,
+      hg: 0,
+      ag: 0
+    }));
+    state.friendliesSeason = state.season;
+  }
+
+  function playFriendly(state, id) {
+    ensurePreseasonFriendlies(state);
+    const f = (state.friendlies || []).find(x => x.id === id);
+    if (!f) return { error: 'Match amical introuvable.' };
+    if (f.played) return { error: 'Ce match amical est déjà joué.' };
+    if (f.date && todayISO(state) < f.date) {
+      return { error: 'Ce match amical est prévu le ' + fmtDateLong(f.date) + '.' };
+    }
+    const userHome = f.home === state.clubId;
+    ensureLineup(state);
+    const result = simulateMatch(state, f.home, f.away);
+    f.hg = result.hg;
+    f.ag = result.ag;
+    f.played = true;
+    const users = squadOf(state);
+    users.forEach(p => {
+      p.fitness = clamp((p.fitness || 90) - 5, 30, 100);
+      p.form = clamp((p.form || 60) + 1, 20, 96);
+      p.morale = clamp((p.morale || 65) + 1, 20, 99);
+    });
+    const opp = D.findClub(userHome ? f.away : f.home);
+    addNews(state, 'Match amical : ' + result.hg + '-' + result.ag,
+      'Votre équipe a affronté ' + (opp ? opp.name : 'un adversaire') + ' en préparation. ' +
+      (result.hg === result.ag ? 'Match nul.' : (userHome ? result.hg > result.ag : result.ag > result.hg) ? 'Victoire.' : 'Défaite.') +
+      ' Les automatismes montent avant la reprise.', 'info');
+    state.updatedAt = Date.now();
+    return {
+      fixture: { home: f.home, away: f.away, round: 0, friendly: true, id: f.id, date: f.date },
+      result,
+      userHome,
+      friendly: true
+    };
+  }
+
   function calendarEvents(state) {
     const cal = ensureCalendar(state);
     const today = todayISO(state);
@@ -7286,6 +7361,21 @@
       events.push({ date: b.from, type: 'break', label: b.label, detail: 'Du ' + fmtDateShort(b.from) + ' au ' + fmtDateShort(b.to), played: today > b.to });
     });
 
+    (state.friendlies || []).forEach(f => {
+      const userHome = f.home === state.clubId;
+      const oppId = userHome ? f.away : f.home;
+      const opp = D.findClub ? D.findClub(oppId) : D.CLUB_BY_ID[oppId];
+      events.push({
+        date: f.date,
+        type: 'friendly',
+        label: 'Match amical',
+        detail: (userHome ? 'vs ' : '@ ') + (opp ? opp.name : oppId),
+        played: !!f.played,
+        mine: true,
+        friendlyId: f.id
+      });
+    });
+
     return events.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   }
 
@@ -7293,6 +7383,92 @@
     if (!state || state.seasonOver) return false;
     const roundDate = ensureCalendar(state).league[state.round + 1];
     return !roundDate || todayISO(state) >= roundDate;
+  }
+
+  /* Match de l'utilisateur réellement dû aujourd'hui, toutes compétitions
+     confondues. Évite que Continuer saute une coupe ou une coupe d'Europe. */
+  function dueMatchInfo(state) {
+    if (!state || state.seasonOver) return null;
+    const today = todayISO(state);
+    const list = [];
+    const add = (info) => {
+      if (!info) return;
+      if (info.date && info.date > today) return;
+      list.push(info);
+    };
+
+    (state.friendlies || []).forEach(f => {
+      if (f.played || (f.date && f.date > today)) return;
+      add({
+        kind: 'friendly', friendlyId: f.id, date: f.date,
+        label: 'Match amical · Préparation',
+        short: 'Jouer l\'amical',
+        home: f.home, away: f.away
+      });
+    });
+
+    const leagueFx = userFixtureForRound(state, state.round + 1);
+    const leagueDate = ensureCalendar(state).league[state.round + 1];
+    if (leagueFx && !leagueFx.played && (!leagueDate || today >= leagueDate)) {
+      add({
+        kind: 'league', date: leagueDate,
+        label: 'Championnat · Journée ' + (state.round + 1),
+        short: 'Jouer la journée',
+        home: leagueFx.home, away: leagueFx.away
+      });
+    }
+
+    Object.values(state.cups || {}).forEach(cup => {
+      if (!cup || !cup.manual || cup.winner || cup.userOut) return;
+      const meta = cupMetaFor(state, cup);
+      if (!meta || !meta.due) return;
+      const tie = cupUserTieFor(state, cup);
+      if (!tie || tie.type !== 'match') return;
+      add({
+        kind: 'cup', cupId: cup.id, date: meta.date,
+        label: cup.name + ' · ' + meta.label,
+        short: 'Jouer la coupe',
+        home: tie.home, away: tie.away
+      });
+    });
+
+    [['ucl', state.europe, 'Ligue des champions'], ['uel', state.europa, 'Ligue Europa']].forEach(pair => {
+      const kind = pair[0];
+      const comp = pair[1];
+      const name = pair[2];
+      if (!comp || comp.stage === 'done' || comp.userOut) return;
+      if (comp.teams.indexOf(state.clubId) < 0) return;
+      const meta = compMeta(state, comp);
+      if (!meta || !meta.due) return;
+      const m = compUserMatch(state, comp);
+      if (!m || m.type !== 'match') return;
+      add({
+        kind, date: meta.date, label: name + ' · ' + meta.label,
+        short: 'Jouer ' + (kind === 'ucl' ? 'la LDC' : 'l\'Europa'),
+        home: m.home, away: m.away
+      });
+    });
+
+    Object.keys(CLUB_CONTINENTALS).forEach(kind => {
+      const comp = state[kind];
+      if (!comp || comp.stage === 'done' || comp.userOut) return;
+      if (comp.teams.indexOf(state.clubId) < 0) return;
+      const meta = clubContinentalMetaFor(state, kind);
+      if (!meta || !meta.due) return;
+      const tie = clubContinentalUserTie(state, kind);
+      const home = tie && (tie.home || tie.a);
+      const away = tie && (tie.away || tie.b);
+      if (!home || !away) return;
+      add({
+        kind: 'continental', compKind: kind, date: meta.date,
+        label: CLUB_CONTINENTALS[kind].name + ' · ' + meta.label,
+        short: 'Jouer le match',
+        home, away
+      });
+    });
+
+    list.sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || (a.kind === 'league' ? -1 : 1));
+    return list[0] || null;
   }
 
   function nextStopDate(state) {
@@ -7305,6 +7481,10 @@
     (cal.windows || []).forEach(w => {
       if (w.open > today) dates.push(w.open);
       if (w.close > today) dates.push(w.close);
+    });
+
+    (state.friendlies || []).forEach(f => {
+      if (!f.played && f.date > today) dates.push(f.date);
     });
 
     if (!state.seasonOver && state.round + 1 <= roundsOf(state)) {
@@ -7383,7 +7563,7 @@
     newGame, seasonLabel, objectiveFor, computeAwards, applyCallups, developPlayers, youthIntake, createAllCups, cupMetaFor, cupUserTieFor, simulateCups,
     processRetirements, academyOverage, academyOveragePlayers, applyPromotionRelegation, divisionIds, divisionClubs, promotionTiers, playPromotionPlayoffRound, createUserPromotionPlayoff, nationalSquadFor,
     ensureCalendar, todayISO, fmtDateLong, fmtDateShort, parseISO, isoOf, addDays, daysBetween,
-    leagueDue, nextStopDate, advanceTo,
+    leagueDue, dueMatchInfo, nextStopDate, ensurePreseasonFriendlies, playFriendly, advanceTo,
     calendarEvents, nextEvent, mercatoInfo, isMercatoOpen, touchDate, createNations, ensureNations, createEuro, createWorldCup, euroGroupTable, wcGroupTable, euroMeta, worldCupMeta, playEuroRound, playWorldCupRound, createContinental, playAfconRound, playCopaRound, playAsianRound, afconGroupTable, copaGroupTable, asianGroupTable, afconMeta, copaMeta, asianMeta, createCup, cupCurrentMeta, cupUserTie, playCupRound, createEurope, createEuropa, europeTable, europeMeta, europeUserMatch, playEuropeRound, europaTable, europaMeta, europaUserMatch, playEuropaRound, superCupInfo, playSuperCup,
     CLUB_CONTINENTALS, clubContinentalMetaFor, clubContinentalUserTie, playClubContinental, continentalGroupRows, continentalGroupOfUser,
     playerById, squadOf, academyPlayers, promoteAcademy, releaseAcademy, clubOf, lineupPlayers, autoLineup, formationOf,
