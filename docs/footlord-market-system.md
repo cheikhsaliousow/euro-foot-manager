@@ -219,9 +219,10 @@ L’écran Transferts contient un bouton **« Scouting monde »**. Il ouvre la b
 FootLord complète sans la charger au démarrage :
 
 - 45 622 joueurs ;
+- 1 470 clubs ;
 - 182 nationalités ;
-- 91 ligues ;
-- chargement à la demande, une seule fois par session ;
+- 90 ligues ;
+- fichier compact de 2,7 Mo, chargé à la demande, une seule fois par session ;
 - aucune ligne ajoutée à la sauvegarde tant que le joueur ne clique pas sur
   « Négocier ».
 
@@ -230,7 +231,7 @@ Filtres :
 - nom, **insensible aux accents** (`mbappe` trouve `Mbappé`) ;
 - note minimum ;
 - poste ;
-- ligue (liste des 91 ligues) ;
+- ligue (liste des 90 ligues) ;
 - nationalité (liste des 182 pays) ;
 - pagination : 10 résultats sur mobile, 20 sur desktop.
 

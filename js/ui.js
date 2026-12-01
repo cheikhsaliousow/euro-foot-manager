@@ -1012,7 +1012,7 @@ let matchLiveHalfTimer = null;
   let marketName = '';
   let marketClub = 'all';
   let marketSort = 'ovr';
-  const SCOUT_DATA_SRC = 'js/data-footlord-all.js?v=20261130';
+  const SCOUT_DATA_SRC = 'js/data-footlord-all.js?v=20261201';
   let scoutRows = [];
   let scoutPage = 0;
   let scoutLoading = false;
@@ -1212,6 +1212,38 @@ let matchLiveHalfTimer = null;
     return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   }
 
+  function decodeScoutRows(raw) {
+    const teams = window.FOOTLORD_TEAMS || [];
+    const leagues = window.FOOTLORD_LEAGUES || [];
+    const rows = new Array(raw.length);
+    for (let i = 0; i < raw.length; i += 1) {
+      const r = raw[i];
+      const league = leagues[r[7]] || [];
+      rows[i] = {
+        id: r[0],
+        n: r[1],
+        a: r[2],
+        nat: r[3],
+        p: r[4],
+        o: r[5],
+        t: teams[r[6]] || '',
+        l: league[1] || '',
+        lg: league[0] || '',
+        c: r[8],
+        h: r[9],
+        f: r[10]
+      };
+    }
+    return rows;
+  }
+
+  function scoutDataRows() {
+    if (window.FOOTLORD_ALL && window.FOOTLORD_ALL.length && Array.isArray(window.FOOTLORD_ALL[0])) {
+      window.FOOTLORD_ALL = decodeScoutRows(window.FOOTLORD_ALL);
+    }
+    return window.FOOTLORD_ALL;
+  }
+
   function buildScoutIndex(rows) {
     const byRole = new Map();
     const byLeague = new Map();
@@ -1258,10 +1290,13 @@ let matchLiveHalfTimer = null;
       throw new Error('Fichier joueurs introuvable.');
     }
     if (!scoutIndex) {
-      scoutLoadingCard('Indexation des 45 622 joueurs…', 55);
+      scoutLoadingCard('Décodage des 45 622 joueurs…', 45);
       await new Promise(resolve => setTimeout(resolve, 16));
-      scoutIndex = buildScoutIndex(window.FOOTLORD_ALL);
-      scoutLoadingCard('Classement par note, poste et nationalité…', 80);
+      const rows = scoutDataRows();
+      scoutLoadingCard('Indexation des joueurs…', 65);
+      await new Promise(resolve => setTimeout(resolve, 16));
+      scoutIndex = buildScoutIndex(rows);
+      scoutLoadingCard('Classement par note, poste et nationalité…', 85);
       await new Promise(resolve => setTimeout(resolve, 16));
     }
     return { count: scoutIndex.total };

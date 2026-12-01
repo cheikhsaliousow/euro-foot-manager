@@ -909,7 +909,7 @@ window.EFM = window.EFM || {};
       nationality: nationName(row.nat),
       c: clamp(Number(row.c) || 2, 1, 5),
       h: clamp(Number(row.h) || 180, 155, 210),
-      f: row.f === 'Gauche' ? 'Gauche' : row.f === 'Ambidextre' ? 'Ambidextre' : 'Droit',
+      f: row.f === 1 || row.f === 'Gauche' ? 'Gauche' : row.f === 2 || row.f === 'Ambidextre' ? 'Ambidextre' : 'Droit',
       alt: []
     };
     const player = buildFootlordPlayer({ id: '__scout__' }, raw, 0);

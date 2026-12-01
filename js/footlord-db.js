@@ -67,8 +67,23 @@
     await txDone(tx);
   }
 
+  function decodeRows(rows) {
+    if (!Array.isArray(rows) || !rows.length || !Array.isArray(rows[0])) return rows;
+    const teams = window.FOOTLORD_TEAMS || [];
+    const leagues = window.FOOTLORD_LEAGUES || [];
+    return rows.map(r => {
+      const league = leagues[r[7]] || [];
+      return {
+        id: r[0], n: r[1], a: r[2], nat: r[3], p: r[4], o: r[5],
+        t: teams[r[6]] || '', l: league[1] || '', lg: league[0] || '',
+        c: r[8], h: r[9], f: r[10]
+      };
+    });
+  }
+
   async function importAll(rows, onProgress) {
     if (!Array.isArray(rows) || !rows.length) return { imported: 0, skipped: true };
+    rows = decodeRows(rows);
     const existing = await count();
     if (existing === rows.length) {
       const first = await getById(rows[0].id);
@@ -84,6 +99,7 @@
       const tx = db.transaction(STORE, 'readwrite');
       const store = tx.objectStore(STORE);
       for (const row of slice) {
+        if (!row.s) row.s = String(row.n || '').trim().split(' ').slice(-1)[0];
         row.sl = String(row.s || '').toLowerCase();
         row.nl = String(row.n || '').toLowerCase();
         if (!row.pn) row.pn = window.EFM && window.EFM.data ? window.EFM.data.nationName(row.nat) : (row.nat || '');

@@ -41,8 +41,9 @@ mémoire du jeu.
 
 ## 3. La solution retenue pour EFM : base compacte + index en mémoire
 
-Le chemin mobile n’est pas IndexedDB. C’est un fichier compact de **7,9 Mo**
-(`js/data-footlord-all.js`) chargé **à la demande**, puis indexé une seule fois.
+Le chemin mobile n’est pas IndexedDB. C’est un fichier compact de **2,7 Mo**
+(`js/data-footlord-all.js`) chargé **à la demande**, puis décodé et indexé une
+seule fois.
 
 Pourquoi c’est fiable :
 
@@ -54,13 +55,24 @@ Pourquoi c’est fiable :
 
 ### Format compact
 
+Le fichier contient deux dictionnaires et un tableau de tableaux :
+
+```text
+FOOTLORD_TEAMS   1 470 noms de clubs, une seule fois
+FOOTLORD_LEAGUES  90 paires [code, nom]
+FOOTLORD_ALL     45 622 lignes
+```
+
 Une ligne = un joueur :
 
 ```text
-id, n (nom), s (nom de famille), a (âge), nat (code pays),
-p (poste), o (note), t (club), tid, l (ligue), lg (code ligue),
-c (contrat), h (taille), f (pied)
+[id, nom, âge, nat, poste, note, index_club, index_ligue,
+ contrat, taille, pied (0 = droit, 1 = gauche, 2 = ambidextre)]
 ```
+
+Les noms de clubs et de ligues ne sont donc plus répétés 45 000 fois. Le
+décodage reconstruit les objets utilisés par l’interface une seule fois, à
+l’ouverture du scouting.
 
 Champs calculés au chargement, jamais sauvegardés :
 
@@ -76,7 +88,7 @@ byOvr      tous les joueurs, triés par note décroissante
 byRole     par poste, déjà triés par note
 byLeague   par code de ligue, déjà triés par note
 byNation   par nationalité, déjà triés par note
-leagues    91 ligues (code + nom) pour le sélecteur
+leagues    90 ligues (code + nom) pour le sélecteur
 nations    182 nationalités pour le sélecteur
 ```
 
@@ -113,29 +125,30 @@ parcourt au pire 45 622 lignes, ce qui reste très rapide.
 
 | Mesure | Résultat |
 |---|---:|
-| Première ouverture du scouting | **2,77 à 2,89 s** |
-| Réouverture (index en cache) | **187 ms** (p50), 227 ms max |
-| 100 recherches visibles | **62,6 ms** en moyenne |
-| p95 des recherches | **75,5 ms** |
-| pire recherche | **93 ms** |
+| Première ouverture du scouting | **1,94 s** |
+| Réouverture (index en cache) | **188 ms** (p50), 246 ms max |
+| 100 recherches visibles | **63,4 ms** en moyenne |
+| p95 des recherches | **80,2 ms** |
+| pire recherche | **92,6 ms** |
 | Travail JS seul (modal caché) | **20,5 ms** en moyenne |
-| Mémoire JS après GC | **~19 Mo** + 9,4 Mo de stockage |
+| Mémoire JS après GC | **18,2 Mo** + 1,5 Mo de stockage |
 | Joueurs | **45 622** |
+| Clubs | **1 470** |
 | Nationalités | **182** |
-| Ligues | **91** |
+| Ligues | **90** |
 
-La première ouverture paie le chargement du fichier et la construction des
-index. C’est une fois par session. Ensuite, la réouverture et les recherches
-sont immédiates à l’échelle d’un jeu de gestion.
+La première ouverture paie le chargement du fichier, le décodage et la
+construction des index. C’est une fois par session. Ensuite, la réouverture et
+les recherches sont immédiates à l’échelle d’un jeu de gestion.
 
 ### Desktop
 
 | Mesure | Résultat |
 |---|---:|
-| Première ouverture | **1,8 s** |
+| Première ouverture | **0,58 s** |
 | Réouverture | **23 ms** |
-| 100 recherches | **12,7 ms** en moyenne |
-| p95 | **20,6 ms** |
+| 100 recherches | **13,5 ms** en moyenne |
+| p95 | **16,2 ms** |
 
 ## 5. Ce qui est persisté
 
@@ -173,9 +186,10 @@ La sauvegarde ne contient donc qu’un joueur et une entrée de marché, pas les
 | Joueur déjà dans l’effectif | Message, pas de transfert |
 | Nom sans accent (`mbappe`, `vinicius`) | Trouve `Mbappé`, `Vinícius` |
 | 100 recherches consécutives | Stable, pas de fuite visible |
-| 20 ouvertures/fermetures | 187 ms p50, DOM stable |
+| 20 ouvertures/fermetures | 188 ms p50, DOM stable |
 | Rechargement de l’app après signature | Joueur et budget conservés |
 | Ancienne carrière (joueurs fictifs) | Le scouting fonctionne, sans casser la save |
+| Mise à jour de l’APK | HTML/CSS en `no-store`, JS et données versionnés : pas de code périmé |
 
 ## 7. Pourquoi pas IndexedDB sur mobile
 
@@ -183,8 +197,8 @@ Le prototype IndexedDB est conservé (`js/footlord-db.js`,
 `tests/footlord-db.html`) et il fonctionne :
 
 - 45 622 joueurs importés ;
-- 7 à 8 s sur desktop ;
-- 32,6 Mo de stockage ;
+- environ 10 s sur desktop avec le format compact ;
+- environ 30 Mo de stockage ;
 - requêtes indexées en 2 à 5 ms.
 
 Mais sur le téléphone, l’import initial a été mesuré à **plus de 30 secondes**
@@ -199,9 +213,9 @@ Décision :
 
 ## 8. Limites
 
-- La première ouverture coûte 2,8 s sur le téléphone de test.
-- Le fichier de 7,9 Mo augmente la taille de l’APK.
-- Les index vivent en mémoire (~28 Mo au total avec le jeu).
+- La première ouverture coûte environ 2 s sur le téléphone de test.
+- Le fichier de 2,7 Mo augmente la taille de l’APK.
+- Les index vivent en mémoire (~20 Mo au total avec le jeu).
 - Les attributs détaillés sont générés à la volée lors de la signature.
 - Une ancienne carrière garde ses joueurs fictifs ; les vrais joueurs arrivant
   par le scouting sont ajoutés proprement.
@@ -210,7 +224,7 @@ Décision :
 
 | Fichier | Rôle |
 |---|---|
-| `js/data-footlord-all.js` | 45 622 joueurs, format compact (7,9 Mo) |
+| `js/data-footlord-all.js` | 45 622 joueurs, format compact et dictionnaires (2,7 Mo) |
 | `js/ui.js` | scouting, index, filtres, pagination, négociation |
 | `js/data.js` | `buildExternalPlayer`, noms de pays, joueur EFM à la volée |
 | `js/footlord-db.js` | prototype IndexedDB (optionnel) |
