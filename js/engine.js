@@ -2587,6 +2587,17 @@
       }
 
       p.age = age + 1;
+      if (p.apps) {
+        if (!Array.isArray(p.seasonHistory)) p.seasonHistory = [];
+        p.seasonHistory.push({
+          season: state.season,
+          apps: p.apps,
+          goals: p.goals || 0,
+          assists: p.assists || 0,
+          rating: p.apps ? Math.round((p.ratingSum || 0) / p.apps * 100) / 100 : 0
+        });
+        if (p.seasonHistory.length > 18) p.seasonHistory = p.seasonHistory.slice(-18);
+      }
       p.apps = 0; p.goals = 0; p.assists = 0; p.ratingSum = 0;
       p.fitness = 92; p.injury = 0; p.form = 60;
     });

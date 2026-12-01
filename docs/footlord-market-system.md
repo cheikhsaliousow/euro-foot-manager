@@ -334,17 +334,19 @@ Comme dans FootLord :
 
 ### Fiche joueur : informations affichées
 
-La fiche reprend les informations FootLord :
+La fiche reprend les informations FootLord avec cinq onglets :
 
-- en-tête : numéro, poste, nom, âge, nationalité, taille, poids, pied,
-  contrat, salaire, note et potentiel ;
-- **Compétences** : Défense, Passe, Tir, Vitesse, Physique, Mental,
-  Régularité et Gardien pour les gardiens ;
-- **Développement** : personnalité, courbe, potentiel, professionnalisme,
-  ambition, résistance aux blessures et traits ;
+- **Général** : valeur, salaire, contrat, forme, moral, condition,
+  situation et profil ;
+- **Attributs** : Défense, Passe, Tir, Vitesse, Physique, Mental,
+  Régularité, Gardien ; rôles 0–10 et note réelle par poste ;
+- **Stats** : saison en cours, historique des saisons et total carrière ;
+- **Contrat** : fin de contrat, salaire actuel et bouton de renouvellement ;
 - **Marché** : prix demandé, statut (disponible / liste des transferts /
-  liste des prêts / offres bloquées) et les trois interrupteurs ;
-- statistiques de la saison et rappel valeur / salaire / contrat / forme.
+  liste des prêts / offres bloquées), interrupteurs et offre.
+
+L’en-tête reste toujours visible : numéro, poste, nom, âge, nationalité,
+taille, poids, pied, contrat, salaire, note et potentiel.
 
 ### Tous les joueurs, quel que soit le championnat
 

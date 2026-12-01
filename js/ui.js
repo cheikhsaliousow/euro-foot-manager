@@ -1072,6 +1072,7 @@ let matchLiveHalfTimer = null;
   let marketClub = 'all';
   let marketSort = 'ovr';
   let marketSource = 'world';
+  let playerTab = 'general';
   let worldRows = [];
   let worldLoading = false;
   const SCOUT_DATA_SRC = 'js/data-footlord-all.js?v=20261208';
@@ -3815,6 +3816,8 @@ let matchLiveHalfTimer = null;
   function openPlayer(pid, context) {
     const p = E.playerById(state, pid);
     if (!p) return;
+    const tab = context === 'contract' ? 'contract' : context === 'market' ? 'market' : (playerTab || 'general');
+    playerTab = tab;
     const club = p.clubId === '__free__' ? null : clubOf(p.clubId);
     const isMine = p.clubId === state.clubId;
     const marketEntry = state.market.find(m => m.pid === pid);
@@ -3906,6 +3909,75 @@ let matchLiveHalfTimer = null;
         (p.traits && p.traits.length ? '<p class="text-[9px] text-slate-500 mt-2">Traits : ' + esc(p.traits.join(' · ')) + '</p>' : '') +
       '</div>';
 
+    const contractEnd = state.season + (Number(p.contract) || 0);
+    const marketStatus = p.blockOffers ? 'Offres bloquées' : p.transferListed ? 'Sur la liste des transferts' : p.loanListed ? 'Sur la liste des prêts' : 'Disponible';
+    const roleRows = (D.ROLE_KEYS || [])
+      .filter(role => (p.rolesLevel && (p.rolesLevel[role] || 0)) > 0)
+      .sort((x, y) => (p.rolesLevel[y] || 0) - (p.rolesLevel[x] || 0))
+      .map(role => '<div class="flex items-center justify-between py-1 border-b border-slate-100 last:border-0"><span class="text-[10px] font-bold text-slate-700">' + role + '</span><span class="text-[9px] text-slate-500">Niveau ' + (p.rolesLevel[role] || 0) + '/10</span><b class="text-[11px] text-slate-900">' + (D.roleRating ? D.roleRating(p, role) : '-') + '</b></div>')
+      .join('');
+    const seasonHistory = (p.seasonHistory || []).slice().reverse();
+    const historyTotal = (p.seasonHistory || []).reduce((sum, row) => ({
+      apps: sum.apps + (row.apps || 0), goals: sum.goals + (row.goals || 0), assists: sum.assists + (row.assists || 0)
+    }), { apps: 0, goals: 0, assists: 0 });
+    const statsGrid = '<div class="efm-profile__stats">' +
+      '<div><span>Matchs</span><b>' + (p.apps || 0) + '</b></div>' +
+      '<div><span>Buts</span><b>' + (p.goals || 0) + '</b></div>' +
+      '<div><span>Passes D.</span><b>' + (p.assists || 0) + '</b></div>' +
+      '<div><span>Note moy.</span><b>' + rating + '</b></div>' +
+    '</div>';
+    const generalSection =
+      '<div class="efm-profile__foot">' +
+        '<span>Valeur <b>' + money(p.value) + '</b></span>' +
+        '<span>Salaire <b>' + money(p.wage) + '/sem</b></span>' +
+        '<span>Contrat <b>' + (Number(p.contract) > 0 ? p.contract + ' an' + (p.contract > 1 ? 's' : '') : 'Expiré') + '</b></span>' +
+        '<span>Forme <b>' + Math.round(p.form) + '%</b></span>' +
+      '</div>' +
+      statsGrid +
+      '<div class="efm-profile__block"><p class="efm-profile__title">Situation</p>' +
+        '<div class="flex flex-wrap gap-1.5 mb-2">' +
+          '<span class="chip-stat ' + (p.injury ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700') + '">' + (p.injury ? 'Blessé ' + p.injury + ' j' : 'Disponible') + '</span>' +
+          '<span class="chip-stat bg-slate-100 text-slate-700">' + esc(marketStatus) + '</span>' +
+          '<span class="chip-stat bg-slate-100 text-slate-700">Moral ' + Math.round(p.morale) + ' %</span>' +
+          '<span class="chip-stat bg-slate-100 text-slate-700">Condition ' + Math.round(p.fitness) + ' %</span>' +
+          (p.called ? '<span class="chip-stat bg-indigo-50 text-indigo-700">En sélection</span>' : '') +
+        '</div>' +
+        profileBar('Moral', p.morale) +
+        profileBar('Condition', p.fitness) +
+      '</div>' +
+      '<div class="efm-profile__block"><p class="efm-profile__title">Profil</p>' +
+        '<div class="flex flex-wrap gap-1.5 mb-2">' +
+          '<span class="chip-stat bg-slate-100 text-slate-700">' + esc(D.personalityLabel(p)) + '</span>' +
+          '<span class="chip-stat bg-slate-100 text-slate-700">Courbe ' + esc(D.growthLabel(p)) + '</span>' +
+          '<span class="chip-stat bg-slate-100 text-slate-700">Potentiel ' + potText + '</span>' +
+          (p.rolePromise ? '<span class="chip-stat bg-sky-50 text-sky-700">Rôle promis : ' + esc({ star: 'Cadre', first: 'Titulaire', rotation: 'Rotation', sub: 'Remplaçant', prospect: 'Espoir' }[p.rolePromise] || p.rolePromise) + '</span>' : '') +
+        '</div>' +
+        (p.traits && p.traits.length ? '<p class="text-[9px] text-slate-500">Traits : ' + esc(p.traits.join(' · ')) + '</p>' : '') +
+      '</div>';
+    const attributesSection = skillsBlock + (roleRows ? '<div class="efm-profile__block"><p class="efm-profile__title">Notes par poste</p>' + roleRows + '</div>' : '') + devBlock;
+    const statsSection = statsGrid +
+      '<div class="efm-profile__block"><p class="efm-profile__title">Historique</p>' +
+        (seasonHistory.length
+          ? '<div class="text-[9px] text-slate-500 mb-2">Total carrière : ' + (historyTotal.apps + (p.apps || 0)) + ' matchs · ' + (historyTotal.goals + (p.goals || 0)) + ' buts · ' + (historyTotal.assists + (p.assists || 0)) + ' passes</div>' +
+            seasonHistory.map(row => '<div class="flex items-center justify-between py-1.5 border-b border-slate-100 last:border-0 text-[9.5px]"><b class="text-slate-800">' + row.season + '-' + String((row.season + 1) % 100).padStart(2, '0') + '</b><span class="text-slate-500">' + (row.apps || 0) + ' M · ' + (row.goals || 0) + ' B · ' + (row.assists || 0) + ' PD</span><b class="text-slate-700">' + (row.rating ? row.rating.toFixed(2) : '-') + '</b></div>').join('')
+          : '<p class="text-[10px] text-slate-500">Aucun historique de saison pour le moment.</p>') +
+      '</div>' +
+      '<div class="efm-profile__block"><p class="efm-profile__title">Saison en cours</p>' + statsGrid + '</div>';
+    const contractSection = (contractBlock || '<div class="efm-profile__block"><p class="efm-profile__title">Contrat</p><p class="text-[10px] text-slate-500">' + (p.clubId === '__free__' ? 'Agent libre' : 'Contrat jusqu\'en juin ' + contractEnd) + '</p></div>') +
+      (action && p.clubId !== state.clubId ? '<div class="efm-profile__actions">' + action + '</div>' : '');
+    const marketSection = (marketPanel || '<div class="efm-profile__block"><p class="efm-profile__title">Marché</p>' +
+      '<div class="flex items-center justify-between rounded-lg bg-slate-50 border border-slate-100 px-3 py-2 mb-2"><span class="text-[9px] uppercase tracking-wider text-slate-500">Prix demandé</span><b class="text-[12px] text-slate-900">' + money(marketEntry ? marketEntry.price : p.value) + '</b></div>' +
+      '<p class="text-[10px] text-slate-500">' + (marketEntry ? 'Disponible sur le marché.' : 'Ce joueur n\'est pas sur le marché.') + '</p></div>') +
+      (action && p.clubId !== state.clubId ? '<div class="efm-profile__actions">' + action + '</div>' : '');
+    const tabLabels = [['general', 'Général'], ['attributes', 'Attributs'], ['stats', 'Stats'], ['contract', 'Contrat'], ['market', 'Marché']];
+    const tabBar = '<div class="flex gap-1 overflow-x-auto border-b border-slate-100 px-3 pt-2 pb-2">' +
+      tabLabels.map(([id, label]) => '<button type="button" data-action="player-tab" data-pid="' + p.id + '" data-tab="' + id + '" class="shrink-0 rounded-lg px-3 py-2 text-[8.5px] font-bold uppercase tracking-wider ' + (playerTab === id ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-100') + '">' + label + '</button>').join('') +
+    '</div>';
+    const section = playerTab === 'attributes' ? attributesSection
+      : playerTab === 'stats' ? statsSection
+        : playerTab === 'contract' ? contractSection
+          : playerTab === 'market' ? marketSection : generalSection;
+
     $('#player-modal-card').innerHTML =
       '<div class="efm-profile">' +
         '<div class="efm-profile__head">' +
@@ -3916,29 +3988,9 @@ let matchLiveHalfTimer = null;
           '</div>' +
           '<div class="efm-profile__ovr"><b>' + p.overall + '</b><span>POT ' + p.potential + '</span></div>' +
         '</div>' +
-
-        skillsBlock +
-
-        devBlock +
-        marketPanel +
-        contractBlock +
-
-        '<div class="efm-profile__stats">' +
-          '<div><span>Matchs</span><b>' + (p.apps || 0) + '</b></div>' +
-          '<div><span>Buts</span><b>' + (p.goals || 0) + '</b></div>' +
-          '<div><span>Passes D.</span><b>' + (p.assists || 0) + '</b></div>' +
-          '<div><span>Note moy.</span><b>' + rating + '</b></div>' +
-        '</div>' +
-
-        '<div class="efm-profile__foot">' +
-          '<span>Valeur <b>' + money(p.value) + '</b></span>' +
-          '<span>Salaire <b>' + money(p.wage) + '/mois</b></span>' +
-          '<span>Contrat <b>' + p.contract + ' an' + (p.contract > 1 ? 's' : '') + '</b></span>' +
-          '<span>Forme <b>' + Math.round(p.form) + '%</b></span>' +
-        '</div>' +
-
-        (action ? '<div class="efm-profile__actions">' + action + '</div>' : '') +
-        '<button type="button" class="efm-primary" data-action="modal-close" id="efm-profile-close">Fermer</button>' +
+        tabBar +
+        '<div class="p-4">' + section + '</div>' +
+        '<div class="px-4 pb-4"><button type="button" class="efm-primary" data-action="modal-close" id="efm-profile-close">Fermer</button></div>' +
       '</div>';
 
     showModal('player-modal');
@@ -5376,6 +5428,7 @@ let matchLiveHalfTimer = null;
           case 'cup-tab': cupTab = actionEl.dataset.tab; renderCurrent(); return;
           case 'news-open': openNews(); return;
           case 'open-player': openPlayer(actionEl.dataset.pid, actionEl.dataset.context); return;
+          case 'player-tab': playerTab = actionEl.dataset.tab || 'general'; openPlayer(actionEl.dataset.pid, actionEl.dataset.tab); return;
           case 'open-renew': openRenew(actionEl.dataset.pid); return;
           case 'submit-renew': submitRenew(actionEl.dataset.pid); return;
           case 'toggle-market': {
