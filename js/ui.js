@@ -4049,7 +4049,8 @@ let matchLiveHalfTimer = null;
       ['club', 'Club'],
       ['infrastructures', 'Infrastructures'],
       ['academie', 'Académie' + (academyAlerts ? ' · ' + academyAlerts : '')],
-      ['staff', 'Staff']
+      ['staff', 'Staff'],
+      ['histoire', 'Histoire']
     ].map(item => '<button type="button" data-action="club-tab" data-tab="' + item[0] + '" class="euro-tab ' + (clubTab === item[0] ? 'is-on' : '') + '">' + item[1] + '</button>').join('');
     const clubHome =
       '<div class="grid grid-cols-1 xl:grid-cols-3 gap-4">' +
@@ -4063,9 +4064,48 @@ let matchLiveHalfTimer = null;
     const structuresBody =
       '<div class="panel"><div class="panel-head"><div><p class="panel-title">Infrastructures</p><p class="panel-sub">' + E.STRUCTURE_IDS.length + ' installations · ' + E.MAX_STRUCTURE_LEVEL + ' niveaux · intégrité sur 5 ans</p></div><span class="ml-auto chip-stat bg-slate-100 text-slate-600">' + money(state.budget) + '</span></div><div class="p-3">' + facilities + '</div></div>' +
       '<p class="mt-2 text-[8.5px] text-slate-400">Les effets sont cumulés. Une installation laissée sans réparation perd un niveau lorsque son intégrité atteint 0 %. Réparer coûte la moitié de la prochaine amélioration au prorata de l\'usure.</p>';
+
+    const records = E.clubRecords(state);
+    const legends = E.hallOfFame(state);
+    const bestXI = E.teamOfSeason(state);
+    const recordTile = (label, value, sub) =>
+      '<div class="rounded-lg bg-slate-50 p-2.5"><p class="text-[7.5px] font-bold uppercase tracking-wider text-slate-400">' + label + '</p><p class="text-[12px] font-bold text-slate-900 mt-0.5 leading-tight">' + value + '</p><p class="text-[8px] text-slate-400 mt-0.5">' + sub + '</p></div>';
+    const historyBody =
+      '<div class="grid grid-cols-1 xl:grid-cols-3 gap-4">' +
+        '<div class="xl:col-span-2 space-y-4">' +
+          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Records du club</p><p class="panel-sub">Depuis votre arrivée</p></div><span class="chip-stat bg-slate-100 text-slate-600">' + records.seasons + ' saison' + (records.seasons > 1 ? 's' : '') + '</span></div>' +
+            '<div class="grid grid-cols-2 md:grid-cols-3 gap-2 p-3">' +
+              recordTile('Meilleur classement', records.best ? ord(records.best.pos) : '—', records.best ? 'saison ' + records.best.season : 'aucune saison') +
+              recordTile('Trophées', records.trophies, 'ligue et coupes') +
+              recordTile('Plus large victoire', records.biggestWin ? records.biggestWin.gf + '-' + records.biggestWin.ga : '—', records.biggestWin ? 'vs ' + records.biggestWin.opponent : '—') +
+              recordTile('Plus lourde défaite', records.biggestLoss ? records.biggestLoss.gf + '-' + records.biggestLoss.ga : '—', records.biggestLoss ? 'vs ' + records.biggestLoss.opponent : '—') +
+              recordTile('Meilleur buteur', records.scorer ? esc(records.scorer.name) : '—', records.scorer ? records.scorer.goals + ' buts cette saison' : '—') +
+              recordTile('Plus de matchs', records.apps ? esc(records.apps.name) : '—', records.apps ? records.apps.apps + ' rencontres' : '—') +
+            '</div></div>' +
+          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Équipe-type de la saison</p><p class="panel-sub">Meilleures notes du championnat</p></div><span class="chip-stat bg-indigo-50 text-indigo-700">XI</span></div>' +
+            '<div class="px-4 py-2">' +
+              (bestXI.length ? bestXI.map(p => {
+                const c = clubOf(p.clubId);
+                const avg = (Number(p.ratingSum) || 0) / Math.max(1, Number(p.apps) || 1);
+                return '<div class="flex items-center gap-2 py-1.5 border-b border-slate-100 last:border-0">' + posBadge(p.pos) + (c ? crest(c, 'xs') : '') +
+                  '<div class="min-w-0 flex-1"><p class="text-[10px] font-semibold text-slate-900 truncate">' + esc(p.name) + '</p><p class="text-[8px] text-slate-400">' + esc(c ? c.name : '') + ' · ' + p.apps + ' matchs</p></div>' +
+                  '<b class="text-[10px] tabular-nums text-slate-700">' + avg.toFixed(2) + '</b></div>';
+              }).join('') : '<p class="py-3 text-[10px] text-slate-500">Pas encore assez de matchs pour élire un onze.</p>') +
+            '</div></div>' +
+        '</div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Hall of Fame</p><p class="panel-sub">Légendes du club</p></div><span class="chip-stat bg-amber-50 text-amber-700">' + legends.length + '</span></div>' +
+          '<div class="px-4 py-1">' +
+            (legends.length ? legends.map((l, i) => '<div class="flex items-center gap-2 py-2 border-b border-slate-100 last:border-0">' +
+              '<span class="w-5 text-[9px] font-bold text-slate-400 text-right">' + (i + 1) + '</span>' + posBadge(l.pos) +
+              '<div class="min-w-0 flex-1"><p class="text-[10px] font-semibold text-slate-900 truncate">' + esc(l.name) + '</p><p class="text-[8px] text-slate-400">' + l.apps + ' matchs · ' + l.goals + ' buts · note ' + l.rating + '</p></div>' +
+              '<i data-lucide="star" class="w-3 h-3 text-amber-400"></i></div>').join('')
+              : '<p class="py-3 text-[10px] text-slate-500">Les légendes apparaissent à la fin de chaque saison.</p>') +
+          '</div></div>' +
+      '</div>';
     const body = clubTab === 'infrastructures' ? structuresBody
       : clubTab === 'academie' ? academyPanel
       : clubTab === 'staff' ? staffPanel
+      : clubTab === 'histoire' ? historyBody
       : clubHome;
     $('#view-club').innerHTML =
       '<div class="hero p-5 mb-4"><div class="relative z-[1] flex flex-wrap items-center gap-4">' + crest(club, 'xl') + '<div class="flex-1 min-w-[200px]"><p class="text-[9px] font-bold uppercase tracking-[.2em] text-amber-300">' + club.country + ' · ' + leagueNameOf(state) + '</p><h3 class="text-[22px] font-bold mt-1">' + esc(club.name) + '</h3><p class="text-[11px] text-slate-300 mt-1">Manager : ' + esc(state.manager) + ' · Réputation ' + state.reputation + ' · ' + ptsLabel(row.pts) + ' cette saison</p></div><div class="grid grid-cols-2 gap-2 w-full lg:w-auto"><div class="hero-stat"><p class="hero-stat__label">Objectif</p><p class="hero-stat__value">' + state.objective.label + '</p><p class="hero-stat__sub">' + ord(state.objective.target) + ' minimum</p></div><div class="hero-stat"><p class="hero-stat__label">Conseil</p><p class="hero-stat__value">' + state.board + ' %</p><p class="hero-stat__sub">confiance</p></div></div></div></div>' +
@@ -5036,7 +5076,7 @@ let matchLiveHalfTimer = null;
         '</div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Match</p><p class="panel-sub">Options de simulation</p></div></div><div class="p-4"><div class="flex items-start justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-900">Remplacements automatiques</p><p class="text-[9px] text-slate-500 mt-0.5">Le staff remplace les joueurs fatigués à la mi-temps et à la 70e minute.</p></div><button type="button" data-action="toggle-auto-subs" class="rounded-full px-3 py-1.5 text-[9.5px] font-bold ' + (state.settings && state.settings.autoSubs ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500') + '">' + (state.settings && state.settings.autoSubs ? 'Activé' : 'Désactivé') + '</button></div></div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Nouvelle carrière</p><p class="panel-sub">Cette action efface la partie en cours</p></div></div><div class="p-4"><p class="text-[10px] text-slate-500">Commencez avec un autre club ou un autre manager. La sauvegarde actuelle sera supprimée définitivement.</p><button type="button" data-action="reset-game" class="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-2 text-[10.5px] font-bold text-white"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Recommencer une carrière</button></div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261294</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261295</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
       '</div>';
   }
 

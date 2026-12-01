@@ -3307,6 +3307,7 @@
     const awards = computeAwards(state);
     state.awards = state.awards || [];
     state.awards.push(awards);
+    recordClubLegends(state);
     addNews(
       state,
       'Palmarès de la saison',
@@ -9030,6 +9031,74 @@
     return { ok: true, answer };
   }
 
+  /* ── Histoire du club (FootLord) ────────────────────────── */
+  function clubRecords(state) {
+    const history = (state.history || []).filter(h => h && h.pos);
+    const best = history.slice().sort((a, b) => a.pos - b.pos)[0] || null;
+    const played = (state.fixtures || []).filter(f => f.played && (f.home === state.clubId || f.away === state.clubId));
+    let biggestWin = null;
+    let biggestLoss = null;
+    played.forEach(f => {
+      const home = f.home === state.clubId;
+      const gf = home ? f.hg : f.ag;
+      const ga = home ? f.ag : f.hg;
+      const oppId = home ? f.away : f.home;
+      const opp = D.findClub ? D.findClub(oppId) : null;
+      const entry = { gf, ga, opponent: opp ? opp.name : oppId, round: f.round, diff: gf - ga };
+      if (gf > ga && (!biggestWin || entry.diff > biggestWin.diff)) biggestWin = entry;
+      if (gf < ga && (!biggestLoss || -entry.diff > -biggestLoss.diff)) biggestLoss = entry;
+    });
+    const squad = (state.players || []).filter(p => p.clubId === state.clubId && !p.academy);
+    const scorer = squad.slice().sort((a, b) => (b.goals || 0) - (a.goals || 0))[0] || null;
+    const apps = squad.slice().sort((a, b) => (b.apps || 0) - (a.apps || 0))[0] || null;
+    const trophies = (state.history || []).filter(h => h && (h.pos === 1 || h.cup)).length;
+    return {
+      seasons: history.length,
+      best,
+      biggestWin,
+      biggestLoss,
+      scorer,
+      apps,
+      trophies
+    };
+  }
+
+  function recordClubLegends(state) {
+    const squad = (state.players || []).filter(p => p.clubId === state.clubId && !p.academy && (p.apps || 0) > 0);
+    const legacy = p => (p.apps || 0) + (p.goals || 0) * 8 + (p.assists || 0) * 4 + ((p.ratingSum || 0) / Math.max(1, p.apps || 1)) * 10;
+    const top = squad.slice().sort((a, b) => legacy(b) - legacy(a)).slice(0, 5);
+    state.clubLegends = Array.isArray(state.clubLegends) ? state.clubLegends : [];
+    top.forEach(p => {
+      const entry = {
+        id: p.id,
+        name: p.name,
+        pos: p.pos,
+        season: state.season,
+        apps: p.apps || 0,
+        goals: p.goals || 0,
+        assists: p.assists || 0,
+        rating: Math.round(((p.ratingSum || 0) / Math.max(1, p.apps || 1)) * 10) / 10,
+        legacy: Math.round(legacy(p))
+      };
+      const index = state.clubLegends.findIndex(x => x.id === p.id);
+      if (index < 0) state.clubLegends.push(entry);
+      else if (entry.legacy > (state.clubLegends[index].legacy || 0)) state.clubLegends[index] = entry;
+    });
+    state.clubLegends.sort((a, b) => (b.legacy || 0) - (a.legacy || 0));
+    state.clubLegends = state.clubLegends.slice(0, 25);
+  }
+
+  function hallOfFame(state) {
+    return (state.clubLegends || []).slice().sort((a, b) => (b.legacy || 0) - (a.legacy || 0)).slice(0, 10);
+  }
+
+  function teamOfSeason(state) {
+    const avg = p => (Number(p.apps) || 0) ? (Number(p.ratingSum) || 0) / Number(p.apps) : 0;
+    const pool = (state.players || []).filter(p => p.clubId && p.clubId !== '__free__' && !p.academy && String(p.clubId).indexOf('nt-') !== 0 && (Number(p.apps) || 0) >= 5);
+    const pick = (cat, count) => pool.filter(p => p.posCat === cat).sort((a, b) => avg(b) - avg(a)).slice(0, count);
+    return [].concat(pick('GK', 1), pick('DEF', 4), pick('MIL', 3), pick('ATT', 3));
+  }
+
   /* ── Export ─────────────────────────────────────────────── */
   window.EFM.engine = {
     ROUNDS, roundsFor, roundsOf, SAVE_KEY, TRAINING_FOCUS, FACILITIES, splitInfo, leagueFormatOf,
@@ -9070,6 +9139,7 @@
     tickMorale, pendingPlayerRequests, acceptPlayerRequest, refusePlayerRequest, setSquadRole,
     ensureSocial, addSocialPost, fanMoodShift, socialMatchPost, socialTransferPost, socialInjuryPost,
     socialTrophyPost, maybePressQuestion, answerPress,
+    clubRecords, recordClubLegends, hallOfFame, teamOfSeason,
     save, load, clearSave
   };
 })();
