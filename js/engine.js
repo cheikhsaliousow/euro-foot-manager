@@ -199,6 +199,7 @@
     ensureStaffState(state);
     initUserAcademy(state);
     ensurePreseasonFriendlies(state);
+    ensureManagerCareer(state);
     processOffers(state);
 
     addNews(state, 'Bienvenue sur le banc !',
@@ -2913,6 +2914,17 @@
       state.budget -= staffWages;
       addTx(state, 'Salaires du staff · ' + monthKey, -staffWages, 'users');
     }
+    const loan = ensureBankLoan(state);
+    if (loan) {
+      const remaining = loanRemaining(loan);
+      const due = Math.min(Number(loan.monthly) || 0, remaining);
+      if (due > 0) {
+        state.budget -= due;
+        loan.paid = (Number(loan.paid) || 0) + due;
+        addTx(state, 'Remboursement du prêt · ' + monthKey, -due, 'landmark');
+      }
+      if (loanRemaining(loan) <= 0) state.bankLoan = null;
+    }
     state.updatedAt = Date.now();
     return { tv, merch, staffWages, total: tv + merch - staffWages };
   }
@@ -3559,6 +3571,28 @@
     ensureWageBudget(state);
     state.saleOffers = {};
     state.objective = objectiveFor(clubOf(state));
+
+    /* Contrat du manager : renouvellement ou fin de contrat. */
+    const career = ensureManagerCareer(state);
+    if (career.endSeason < state.season) {
+      const conf = managerConfidence(state);
+      if (conf >= MANAGER_RENEW_CONFIDENCE) {
+        career.seasons = managerOfferSeasons(career.skill, clubOf(state));
+        career.startSeason = state.season;
+        career.endSeason = state.season + career.seasons - 1;
+        addNews(state, 'Contrat renouvelé',
+          'Le conseil vous renouvelle sa confiance pour ' + career.seasons +
+          ' saison' + (career.seasons > 1 ? 's' : '') + ' (confiance ' + conf + ' %).', 'good');
+      } else {
+        career.status = 'expired';
+        career.offers = [];
+        generateManagerOffers(state, 'expired');
+        addNews(state, 'Fin de contrat',
+          'Votre contrat arrive à son terme et le conseil ne le renouvelle pas (confiance ' + conf +
+          ' %). Votre agent a reçu des propositions : choisissez votre prochain club dans l\'espace Carrière.', 'bad');
+      }
+    }
+    career.graceUntil = (state.round || 0) + 5;
     state.updatedAt = Date.now();
   }
 
@@ -4584,6 +4618,8 @@
       }
       ensureWageBudget(s);
       ensurePreseasonFriendlies(s);
+      ensureManagerCareer(s);
+      ensureBankLoan(s);
       if (!s.training) s.training = { focus: 'attaque', intensity: 'normal', usedRound: -1, sessions: 0, plans: {} };
       if (!s.training.plans) s.training.plans = {};
       if (!s.facilities) s.facilities = { stade: 1, entrainement: 1, formation: 1, medical: 1 };
@@ -7097,6 +7133,7 @@
       }
     }
     state.__lastOfferTick = state.date;
+    maybeManagerOffer(state);
 
     processOffers(state);
     if (!state.__simulatingCups) simulateCups(state);
@@ -7579,6 +7616,588 @@
     return calendarEvents(state).find(e => !e.played && e.date >= today && e.type !== 'mercato' && e.type !== 'break' && e.mine !== false) || null;
   }
 
+  /* ── Carrière du manager : contrat, confiance, limogeage ── */
+  const MANAGER_SACK_THRESHOLD = 50;
+  const MANAGER_RENEW_CONFIDENCE = 70;
+  const MANAGER_MIN_MATCHES = 3;
+  const MANAGER_MIN_DAYS = 30;
+
+  function managerSkillBase(state) {
+    const club = clubOf(state);
+    const rating = club ? Number(club.rating) || 65 : 65;
+    const bonus = Math.round(((Number(state.reputation) || rating) - rating) * 0.25);
+    return clamp(rating + bonus, 25, 95);
+  }
+
+  function ensureManagerCareer(state) {
+    if (!state) return null;
+    if (!state.managerCareer || typeof state.managerCareer !== 'object') {
+      state.managerCareer = {
+        seasons: 2,
+        startSeason: state.season,
+        endSeason: state.season + 1,
+        skill: managerSkillBase(state),
+        status: 'active',
+        offers: [],
+        history: [],
+        joinedDate: state.date || todayISO(state),
+        graceUntil: (state.round || 0) + 5,
+        lastOfferDate: null
+      };
+    }
+    const mc = state.managerCareer;
+    if (!Array.isArray(mc.offers)) mc.offers = [];
+    if (!Array.isArray(mc.history)) mc.history = [];
+    if (!mc.skill) mc.skill = managerSkillBase(state);
+    if (!mc.status) mc.status = 'active';
+    if (!mc.startSeason) mc.startSeason = state.season;
+    if (!mc.joinedDate) mc.joinedDate = state.date || todayISO(state);
+    if (mc.graceUntil == null) mc.graceUntil = (state.round || 0) + 5;
+    mc.seasons = Math.max(1, Math.min(3, Number(mc.seasons) || 2));
+    if (!mc.endSeason) mc.endSeason = mc.startSeason + mc.seasons - 1;
+    return mc;
+  }
+
+  /* Score de l'objectif : FootLord pondère les objectifs du conseil.
+     Ici on combine la confiance du conseil et l'écart au classement visé. */
+  function managerObjectiveScore(state) {
+    const row = userRow(state);
+    if (!row || !state.objective || !row.mp) return 65;
+    const gap = Number(state.objective.target) - row.pos;
+    return clamp(65 + gap * 2.4, 8, 96);
+  }
+
+  function managerConfidence(state) {
+    if (!state) return 60;
+    const board = clamp(Number(state.board) || 60, 0, 100);
+    const obj = managerObjectiveScore(state);
+    return clamp(Math.round(board * 0.6 + obj * 0.4), 1, 99);
+  }
+
+  function managerContractInfo(state) {
+    const mc = ensureManagerCareer(state);
+    if (!mc) return null;
+    return {
+      seasons: mc.seasons,
+      startSeason: mc.startSeason,
+      endSeason: mc.endSeason,
+      seasonsLeft: Math.max(0, mc.endSeason - state.season + 1),
+      status: mc.status,
+      confidence: managerConfidence(state),
+      skill: mc.skill
+    };
+  }
+
+  function seasonDaysLeft(state) {
+    const cal = ensureCalendar(state);
+    const end = cal && cal.end ? cal.end : (Number(state.season) + 1) + '-06-30';
+    return daysBetween(todayISO(state), end);
+  }
+
+  function userMatchesLeft(state) {
+    return Math.max(0, roundsOf(state) - (state.round || 0));
+  }
+
+  function sackAllowed(state) {
+    const mc = ensureManagerCareer(state);
+    if (!mc || mc.status !== 'active') return false;
+    if (state.seasonOver) return false;
+    if ((state.round || 0) < (Number(mc.graceUntil) || 0)) return false;
+    if (Number(state.stats && state.stats.played) < 5) return false;
+    if (managerConfidence(state) > MANAGER_SACK_THRESHOLD) return false;
+    if (userMatchesLeft(state) < MANAGER_MIN_MATCHES) return false;
+    if (seasonDaysLeft(state) < MANAGER_MIN_DAYS) return false;
+    return true;
+  }
+
+  /* Appelé à chaque avancement : le conseil peut limoger le manager,
+     exactement comme la vérification de confiance de FootLord. */
+  function checkManagerStatus(state) {
+    const mc = ensureManagerCareer(state);
+    if (!mc || mc.status !== 'active') return null;
+    if (!sackAllowed(state)) return null;
+    mc.status = 'sacked';
+    mc.sackedAt = todayISO(state);
+    mc.offers = [];
+    state.board = clamp((Number(state.board) || 60) - 6, 5, 99);
+    const club = clubOf(state);
+    addNews(state, 'Vous êtes limogé',
+      'Le conseil d\'administration de ' + (club ? club.name : 'votre club') +
+      ' met fin à votre contrat après une série de résultats insuffisants. Votre agent vous cherche un nouveau banc.',
+      'bad');
+    generateManagerOffers(state, 'sacked');
+    state.updatedAt = Date.now();
+    return { status: 'sacked', confidence: managerConfidence(state) };
+  }
+
+  function managerOfferPool(state) {
+    const out = [];
+    const seen = new Set();
+    const counts = {};
+    (state.players || []).forEach(p => { counts[p.clubId] = (counts[p.clubId] || 0) + 1; });
+    D.LEAGUES.forEach(league => {
+      if (!league || !Array.isArray(league.clubs)) return;
+      if (Number(league.division) > 2) return;
+      league.clubs.forEach(club => {
+        if (!club || !club.id || seen.has(club.id)) return;
+        if (club.id === state.clubId) return;
+        if (!club.rating) return;
+        /* Un effectif partiel rendrait le club injouable : on garde les
+           clubs sans joueurs (effectif généré à la signature) ou complets. */
+        const count = Number(counts[club.id] || 0);
+        if (count > 0 && count < 18) return;
+        seen.add(club.id);
+        out.push({ club, league });
+      });
+    });
+    return out;
+  }
+
+  function managerOfferSeasons(skill, club) {
+    const gap = Number(skill) - (Number(club.rating) || 60);
+    if (gap >= 5) return 3;
+    if (gap >= -5) return 2;
+    return 1;
+  }
+
+  function managerOfferBudget(club) {
+    return Number(club.budget) || Math.round((2000000 + (Number(club.rating) || 60) * 420000) / 100000) * 100000;
+  }
+
+  function generateManagerOffers(state, reason) {
+    const mc = ensureManagerCareer(state);
+    if (!mc) return [];
+    const skill = Number(mc.skill) || 65;
+    const today = todayISO(state);
+    const pool = managerOfferPool(state);
+
+    const window = [];
+    const lower = [];
+    pool.forEach(item => {
+      const rating = Number(item.club.rating) || 60;
+      if (Math.abs(rating - skill) <= 8) window.push(item);
+      if (rating < skill - 5) lower.push(item);
+    });
+
+    let spread = 8;
+    while (window.length < 4 && spread < 45) {
+      spread += 3;
+      pool.forEach(item => {
+        const rating = Number(item.club.rating) || 60;
+        if (Math.abs(rating - skill) <= spread && window.indexOf(item) < 0) window.push(item);
+      });
+    }
+
+    const take = (list, count) => {
+      const copy = list.slice();
+      for (let i = copy.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = copy[i]; copy[i] = copy[j]; copy[j] = tmp;
+      }
+      return copy.slice(0, count);
+    };
+
+    const picked = [];
+    take(window, 4).forEach(item => picked.push(item));
+    lower.sort((a, b) => (b.club.rating || 0) - (a.club.rating || 0));
+    take(lower, 2).forEach(item => {
+      if (picked.indexOf(item) < 0) picked.push(item);
+    });
+
+    const offers = [];
+    picked.slice(0, 6).forEach(item => {
+      const seasons = managerOfferSeasons(skill, item.club);
+      offers.push({
+        id: 'mo-' + item.club.id + '-' + uid(),
+        clubId: item.club.id,
+        leagueId: item.league.id,
+        leagueName: item.league.name,
+        seasons,
+        budget: managerOfferBudget(item.club),
+        objective: objectiveFor(item.club).label,
+        date: today,
+        expire: addDays(today, 21),
+        reason: reason || 'offer',
+        status: 'pending'
+      });
+    });
+
+    /* Un manager encore en poste peut se voir proposer une prolongation. */
+    if (reason === 'offer' && managerConfidence(state) >= MANAGER_RENEW_CONFIDENCE) {
+      const club = clubOf(state);
+      if (club && offers.length < 6) {
+        offers.push({
+          id: 'mo-renew-' + club.id + '-' + uid(),
+          clubId: club.id,
+          leagueId: state.leagueId,
+          leagueName: state.leagueName,
+          seasons: 2,
+          budget: Number(state.budget) || 0,
+          objective: state.objective ? state.objective.label : 'Maintien',
+          date: today,
+          expire: addDays(today, 21),
+          reason: 'renew',
+          status: 'pending'
+        });
+      }
+    }
+
+    mc.offers = offers;
+    mc.lastOfferDate = today;
+    mc.status = mc.status === 'active' ? 'active' : mc.status;
+    return offers;
+  }
+
+  function pendingManagerOffers(state) {
+    const mc = ensureManagerCareer(state);
+    if (!mc) return [];
+    const today = todayISO(state);
+    mc.offers = (mc.offers || []).filter(o => o.status === 'pending' && (!o.expire || o.expire >= today));
+    return mc.offers;
+  }
+
+  function acceptManagerOffer(state, offerId) {
+    const mc = ensureManagerCareer(state);
+    const offer = (mc.offers || []).find(o => o.id === offerId && o.status === 'pending');
+    if (!offer) return { error: 'Cette offre n\'est plus valable.' };
+    if (offer.clubId === state.clubId) {
+      mc.seasons = Number(offer.seasons) || 2;
+      mc.startSeason = state.season;
+      mc.endSeason = state.season + mc.seasons - 1;
+      mc.status = 'active';
+      mc.offers = [];
+      addNews(state, 'Contrat prolongé',
+        'Vous prolongez votre contrat à ' + (clubOf(state) ? clubOf(state).name : 'votre club') +
+        ' pour ' + mc.seasons + ' saison' + (mc.seasons > 1 ? 's' : '') + '.', 'good');
+      state.updatedAt = Date.now();
+      return { ok: true, renewed: true, seasons: mc.seasons };
+    }
+    return switchUserClub(state, offer.clubId, offer.seasons, offer.id);
+  }
+
+  function switchUserClub(state, clubId, seasons, offerId) {
+    const found = findClubAnywhere(clubId);
+    if (!found) return { error: 'Club introuvable.' };
+    const club = found.club;
+    const league = found.league;
+    const mc = ensureManagerCareer(state);
+    const oldClub = clubOf(state);
+    const oldClubId = state.clubId;
+    const today = todayISO(state);
+
+    /* Changement de championnat : on recharge le contexte de la ligue. */
+    if (state.leagueId !== league.id) {
+      D.setActiveLeague(league.id);
+      state.leagueId = league.id;
+      state.leagueName = league.name;
+      state.rounds = roundsFor(league.clubs.length);
+      state.divisionsCountry = league.country;
+      state.divisions = {};
+      D.LEAGUES.filter(l => l.country === league.country).forEach(l => {
+        state.divisions[l.id] = l.clubs.map(c => c.id);
+      });
+      state.splitPhase = (league.format || '') === 'apertura_clausura' ? 'apertura' : null;
+    }
+
+    state.clubId = club.id;
+    state.objective = objectiveFor(club);
+    state.reputation = Number(club.rating) || state.reputation || 70;
+    state.budget = managerOfferBudget(club);
+    state.ticketPrice = Number(club.ticket) || state.ticketPrice || 20;
+    state.morale = 66;
+    state.board = 62;
+    state.bankLoan = null;
+
+    /* Effectif du nouveau club : on génère l'effectif s'il n'existe pas. */
+    const hasSquad = state.players.some(p => p.clubId === club.id);
+    if (!hasSquad) {
+      const usedNames = new Set(state.players.map(p => p.name));
+      const seed = ((Number(state.season) || 2026) * 3571 + club.id.length * 977 + club.id.charCodeAt(0) * 31) >>> 0;
+      state.players.push(...D.buildSquad(club, seed, usedNames));
+    }
+
+    ensurePlayerMarketFields(state);
+    state.fixtures = buildFixtures(D.CLUBS.map(c => c.id), 2026 + (Number(state.season) || 0));
+    state.calendar = buildSeasonCalendar(state, state.season, roundsOf(state));
+
+    let roundsDone = 0;
+    Object.keys(state.calendar.league || {}).forEach(roundNo => {
+      const date = state.calendar.league[roundNo];
+      if (date && date < today) roundsDone = Math.max(roundsDone, Number(roundNo));
+    });
+    state.round = Math.min(roundsDone, roundsOf(state));
+    state.seasonOver = state.round >= roundsOf(state);
+    state.fixtures.forEach(f => {
+      if (f.round <= state.round) {
+        const q = quickResult(state, f.home, f.away);
+        f.hg = q.hg;
+        f.ag = q.ag;
+        f.played = true;
+      }
+    });
+
+    state.stats = { played: 0, wins: 0, draws: 0, losses: 0, gf: 0, ga: 0, points: 0 };
+    state.fixtures.filter(f => f.played && (f.home === club.id || f.away === club.id)).forEach(f => {
+      const home = f.home === club.id;
+      const gf = home ? f.hg : f.ag;
+      const ga = home ? f.ag : f.hg;
+      state.stats.played += 1;
+      state.stats.gf += gf;
+      state.stats.ga += ga;
+      if (gf > ga) { state.stats.wins += 1; state.stats.points += 3; }
+      else if (gf < ga) { state.stats.losses += 1; }
+      else { state.stats.draws += 1; state.stats.points += 1; }
+    });
+
+    /* Nouvelles compétitions pour le nouveau club, puis rattrapage des
+       tours déjà passés pour ne pas empiler les matchs en retard. */
+    state.cups = createAllCups(state);
+    state.cup = state.cups[userCupId(state)] || createCup(state);
+    state.europe = createEurope(state);
+    state.europa = createEuropa(state);
+    initContinentalState(state);
+    state.caf = createClubContinental(state, 'caf');
+    state.libertadores = createClubContinental(state, 'libertadores');
+    state.afc = createClubContinental(state, 'afc');
+    state.concacaf = createClubContinental(state, 'concacaf');
+    fastForwardCompetitionsToDate(state, today);
+
+    state.friendlies = [];
+    state.friendliesSeason = state.season;
+    state.offers = [];
+    state.lastResult = null;
+    state.lineup = autoLineup(state);
+    state.captain = pickCaptain(state);
+    state.bench = autoBench(state, 7);
+    state.market = generateMarket(state);
+    ensureWageBudget(state);
+
+    /* Le nouveau club a ses propres installations, son staff et ses sponsors. */
+    state.structures = null;
+    state.structuresVersion = 0;
+    state.facilities = { stade: 1, entrainement: 1, formation: 1, medical: 1, boutique: 1, media: 1 };
+    ensureStructures(state);
+    state.staff = null;
+    state.staffMarket = null;
+    state.staffMarketSeason = null;
+    ensureStaffState(state);
+    state.academyCandidates = [];
+    state.academyInitialized = true;
+    initUserAcademy(state);
+    state.sponsors = {};
+    state.clubSponsors = {};
+    state.sponsor = null;
+    state.sponsorOffers = [];
+    state.sponsorCycle = state.season;
+    state.sponsorOfferVersion = 2;
+    state.sponsorOffers = generateSponsorOffers(state);
+    generateClubSponsors(state);
+    syncSponsorMail(state);
+
+    mc.seasons = Math.max(1, Math.min(3, Number(seasons) || managerOfferSeasons(mc.skill, club)));
+    mc.startSeason = state.season;
+    mc.endSeason = state.season + mc.seasons - 1;
+    mc.status = 'active';
+    mc.offers = [];
+    mc.sackedAt = null;
+    mc.resignedAt = null;
+    mc.joinedDate = today;
+    mc.graceUntil = (state.round || 0) + 5;
+    mc.skill = clamp(Math.round((Number(mc.skill) || 65) * 0.75 + (Number(club.rating) || 65) * 0.25), 20, 95);
+    mc.history = mc.history || [];
+    mc.history.push({
+      date: today,
+      season: state.season,
+      fromId: oldClubId,
+      fromName: oldClub ? oldClub.name : '',
+      toId: club.id,
+      toName: club.name
+    });
+    if (mc.history.length > 24) mc.history = mc.history.slice(-24);
+
+    addNews(state, 'Nouveau club : ' + club.name,
+      'Vous prenez les rênes de ' + club.name + ' (' + league.name + ') pour ' +
+      mc.seasons + ' saison' + (mc.seasons > 1 ? 's' : '') + '. Objectif : ' +
+      state.objective.text.toLowerCase(), 'good');
+    state.updatedAt = Date.now();
+    return { ok: true, clubId: club.id, clubName: club.name, leagueName: league.name, seasons: mc.seasons };
+  }
+
+  function fastForwardCompetitionsToDate(state, today) {
+    let guard = 0;
+    let changed = true;
+    while (changed && guard++ < 40) {
+      changed = false;
+      Object.values(state.cups || {}).forEach(cup => {
+        if (!cup || cup.winner) return;
+        const meta = cupMetaFor(state, cup);
+        if (!meta || !meta.due) return;
+        if (meta.date && meta.date >= today) return;
+        playCupRoundFor(state, cup, true);
+        changed = true;
+      });
+      [['ucl', state.europe], ['uel', state.europa]].forEach(pair => {
+        const comp = pair[1];
+        if (!comp || comp.stage === 'done') return;
+        const meta = compMeta(state, comp);
+        if (!meta || !meta.due) return;
+        if (meta.date && meta.date >= today) return;
+        playCompRound(state, comp);
+        changed = true;
+      });
+      Object.keys(CLUB_CONTINENTALS).forEach(kind => {
+        const comp = state[kind];
+        if (!comp || comp.stage === 'done') return;
+        const meta = clubContinentalMetaFor(state, kind);
+        if (!meta || !meta.due) return;
+        if (meta.date && meta.date >= today) return;
+        playClubContinentalRound(state, kind, true);
+        changed = true;
+      });
+    }
+  }
+
+  function resignBlocker(state) {
+    const mc = ensureManagerCareer(state);
+    if (!mc) return 'Carrière indisponible.';
+    if (mc.status !== 'active') return 'Vous n\'entraînez aucun club.';
+    const tenureDays = daysBetween(mc.joinedDate || todayISO(state), todayISO(state));
+    if (Number(state.stats && state.stats.played) < 3 || tenureDays < 30) {
+      return 'Le conseil refuse votre démission : vous venez d\'arriver. Attendez 30 jours et 3 matchs.';
+    }
+    if (userMatchesLeft(state) < 3 || seasonDaysLeft(state) < 30) {
+      return 'Démission impossible en fin de saison : il reste trop peu de matchs et de jours.';
+    }
+    return '';
+  }
+
+  function resignManager(state) {
+    const blocker = resignBlocker(state);
+    if (blocker) return { error: blocker };
+    const mc = ensureManagerCareer(state);
+    const club = clubOf(state);
+    mc.status = 'resigned';
+    mc.resignedAt = todayISO(state);
+    mc.offers = [];
+    generateManagerOffers(state, 'resigned');
+    addNews(state, 'Démission',
+      'Vous quittez ' + (club ? club.name : 'votre club') + '. Votre agent étudie les propositions des autres clubs.',
+      'info');
+    state.updatedAt = Date.now();
+    return { ok: true };
+  }
+
+  /* Offres spontanées d'autres clubs pendant la saison. */
+  function maybeManagerOffer(state) {
+    const mc = ensureManagerCareer(state);
+    if (!mc || mc.status !== 'active') return null;
+    const today = todayISO(state);
+    const pending = pendingManagerOffers(state);
+    if (pending.length) return null;
+    if (mc.lastOfferDate === today) return null;
+    const confidence = managerConfidence(state);
+    const chance = confidence >= 80 ? 0.1 : confidence >= 65 ? 0.18 : 0.26;
+    if (Math.random() > chance) return null;
+    const offers = generateManagerOffers(state, 'offer');
+    if (offers.length) {
+      mc.lastOfferDate = today;
+      addNews(state, 'Des clubs s\'intéressent à vous',
+        offers.length + ' club(s) vous proposent un contrat. Consultez votre espace Carrière.', 'info');
+    }
+    return offers;
+  }
+
+  /* ── Prêts bancaires ────────────────────────────────────── */
+  function ensureBankLoan(state) {
+    if (!state) return null;
+    if (state.bankLoan && state.bankLoan.expDate && todayISO(state) > state.bankLoan.expDate) {
+      state.bankLoan = null;
+    }
+    return state.bankLoan || null;
+  }
+
+  function squadMarketValue(state) {
+    return squadOf(state).reduce((sum, p) => sum + Math.max(0, Number(p.value) || 0), 0);
+  }
+
+  function loanLimit(state) {
+    const bank = Math.max(0, Number(state.budget) || 0);
+    const value = squadMarketValue(state);
+    return Math.max(0, Math.round((value / 4 + bank / 2) / 100000) * 100000);
+  }
+
+  function loanInterestRate(amount, months, limit) {
+    const amountPerc = clamp(limit > 0 ? Number(amount) / limit : 0, 0, 1);
+    const termPerc = clamp((Number(months) - 3) / 21, 0, 1);
+    return 0.05 * (1 + amountPerc * 1.5) * (1 + termPerc * 1.5);
+  }
+
+  function loanMonthlyPayment(amount, interest, months) {
+    return Math.round((Number(amount) * (1 + Number(interest))) / Math.max(1, Number(months)));
+  }
+
+  function loanTotalDue(loan) {
+    if (!loan) return 0;
+    return Math.round(Number(loan.amount) * (1 + Number(loan.interest)));
+  }
+
+  function loanRemaining(loan) {
+    if (!loan) return 0;
+    return Math.max(0, loanTotalDue(loan) - (Number(loan.paid) || 0));
+  }
+
+  function addMonthsISO(iso, months) {
+    const parts = String(iso).split('-').map(Number);
+    let year = parts[0];
+    let month = parts[1] + Number(months);
+    while (month > 12) { month -= 12; year += 1; }
+    const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const day = Math.min(parts[2] || 1, lastDay);
+    return year + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+  }
+
+  function takeBankLoan(state, amount, months) {
+    if (ensureBankLoan(state)) return { error: 'Vous avez déjà un prêt en cours.' };
+    const limit = loanLimit(state);
+    const value = Math.round(Number(amount) / 100000) * 100000;
+    if (!(value > 0)) return { error: 'Montant invalide.' };
+    if (value > limit) return { error: 'Le prêt maximum est de ' + D.money(limit) + '.' };
+    const term = clamp(Math.round(Number(months) || 12), 3, 24);
+    const interest = Math.round(loanInterestRate(value, term, limit) * 10000) / 10000;
+    const start = todayISO(state);
+    state.bankLoan = {
+      amount: value,
+      interest,
+      startDate: start,
+      expDate: addMonthsISO(start, term),
+      months: term,
+      monthly: loanMonthlyPayment(value, interest, term),
+      paid: 0
+    };
+    state.budget += value;
+    addTx(state, 'Prêt bancaire', value, 'landmark');
+    addNews(state, 'Prêt bancaire accordé',
+      D.money(value) + ' versés par la banque. Remboursement mensuel de ' +
+      D.money(state.bankLoan.monthly) + ' jusqu\'au ' + fmtDateLong(state.bankLoan.expDate) + '.', 'info');
+    state.updatedAt = Date.now();
+    return { ok: true, loan: state.bankLoan };
+  }
+
+  function repayBankLoan(state) {
+    const loan = ensureBankLoan(state);
+    if (!loan) return { error: 'Aucun prêt en cours.' };
+    const remaining = loanRemaining(loan);
+    if (Number(state.budget) < remaining) {
+      return { error: 'Trésorerie insuffisante : ' + D.money(remaining) + ' à rembourser.' };
+    }
+    state.budget -= remaining;
+    addTx(state, 'Remboursement anticipé du prêt', -remaining, 'landmark');
+    state.bankLoan = null;
+    addNews(state, 'Prêt remboursé', 'Vous avez soldé votre prêt bancaire (' + D.money(remaining) + ').', 'good');
+    state.updatedAt = Date.now();
+    return { ok: true, paid: remaining };
+  }
+
   /* ── Export ─────────────────────────────────────────────── */
   window.EFM.engine = {
     ROUNDS, roundsFor, roundsOf, SAVE_KEY, TRAINING_FOCUS, FACILITIES, splitInfo, leagueFormatOf,
@@ -7606,6 +8225,11 @@
     makeTransferOffer, makeLoanOffer, signFreeAgent, renewContract, generateSaleOffers, acceptSaleOffer, processLoans, pendingLoanOptions,
     doTraining, facilityCost, upgradeFacility,
     addNews, unreadCount, markNewsRead,
+    ensureManagerCareer, managerConfidence, managerContractInfo, managerObjectiveScore,
+    checkManagerStatus, sackAllowed, generateManagerOffers, pendingManagerOffers,
+    acceptManagerOffer, switchUserClub, resignManager, resignBlocker, maybeManagerOffer,
+    loanLimit, loanInterestRate, loanMonthlyPayment, ensureBankLoan, takeBankLoan,
+    repayBankLoan, loanRemaining, loanTotalDue, addMonthsISO,
     save, load, clearSave
   };
 })();

@@ -29,6 +29,7 @@ let matchLiveHalfTimer = null;
   let clubTab = 'club';
   let clubStructureCat = 'academy';
   let staffTab = 'coach';
+  let loanDraft = null;
   
   const VIEWS = {
     accueil: ['Tableau de bord', 'Votre club en un coup d\'œil'],
@@ -43,6 +44,7 @@ let matchLiveHalfTimer = null;
     finances: ['Finances', 'Budget, salaires et résultats'],
     entrainement: ['Entraînement', 'Faites progresser votre groupe'],
     club: ['Mon club', 'Infrastructures, objectif et histoire'],
+    carriere: ['Carrière', 'Contrat, confiance et offres des clubs'],
     coupes: ['Coupes', 'Les 66 coupes nationales et les coupes de la Ligue'],
     europe: ['Europe', 'La Ligue des champions, journée après journée'],
     monde: ['Monde', 'CAF, Libertadores, AFC et CONCACAF'],
@@ -50,7 +52,7 @@ let matchLiveHalfTimer = null;
     selections: ['Sélections', 'L\'Euro et la Coupe du monde des nations'],
     parametres: ['Paramètres', 'Sauvegarde et préférences']
   };
-  const MORE_VIEWS = ['plus', 'calendrier', 'transferts', 'mail', 'classement', 'finances', 'entrainement', 'club', 'coupes', 'europe', 'monde', 'selections', 'recompenses', 'parametres'];
+  const MORE_VIEWS = ['plus', 'calendrier', 'transferts', 'mail', 'classement', 'finances', 'entrainement', 'club', 'carriere', 'coupes', 'europe', 'monde', 'selections', 'recompenses', 'parametres'];
 
   /* ── Petits helpers ─────────────────────────────────────── */
   const $ = (sel) => document.querySelector(sel);
@@ -186,6 +188,19 @@ let matchLiveHalfTimer = null;
 
   function refreshIcons() { if (window.lucide) lucide.createIcons(); }
 
+  /* Voile de chargement : la signature d'un club peut prendre quelques
+     secondes (effectif, championnat, coupes). On laisse le navigateur
+     peindre le voile avant le calcul. */
+  function withBusy(label, fn) {
+    const el = document.createElement('div');
+    el.style.cssText = 'position:fixed;inset:0;z-index:300;background:rgba(15,23,42,.55);display:grid;place-items:center;backdrop-filter:blur(2px)';
+    el.innerHTML = '<div style="background:#0f172a;color:#fff;border-radius:14px;padding:18px 22px;font-weight:700;font-size:13px;display:flex;gap:10px;align-items:center"><span class="busy-spin"></span>' + esc(label) + '</div>';
+    document.body.appendChild(el);
+    setTimeout(() => {
+      try { fn(); } finally { el.remove(); }
+    }, 100);
+  }
+
   function save() {
     if (!state) return;
     E.save(state);
@@ -287,6 +302,7 @@ let matchLiveHalfTimer = null;
       case 'finances': renderFinances(); break;
       case 'entrainement': renderEntrainement(); break;
       case 'club': renderClub(); break;
+      case 'carriere': renderCarriere(); break;
       case 'coupes': renderCoupes(); break;
       case 'europe': renderEurope(); break;
       case 'monde': renderMonde(); break;
@@ -402,9 +418,22 @@ let matchLiveHalfTimer = null;
     const news = state.news.slice(0, 3);
     const squad = E.squadOf(state);
     const todayIso = E.todayISO(state);
+    const dueHome = E.dueMatchInfo(state);
+    const friendlyList = (state.friendlies || []).filter(f => !f.played);
+    const eventIsDue = (e) => {
+      if (!dueHome) return false;
+      if (dueHome.kind === 'friendly' && e.type === 'friendly') return e.friendlyId === dueHome.friendlyId;
+      if (dueHome.kind === 'league' && e.type === 'league') return e.round === (state.round || 0) + 1;
+      if (dueHome.kind === 'cup' && e.type === 'cup') return e.date === dueHome.date;
+      if (dueHome.kind === 'ucl' && e.type === 'ucl') return e.date === dueHome.date;
+      if (dueHome.kind === 'uel' && e.type === 'uel') return e.date === dueHome.date;
+      if (dueHome.kind === 'continental' && e.type === dueHome.compKind) return e.date === dueHome.date;
+      return false;
+    };
     const nextEvents = E.calendarEvents(state)
-      .filter(e => !e.played && e.date >= todayIso && e.type !== 'mercato' && e.type !== 'break' && e.mine !== false)
-      .slice(0, 5);
+      .filter(e => !e.played && e.mine !== false && e.type !== 'mercato' && e.type !== 'break' && e.type !== 'offer'
+        && (e.date >= todayIso || eventIsDue(e)))
+      .slice(0, 7);
 
     const hero =
       '<div class="hero p-4 md:p-5 mb-4 fade-up">' +
@@ -429,43 +458,6 @@ let matchLiveHalfTimer = null;
         '</div>' +
       '</div>';
 
-    const cal = E.ensureCalendar(state);
-    const upcomingFixtures = state.fixtures
-      .filter(f => !f.played && (f.home === state.clubId || f.away === state.clubId))
-      .sort((a, b) => a.round - b.round)
-      .slice(0, 6);
-    const homeMatchCards = upcomingFixtures.map(f => {
-      const userHome = f.home === state.clubId;
-      const opp = clubOf(userHome ? f.away : f.home);
-      const date = cal.league[f.round] || '';
-      return '<div class="home-match-card">' +
-        '<span class="home-match-card__date">J' + f.round + (date ? ' · ' + E.fmtDateShort(date) : '') + '</span>' +
-        '<span class="home-match-card__opp">' + (opp ? crest(opp, 'sm') : '') + '<b>' + esc(opp ? opp.name : '?') + '</b></span>' +
-        '<span class="home-match-card__venue ' + (userHome ? 'is-home' : 'is-away') + '">' + (userHome ? 'Domicile' : 'Extérieur') + '</span>' +
-      '</div>';
-    }).join('');
-    const homeMatchStrip = homeMatchCards
-      ? '<div class="panel mb-4"><div class="flex items-center justify-between gap-2 px-3 pt-2.5"><p class="text-[9px] font-bold uppercase tracking-[.16em] text-slate-500">Prochains matchs</p><button type="button" data-action="nav" data-view="calendrier" class="text-[9px] font-semibold text-slate-500 hover:text-slate-900">Calendrier</button></div><div class="home-match-strip">' + homeMatchCards + '</div></div>'
-      : '';
-
-    const friendlyList = (state.friendlies || []).filter(f => !f.played);
-    const friendlyPanel = friendlyList.length
-      ? '<div class="panel mb-4"><div class="panel-head"><div><p class="panel-title">Matchs amicaux</p><p class="panel-sub">Préparation avant la reprise</p></div><span class="ml-auto chip-stat bg-amber-50 text-amber-700">' + friendlyList.length + ' match' + (friendlyList.length > 1 ? 's' : '') + '</span></div><div class="p-2 grid grid-cols-1 sm:grid-cols-3 gap-2">' +
-          friendlyList.map(f => {
-            const userHome = f.home === state.clubId;
-            const opp = clubOf(userHome ? f.away : f.home);
-            const days = E.daysBetween(E.todayISO(state), f.date);
-            const ready = days <= 0;
-            return '<div class="rounded-lg border border-slate-200 p-2.5"><p class="text-[7.5px] font-bold uppercase tracking-wider text-slate-400">' + E.fmtDateShort(f.date) + ' · ' + (userHome ? 'Domicile' : 'Extérieur') + '</p><div class="mt-1.5 flex items-center gap-2">' + (opp ? crest(opp, 'sm') : '') + '<b class="text-[10px] font-semibold text-slate-800 truncate">' + esc(opp ? opp.name : '?') + '</b></div>' +
-              (ready
-                ? '<button type="button" data-action="play-friendly" data-id="' + f.id + '" class="mt-2 w-full rounded-lg bg-slate-900 px-2 py-1.5 text-[8.5px] font-bold text-white">Jouer l\'amical</button>'
-                : '<p class="mt-2 text-[8px] font-semibold text-slate-500">J-' + Math.max(0, days) + '</p>') +
-              '<button type="button" data-action="reroll-friendly" data-id="' + f.id + '" class="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1 text-[7.5px] font-semibold text-slate-500">Changer d\'adversaire</button>' +
-            '</div>';
-          }).join('') +
-        '</div></div>'
-      : '';
-    const dueHome = E.dueMatchInfo(state);
     const dueBanner = dueHome && dueHome.kind !== 'league'
       ? '<div class="panel mb-4 border-2 border-amber-300"><div class="flex flex-wrap items-center gap-3 p-3">' +
           '<span class="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 grid place-items-center flex-none"><i data-lucide="trophy" class="w-4 h-4"></i></span>' +
@@ -474,31 +466,80 @@ let matchLiveHalfTimer = null;
           '<button type="button" data-action="play-due-match" class="rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-2 text-[9.5px] font-bold text-white">' + esc(dueHome.short) + '</button>' +
         '</div></div>'
       : '';
+
+    const career = E.managerContractInfo(state);
+    const unemployed = career && career.status !== 'active';
     const actions =
       '<div class="quick-actions">' +
-        (state.seasonOver
-          ? '<button type="button" data-action="new-season" class="qa qa--primary"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>Nouvelle saison</button>'
-          : advancing
-            ? '<button type="button" data-action="stop-time" class="qa qa--primary" style="background:#e11d48;color:#fff"><i data-lucide="square" class="w-3.5 h-3.5"></i>Stop</button>'
-            : dueHome
-              ? '<button type="button" data-action="play-due-match" class="qa qa--primary"><i data-lucide="play" class="w-3.5 h-3.5"></i>' + esc(dueHome.short) + '</button>'
-              : '<button type="button" data-action="continue-time" class="qa qa--primary"><i data-lucide="fast-forward" class="w-3.5 h-3.5"></i>Continuer</button>') +
+        (unemployed
+          ? '<button type="button" data-action="nav" data-view="carriere" class="qa qa--primary" style="background:#b45309;color:#fff"><i data-lucide="briefcase-business" class="w-3.5 h-3.5"></i>Choisir un club</button>'
+          : state.seasonOver
+            ? '<button type="button" data-action="new-season" class="qa qa--primary"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>Nouvelle saison</button>'
+            : advancing
+              ? '<button type="button" data-action="stop-time" class="qa qa--primary" style="background:#e11d48;color:#fff"><i data-lucide="square" class="w-3.5 h-3.5"></i>Stop</button>'
+              : dueHome
+                ? '<button type="button" data-action="play-due-match" class="qa qa--primary"><i data-lucide="play" class="w-3.5 h-3.5"></i>' + esc(dueHome.short) + '</button>'
+                : '<button type="button" data-action="continue-time" class="qa qa--primary"><i data-lucide="fast-forward" class="w-3.5 h-3.5"></i>Continuer</button>') +
         '<button type="button" data-action="nav" data-view="entrainement" class="qa"><i data-lucide="dumbbell" class="w-3.5 h-3.5"></i>Entraînement</button>' +
-        '<button type="button" data-action="nav" data-view="transferts" class="qa"><i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i>Transferts</button>' +
+        '<button type="button" data-action="nav" data-view="carriere" class="qa"><i data-lucide="briefcase-business" class="w-3.5 h-3.5"></i>Carrière</button>' +
       '</div>';
 
-    const calendar = nextEvents.length
-      ? '<div class="panel"><div class="panel-head"><div><p class="panel-title">Calendrier</p><p class="panel-sub">Vos cinq prochaines échéances</p></div><button type="button" data-action="nav" data-view="calendrier" class="ml-auto text-[10px] font-semibold text-slate-500 hover:text-slate-900">Tout voir</button></div><div class="px-4 py-1">' +
-        nextEvents.map(e => {
-          let opponent = null;
-          if (e.type === 'league') {
-            const fx = state.fixtures.find(f => f.round === e.round && (f.home === state.clubId || f.away === state.clubId));
-            if (fx) opponent = clubOf(fx.home === state.clubId ? fx.away : fx.home);
-          }
-          return '<div class="mini-row"><span class="mini-row__tag">' + (e.type === 'league' ? 'J' + e.round : calTypeLabel(e.type)) + '</span><div class="min-w-0 flex-1"><p class="mini-row__main">' + esc(e.detail) + '</p><p class="mini-row__sub">' + E.fmtDateLong(e.date) + ' · ' + esc(e.label) + '</p></div>' + (opponent ? crest(opponent, 'xs') : '') + '</div>';
-        }).join('') +
-        '</div></div>'
-      : '<div class="panel"><div class="panel-head"><div><p class="panel-title">Calendrier</p></div></div><div class="px-4 py-3 text-[10px] text-slate-500">Aucune échéance à venir.</div></div>';
+    /* ── Panneau unique : amicaux + prochains matchs + calendrier ── */
+    const scheduleRows = nextEvents.map(e => {
+      const isLeague = e.type === 'league';
+      const isFriendly = e.type === 'friendly';
+      let opponent = null;
+      let venue = '';
+      if (isLeague || isFriendly) {
+        const fx = isLeague
+          ? state.fixtures.find(f => f.round === e.round && (f.home === state.clubId || f.away === state.clubId))
+          : (state.friendlies || []).find(f => f.id === e.friendlyId);
+        if (fx) {
+          const home = fx.home === state.clubId;
+          opponent = clubOf(home ? fx.away : fx.home);
+          venue = home ? 'Domicile' : 'Extérieur';
+        }
+      }
+      const main = isLeague || isFriendly
+        ? e.detail
+        : (e.detail ? e.detail : e.label);
+      const sub = isLeague ? 'Championnat · Journée ' + e.round
+        : isFriendly ? 'Match amical · Préparation'
+        : e.label;
+      const due = eventIsDue(e);
+      const friendly = !due && isFriendly && !e.played
+        ? '<button type="button" data-action="reroll-friendly" data-id="' + e.friendlyId + '" class="text-[7.5px] font-semibold text-slate-400 hover:text-slate-700">Changer</button>'
+        : '';
+      return '<div class="flex items-center gap-2.5 py-2 border-b border-slate-100 last:border-0">' +
+        '<div class="w-[52px] shrink-0 text-center">' +
+          '<span class="block text-[7px] font-bold uppercase tracking-wider ' + (isFriendly ? 'text-amber-600' : 'text-slate-400') + '">' + (isLeague ? 'J' + e.round : calTypeLabel(e.type)) + '</span>' +
+          '<span class="block text-[9.5px] font-bold text-slate-800 tabular-nums">' + E.fmtDateShort(e.date) + '</span>' +
+        '</div>' +
+        (opponent ? crest(opponent, 'xs') : '<span class="w-6 h-6 rounded-md bg-slate-100 grid place-items-center shrink-0"><i data-lucide="calendar-days" class="w-3 h-3 text-slate-400"></i></span>') +
+        '<div class="min-w-0 flex-1">' +
+          '<p class="text-[10.5px] font-semibold text-slate-900 truncate">' + esc(main) + '</p>' +
+          '<p class="text-[8px] text-slate-400 truncate">' + esc(sub) + (venue ? ' · ' + venue : '') + '</p>' +
+        '</div>' +
+        (due
+          ? '<button type="button" data-action="play-due-match" class="shrink-0 rounded-lg bg-slate-900 hover:bg-slate-800 px-2.5 py-1.5 text-[8.5px] font-bold text-white">' + esc(dueHome.short) + '</button>'
+          : friendly) +
+      '</div>';
+    }).join('');
+
+    const schedulePanel =
+      '<div class="panel mb-4">' +
+        '<div class="panel-head"><div><p class="panel-title">Calendrier</p><p class="panel-sub">Amicaux, championnat, coupes et Europe</p></div>' +
+          '<div class="ml-auto flex items-center gap-1.5">' +
+            (friendlyList.length ? '<span class="chip-stat bg-amber-50 text-amber-700">' + friendlyList.length + ' ' + (friendlyList.length > 1 ? 'amicaux' : 'amical') + '</span>' : '') +
+            '<button type="button" data-action="nav" data-view="calendrier" class="chip-stat bg-slate-900 text-white hover:bg-slate-800">Tout voir</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="px-4 pt-1 pb-2">' +
+          '<div class="flex items-center justify-between gap-2"><p class="text-[8px] font-bold uppercase tracking-[.14em] text-slate-400">Aujourd\'hui</p><p id="home-ribbon-date" class="text-[9px] font-semibold text-slate-600">' + E.fmtDateLong(todayIso) + '</p></div>' +
+          '<div id="home-ribbon" class="ribbon-track mt-2">' + ribbonHTML(todayIso) + '</div>' +
+        '</div>' +
+        '<div class="px-4 pb-2">' + (scheduleRows || '<p class="py-3 text-[10px] text-slate-500">Aucune échéance à venir.</p>') + '</div>' +
+      '</div>';
 
     const resultsPanel =
       '<div class="panel"><div class="panel-head"><div><p class="panel-title">Derniers résultats</p><p class="panel-sub">Vos cinq dernières rencontres</p></div><span class="ml-auto chip-stat bg-slate-100 text-slate-600">' + state.stats.wins + 'V · ' + state.stats.draws + 'N · ' + state.stats.losses + 'D</span></div>' +
@@ -507,13 +548,30 @@ let matchLiveHalfTimer = null;
     const left =
       '<div class="md:col-span-2 space-y-4">' +
         nextMatchCard() +
-        '<div class="grid grid-cols-1 md:grid-cols-2 gap-4">' + calendar + resultsPanel + '</div>' +
+        schedulePanel +
+        resultsPanel +
       '</div>';
 
     const mercatoHome = E.mercatoInfo(state);
     const nextWindow = mercatoHome.open ? mercatoHome.closeDate : mercatoHome.openDate;
     const statTile = (label, value, tone) => '<div class="rounded-md bg-slate-50 py-1.5"><p class="text-[7px] font-bold uppercase tracking-wider text-slate-400">' + label + '</p><p class="text-[11px] font-bold ' + (tone || 'text-slate-900') + '">' + value + '</p></div>';
     const diff = state.stats.gf - state.stats.ga;
+
+    const careerOffers = E.pendingManagerOffers(state);
+    const confTone = career && career.confidence >= 60 ? 'text-emerald-600' : career && career.confidence >= 45 ? 'text-amber-600' : 'text-rose-600';
+    const careerCard =
+      '<div class="panel"><div class="panel-head"><div><p class="panel-title">Carrière</p><p class="panel-sub">Contrat et confiance du conseil</p></div>' +
+        '<button type="button" data-action="nav" data-view="carriere" class="ml-auto text-[10px] font-semibold text-slate-500 hover:text-slate-900">Gérer</button></div>' +
+        '<div class="p-4 space-y-2 text-[10px]">' +
+          '<div class="flex justify-between"><span class="text-slate-500">Contrat</span><span class="font-semibold text-slate-900">' + (career ? 'jusqu\'en ' + career.endSeason : '—') + '</span></div>' +
+          '<div class="flex justify-between"><span class="text-slate-500">Confiance</span><span class="font-bold ' + confTone + '">' + (career ? career.confidence : state.board) + ' %</span></div>' +
+          bar(career ? career.confidence : state.board, career && career.confidence >= 60 ? 'bar--emerald' : career && career.confidence >= 45 ? 'bar--amber' : 'bar--rose') +
+          '<p class="text-[9px] text-slate-500">' + (unemployed
+            ? '<b class="text-amber-700">Sans club</b> · ' + careerOffers.length + ' offre(s) à étudier'
+            : careerOffers.length
+              ? '<b class="text-amber-700">' + careerOffers.length + ' club(s)</b> vous veulent'
+              : 'Statut : ' + (career ? career.status === 'active' ? 'en poste' : career.status : 'en poste')) + '</p>' +
+        '</div></div>';
 
     const right =
       '<div class="space-y-4">' +
@@ -524,22 +582,14 @@ let matchLiveHalfTimer = null;
           '<div class="flex justify-between"><span class="text-slate-500">' + (mercatoHome.open ? 'Fermeture' : 'Ouverture') + '</span><span class="font-semibold text-slate-900">' + E.fmtDateShort(nextWindow) + '</span></div>' +
           '<button type="button" data-action="nav" data-view="transferts" class="mt-2 w-full rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-2 text-[9.5px] font-bold text-white">Ouvrir le marché</button>' +
         '</div></div>' +
+        careerCard +
         '<div class="panel"><div class="flex items-center justify-between px-4 pt-3"><p class="text-[10px] font-semibold text-slate-700">Bilan</p><span class="text-[8.5px] text-slate-400">Saison</span></div><div class="grid grid-cols-3 gap-1.5 p-3 pt-2 text-center">' +
           statTile('V', state.stats.wins) + statTile('N', state.stats.draws) + statTile('D', state.stats.losses) +
           statTile('BP', state.stats.gf) + statTile('BC', state.stats.ga) + statTile('Diff', (diff > 0 ? '+' : '') + diff, diff > 0 ? 'text-emerald-600' : diff < 0 ? 'text-rose-600' : 'text-slate-900') +
         '</div></div>' +
       '</div>';
 
-    const homeRibbon =
-      '<div class="panel mb-4"><div class="flex items-center gap-3 p-3">' +
-        '<div class="min-w-0 flex-1">' +
-          '<div class="flex items-center justify-between gap-2"><p class="text-[9px] font-bold uppercase tracking-[.16em] text-slate-500">Calendrier</p><p id="home-ribbon-date" class="text-[9px] font-semibold text-slate-600">' + E.fmtDateLong(todayIso) + '</p></div>' +
-          '<div id="home-ribbon" class="ribbon-track mt-2">' + ribbonHTML(todayIso) + '</div>' +
-        '</div>' +
-        '<button type="button" data-action="nav" data-view="calendrier" class="text-[9px] font-semibold text-slate-500 hover:text-slate-900 shrink-0">Voir</button>' +
-      '</div></div>';
-
-    $('#view-accueil').innerHTML = hero + friendlyPanel + dueBanner + homeMatchStrip + homeRibbon + actions + '<div class="grid grid-cols-1 md:grid-cols-3 gap-4">' + left + right + '</div>';
+    $('#view-accueil').innerHTML = hero + dueBanner + actions + '<div class="grid grid-cols-1 md:grid-cols-3 gap-4">' + left + right + '</div>';
   }
 
   let advancing = false;
@@ -747,9 +797,7 @@ let matchLiveHalfTimer = null;
     advanceDays = null;
     advanceTarget = null;
     E.advanceTo(state, iso);
-    E.save(state);
-    renderCurrent();
-    toast('Nous sommes le ' + E.fmtDateLong(iso) + '.', 'success');
+    afterAdvance(iso);
   }
 
   function openSimulation(start, target) {
@@ -811,6 +859,12 @@ let matchLiveHalfTimer = null;
 
   async function continueTime() {
     if (advancing) { stopAdvance(); return; }
+    const careerNow = E.managerContractInfo(state);
+    if (careerNow && careerNow.status !== 'active') {
+      showView('carriere');
+      toast('Vous êtes sans club : signez une offre pour continuer.', 'warn');
+      return;
+    }
     if (!window.FOOTLORD_ALL) {
       toast('Chargement des sélections en arrière-plan…');
       ensureScoutRows().catch(() => {});
@@ -828,9 +882,7 @@ let matchLiveHalfTimer = null;
     const total = E.daysBetween(start, target);
     if (total <= 1) {
       E.advanceTo(state, target);
-      E.save(state);
-      renderCurrent();
-      toast('Nous sommes le ' + E.fmtDateLong(target) + '.', 'success');
+      afterAdvance(target);
       return;
     }
 
@@ -849,14 +901,24 @@ let matchLiveHalfTimer = null;
         advanceTarget = null;
         advanceDays = null;
         E.advanceTo(state, target);
-        E.save(state);
-        renderCurrent();
-        toast('Nous sommes le ' + E.fmtDateLong(target) + '.', 'success');
+        afterAdvance(target);
         return;
       }
       advanceIso = next;
       paintAdvance(next);
     }, 900);
+  }
+
+  function afterAdvance(iso) {
+    const out = E.checkManagerStatus(state);
+    E.save(state);
+    renderCurrent();
+    if (out && out.status === 'sacked') {
+      toast('Le conseil vous a limogé.', 'error');
+      showView('carriere');
+      return;
+    }
+    toast('Nous sommes le ' + E.fmtDateLong(iso) + '.', 'success');
   }
 
   function heroStat(label, value, sub) {
@@ -1162,6 +1224,7 @@ let matchLiveHalfTimer = null;
       ['finances', 'landmark', 'blue', 'Finances', 'Budget, masse salariale et compte de résultat.', money(state.budget) + ' en caisse'],
       ['entrainement', 'dumbbell', 'violet', 'Entraînement', 'Une séance par journée pour faire progresser le groupe.', state.training.usedRound === state.round ? 'Séance déjà effectuée' : 'Séance disponible'],
       ['club', 'shield', 'indigo', 'Mon club', 'Infrastructures, objectif du président et historique.', 'Stade niveau ' + state.facilities.stade],
+      ['carriere', 'briefcase-business', 'amber', 'Carrière', 'Contrat, confiance du conseil, offres et démission.', 'Confiance ' + E.managerConfidence(state) + ' % · contrat jusqu\'en ' + (E.managerContractInfo(state) || {}).endSeason],
       ['coupes', 'trophy', 'amber', 'Coupes', 'Les 66 coupes nationales et les coupes de la Ligue.', state.cup ? state.cup.name : 'Coupe nationale'],
       ['europe', 'globe', 'blue', 'Europe', 'La Ligue des champions : phase de ligue et phase finale.', state.europe ? (state.europe.stage === 'league' ? 'Journée ' + (state.europe.matchday + 1) + ' / 8' : state.europe.stage === 'done' ? 'Terminée' : 'Phase finale') : 'Ligue des champions'],
       ['monde', 'globe', 'emerald', 'Monde', 'CAF, Libertadores, AFC et CONCACAF : groupes puis phase finale.', state.caf && state.caf.stage !== 'done' ? (state.caf.stage === 'groups' ? 'CAF · J' + Math.min((state.caf.matchday || 0) + 1, 6) + ' / 6' : 'CAF · ' + state.caf.stage.toUpperCase()) : 'Compétitions continentales'],
@@ -2995,6 +3058,24 @@ let matchLiveHalfTimer = null;
       '<div class="mt-3 grid grid-cols-2 gap-2"><div class="rounded-lg bg-slate-50 p-2.5"><p class="text-[8px] uppercase tracking-wider text-slate-500">Affluence estimée</p><p class="text-[13px] font-bold text-slate-900 mt-0.5">' + attend.toLocaleString('fr-FR') + '</p></div><div class="rounded-lg bg-emerald-50 p-2.5"><p class="text-[8px] uppercase tracking-wider text-emerald-700">Recette estimée</p><p class="text-[13px] font-bold text-emerald-700 mt-0.5">' + money(gate) + '</p></div></div>' +
       '<p class="mt-2 text-[8.5px] text-slate-400">Un prix trop élevé fait baisser la fréquentation. Prix de référence : ' + club.ticket + ' €.</p></div></div>';
 
+    const loan = E.ensureBankLoan(state);
+    const loanLimit = E.loanLimit(state);
+    const bankPanel = '<div class="panel"><div class="panel-head"><div><p class="panel-title">Prêt bancaire</p><p class="panel-sub">Trésorerie immédiate, remboursement mensuel</p></div>' +
+      '<span class="ml-auto chip-stat ' + (loan ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-600') + '">' + (loan ? 'En cours' : 'Aucun prêt') + '</span></div>' +
+      '<div class="p-4">' +
+        (loan
+          ? '<div class="flex items-end justify-between gap-2"><div><p class="text-[8px] font-bold uppercase tracking-wider text-slate-400">Capital emprunté</p><p class="text-[22px] font-bold text-slate-900 leading-none mt-0.5">' + money(loan.amount) + '</p></div><span class="chip-stat bg-amber-50 text-amber-700">' + (Math.round(Number(loan.interest) * 1000) / 10) + ' %</span></div>' +
+            '<div class="mt-3 space-y-1.5 text-[9.5px] text-slate-500">' +
+              '<div class="flex justify-between"><span>Mensualité</span><span class="font-semibold text-rose-600">-' + money(loan.monthly) + '</span></div>' +
+              '<div class="flex justify-between"><span>Reste à rembourser</span><span class="font-semibold text-slate-800">' + money(E.loanRemaining(loan)) + '</span></div>' +
+              '<div class="flex justify-between"><span>Échéance</span><span class="font-semibold text-slate-800">' + E.fmtDateShort(loan.expDate) + '</span></div>' +
+            '</div>' +
+            '<div class="mt-2">' + bar(100 - Math.round(E.loanRemaining(loan) / Math.max(1, E.loanTotalDue(loan)) * 100), 'bar--amber') + '</div>' +
+            '<button type="button" data-action="repay-bank-loan" class="mt-3 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-[9.5px] font-bold text-slate-700 hover:bg-slate-50">Rembourser par anticipation</button>'
+          : '<p class="text-[9.5px] text-slate-500 leading-relaxed">La banque peut vous prêter jusqu\'à <b class="text-slate-800">' + money(loanLimit) + '</b>. Le taux dépend du montant et de la durée : plus le prêt est gros et long, plus il coûte cher.</p>' +
+            '<button type="button" data-action="open-bank-loan" class="mt-3 w-full rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-2.5 text-[9.5px] font-bold text-white">Demander un prêt</button>') +
+      '</div></div>';
+
     $('#view-finances').innerHTML =
       '<div class="grid grid-cols-2 xl:grid-cols-5 gap-2.5 mb-4">' +
         financeTile('Budget disponible', money(state.budget), 'Trésorerie du club', 'wallet', 'emerald') +
@@ -3009,6 +3090,7 @@ let matchLiveHalfTimer = null;
         '<div class="space-y-4">' +
           '<div class="panel"><div class="panel-head"><div><p class="panel-title">Budget transferts</p></div></div><div class="p-4"><p class="text-[26px] font-bold text-slate-900 leading-none">' + money(state.budget) + '</p><p class="text-[9.5px] text-slate-500 mt-1">Disponible immédiatement</p><div class="mt-3">' + bar(Math.min(100, state.budget / 20000000 * 100), 'bar--emerald') + '</div><div class="mt-3 space-y-1.5 text-[9.5px] text-slate-500"><div class="flex justify-between"><span>Salaires / semaine</span><span class="font-semibold text-slate-800">' + money(wages) + ' / ' + money(wageBudget) + '</span></div><div class="flex justify-between"><span>Sponsors / match</span><span class="font-semibold text-emerald-600">+' + money(105000 + club.rating * 2600 + sponsorIncome) + '</span></div><div class="flex justify-between"><span>Billetterie / match</span><span class="font-semibold text-emerald-600">+' + money(gate) + '</span></div><div class="flex justify-between"><span>Droits TV / mois</span><span class="font-semibold text-emerald-600">+' + money(monthlyTv) + '</span></div><div class="flex justify-between"><span>Merchandising / mois</span><span class="font-semibold text-emerald-600">+' + money(monthlyMerch) + '</span></div><div class="flex justify-between"><span>Staff / mois</span><span class="font-semibold text-rose-600">-' + money(E.staffWageMonthly(state)) + '</span></div></div></div></div>' +
           ticketPanel +
+          bankPanel +
           '<div class="panel p-4"><div class="flex items-center gap-2"><i data-lucide="info" class="w-4 h-4 text-slate-400"></i><p class="text-[10px] font-semibold text-slate-700">Comment gagner de l\'argent ?</p></div><p class="text-[9.5px] text-slate-500 mt-1.5 leading-relaxed">Les matchs à domicile rapportent la billetterie. Les sponsors versent une somme à chaque journée. Vendez des joueurs ou montez au classement pour décrocher de grosses primes de fin de saison.</p></div>' +
         '</div>' +
       '</div>';
@@ -3089,6 +3171,90 @@ let matchLiveHalfTimer = null;
           '<div class="panel p-4"><div class="flex items-center gap-2"><i data-lucide="lightbulb" class="w-4 h-4 text-amber-500"></i><p class="text-[10px] font-semibold text-slate-800">Conseil du préparateur</p></div><p class="text-[9.5px] text-slate-500 mt-1.5 leading-relaxed">Faites tourner votre effectif : un joueur à moins de 60 % de condition perd en efficacité le jour du match. Le terrain d\'entraînement (niv. ' + E.structureLevel(state, 'club_pitch') + ' / ' + E.MAX_STRUCTURE_LEVEL + ') accélère la progression mensuelle. Les jeunes s\'entraînent avec le terrain de l\'académie (niv. ' + E.structureLevel(state, 'academy_pitch') + ').</p></div>' +
           '<div class="panel"><div class="panel-head"><div><p class="panel-title">Progression</p></div></div><div class="p-4 space-y-3">' + statLine('Séances effectuées', state.training.sessions, 'bar--emerald') + statLine('Terrain d\'entraînement', E.structureLevel(state, 'club_pitch') + ' / ' + E.MAX_STRUCTURE_LEVEL, 'bar--amber') + '<p class="text-[9px] text-slate-500">Bilan du groupe : ' + Math.round(squad.reduce((a, p) => a + p.overall, 0) / Math.max(1, squad.length)) + ' OVR moyen · ' + Math.round(squad.reduce((a, p) => a + p.fitness, 0) / Math.max(1, squad.length)) + ' % de condition.</p></div></div>' +
         '</div>' +
+      '</div>';
+  }
+
+  /* ── Carrière du manager ────────────────────────────────── */
+  function renderCarriere() {
+    const club = clubOf(state.clubId);
+    const career = E.managerContractInfo(state) || { seasons: 2, endSeason: state.season + 1, seasonsLeft: 2, status: 'active', confidence: state.board, skill: 65 };
+    const mc = E.ensureManagerCareer(state);
+    const offers = E.pendingManagerOffers(state);
+    const unemployed = career.status !== 'active';
+    const conf = career.confidence;
+    const confTone = conf >= 60 ? 'emerald' : conf >= 45 ? 'amber' : 'rose';
+    const confBg = { emerald: 'bg-emerald-50 text-emerald-700', amber: 'bg-amber-50 text-amber-700', rose: 'bg-rose-50 text-rose-700' }[confTone];
+    const barTone = { emerald: 'bar--emerald', amber: 'bar--amber', rose: 'bar--rose' }[confTone];
+
+    const statusLabel = {
+      active: 'En poste', sacked: 'Limogé', resigned: 'Démissionnaire', expired: 'Fin de contrat'
+    }[career.status] || career.status;
+
+    const banner = unemployed
+      ? '<div class="panel mb-4 border-2 border-amber-300"><div class="p-4">' +
+          '<p class="text-[8px] font-bold uppercase tracking-[.16em] text-amber-700">' + esc(statusLabel) + '</p>' +
+          '<h3 class="text-[17px] font-bold text-slate-900 mt-1">' + (career.status === 'sacked' ? 'Le conseil a mis fin à votre mission' : career.status === 'resigned' ? 'Vous avez quitté votre poste' : 'Votre contrat n\'a pas été renouvelé') + '</h3>' +
+          '<p class="text-[10.5px] text-slate-600 mt-1">' + offers.length + ' club(s) vous proposent un contrat. Choisissez votre prochain banc pour reprendre la compétition.</p>' +
+        '</div></div>'
+      : '';
+
+    const identity =
+      '<div class="panel mb-4"><div class="panel-head"><div><p class="panel-title">Votre contrat</p><p class="panel-sub">' + esc(state.manager) + ' · ' + esc(club ? club.name : '') + '</p></div>' +
+        '<span class="chip-stat ' + (unemployed ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700') + '">' + esc(statusLabel) + '</span></div>' +
+        '<div class="grid grid-cols-2 md:grid-cols-4 gap-2 p-3">' +
+          '<div class="rounded-lg bg-slate-50 p-2.5"><p class="text-[7.5px] font-bold uppercase tracking-wider text-slate-400">Fin de contrat</p><p class="text-[13px] font-bold text-slate-900 mt-0.5">' + (unemployed ? '—' : 'Juin ' + career.endSeason) + '</p><p class="text-[8px] text-slate-400">' + (unemployed ? 'sans contrat' : career.seasonsLeft + ' saison' + (career.seasonsLeft > 1 ? 's' : '') + ' restante' + (career.seasonsLeft > 1 ? 's' : '')) + '</p></div>' +
+          '<div class="rounded-lg bg-slate-50 p-2.5"><p class="text-[7.5px] font-bold uppercase tracking-wider text-slate-400">Durée signée</p><p class="text-[13px] font-bold text-slate-900 mt-0.5">' + career.seasons + ' saison' + (career.seasons > 1 ? 's' : '') + '</p><p class="text-[8px] text-slate-400">depuis ' + (mc.startSeason || state.season) + '</p></div>' +
+          '<div class="rounded-lg bg-slate-50 p-2.5"><p class="text-[7.5px] font-bold uppercase tracking-wider text-slate-400">Réputation</p><p class="text-[13px] font-bold text-slate-900 mt-0.5">' + Math.round(career.skill) + '</p><p class="text-[8px] text-slate-400">niveau manager</p></div>' +
+          '<div class="rounded-lg ' + confBg + ' p-2.5"><p class="text-[7.5px] font-bold uppercase tracking-wider opacity-70">Confiance du conseil</p><p class="text-[13px] font-bold mt-0.5">' + conf + ' %</p><div class="mt-1">' + bar(conf, barTone) + '</div></div>' +
+        '</div>' +
+        '<div class="px-4 pb-3 text-[9px] text-slate-500">' + (conf <= 50 && !unemployed
+          ? '<b class="text-rose-600">Avertissement :</b> sous 50 % de confiance, le conseil peut vous limoger au prochain avancement.'
+          : conf < 60 ? 'Le conseil attend une réaction rapide.' : 'Le conseil soutient votre projet sportif.') + '</div>' +
+      '</div>';
+
+    const offerRows = offers.length
+      ? offers.map(o => {
+          const c = clubOf(o.clubId) || { name: o.clubId, short: '?', c1: '#0f172a', c2: '#334155' };
+          return '<div class="flex flex-wrap items-center gap-3 py-2.5 border-b border-slate-100 last:border-0">' +
+            crest(c, 'sm') +
+            '<div class="min-w-0 flex-1">' +
+              '<p class="text-[11px] font-bold text-slate-900 truncate">' + esc(c.name) + (o.reason === 'renew' ? ' <span class="text-[8px] font-bold text-emerald-600">PROLONGATION</span>' : '') + '</p>' +
+              '<p class="text-[8.5px] text-slate-500">' + esc(o.leagueName || '') + ' · Objectif ' + esc(o.objective || '—') + ' · Budget ' + money(o.budget || 0) + '</p>' +
+            '</div>' +
+            '<span class="chip-stat bg-slate-100 text-slate-700">' + o.seasons + ' saison' + (o.seasons > 1 ? 's' : '') + '</span>' +
+            '<button type="button" data-action="accept-offer" data-id="' + esc(o.id) + '" class="rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-2 text-[9px] font-bold text-white">' + (o.reason === 'renew' ? 'Prolonger' : 'Signer') + '</button>' +
+          '</div>';
+        }).join('')
+      : '<p class="py-4 text-[10px] text-slate-500">Aucune offre pour le moment. Continuez à gagner des matchs : les clubs vous remarqueront.</p>';
+
+    const offersPanel =
+      '<div class="panel mb-4"><div class="panel-head"><div><p class="panel-title">' + (unemployed ? 'Offres à étudier' : 'Offres des clubs') + '</p><p class="panel-sub">' + (unemployed ? 'Obligatoire pour reprendre' : 'Propositions reçues') + '</p></div>' +
+        '<span class="ml-auto chip-stat ' + (offers.length ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-500') + '">' + offers.length + '</span></div>' +
+        '<div class="px-4 py-1">' + offerRows + '</div></div>';
+
+    const blocker = E.resignBlocker(state);
+    const resignPanel =
+      '<div class="panel"><div class="panel-head"><div><p class="panel-title">Décision</p><p class="panel-sub">Quitter le club</p></div></div>' +
+        '<div class="p-4">' +
+          (unemployed
+            ? '<p class="text-[9.5px] text-slate-500">Vous êtes sans club. Signez une offre ci-dessus pour retrouver un banc.</p>'
+            : '<p class="text-[9.5px] text-slate-500">' + (blocker ? esc(blocker) : 'Vous pouvez démissionner. Votre agent vous trouvera des offres immédiatement.') + '</p>' +
+              '<button type="button" data-action="resign-manager" class="mt-3 w-full rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[9.5px] font-bold text-rose-700 hover:bg-rose-100 ' + (blocker ? 'opacity-50' : '') + '">Démissionner</button>') +
+        '</div></div>';
+
+    const history = (mc.history || []).slice().reverse();
+    const historyRows = history.length
+      ? history.map(h => '<div class="mini-row"><span class="mini-row__tag">' + esc(String(h.season || '')) + '</span><div class="min-w-0 flex-1"><p class="mini-row__main">' + esc(h.fromName || '—') + ' → ' + esc(h.toName || '—') + '</p><p class="mini-row__sub">' + E.fmtDateLong(h.date) + '</p></div></div>').join('')
+      : '<p class="py-3 text-[9.5px] text-slate-500">Aucun changement de club.</p>';
+
+    const historyPanel =
+      '<div class="panel"><div class="panel-head"><div><p class="panel-title">Parcours</p><p class="panel-sub">Vos clubs</p></div></div><div class="px-4 py-1">' + historyRows + '</div></div>';
+
+    $('#view-carriere').innerHTML =
+      banner +
+      '<div class="grid grid-cols-1 xl:grid-cols-3 gap-4">' +
+        '<div class="xl:col-span-2 space-y-4">' + identity + offersPanel + '</div>' +
+        '<div class="space-y-4">' + resignPanel + historyPanel + '</div>' +
       '</div>';
   }
 
@@ -3737,6 +3903,12 @@ let matchLiveHalfTimer = null;
   }
 
   function playDueMatch() {
+    const career = E.managerContractInfo(state);
+    if (career && career.status !== 'active') {
+      showView('carriere');
+      toast('Vous êtes sans club : choisissez d\'abord une nouvelle équipe.', 'warn');
+      return;
+    }
     const due = E.dueMatchInfo(state);
     if (!due) { toast('Aucun match à jouer pour le moment.', 'warn'); return; }
     if (due.kind === 'friendly') { playFriendlyAction(due.friendlyId); return; }
@@ -4161,7 +4333,7 @@ let matchLiveHalfTimer = null;
         '</div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Match</p><p class="panel-sub">Options de simulation</p></div></div><div class="p-4"><div class="flex items-start justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-900">Remplacements automatiques</p><p class="text-[9px] text-slate-500 mt-0.5">Le staff remplace les joueurs fatigués à la mi-temps et à la 70e minute.</p></div><button type="button" data-action="toggle-auto-subs" class="rounded-full px-3 py-1.5 text-[9.5px] font-bold ' + (state.settings && state.settings.autoSubs ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500') + '">' + (state.settings && state.settings.autoSubs ? 'Activé' : 'Désactivé') + '</button></div></div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Nouvelle carrière</p><p class="panel-sub">Cette action efface la partie en cours</p></div></div><div class="p-4"><p class="text-[10px] text-slate-500">Commencez avec un autre club ou un autre manager. La sauvegarde actuelle sera supprimée définitivement.</p><button type="button" data-action="reset-game" class="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-2 text-[10.5px] font-bold text-white"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Recommencer une carrière</button></div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261280</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261282</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
       '</div>';
   }
 
@@ -5512,6 +5684,58 @@ let matchLiveHalfTimer = null;
     refreshIcons();
   }
 
+  /* ── Prêt bancaire ──────────────────────────────────────── */
+  function openBankLoan() {
+    const limit = E.loanLimit(state);
+    if (!(limit > 0)) { toast('Votre club n\'a pas de capacité d\'emprunt.', 'warn'); return; }
+    if (!loanDraft) loanDraft = { amount: Math.round(limit / 2 / 100000) * 100000, months: 12 };
+    loanDraft.amount = Math.max(100000, Math.min(limit, Math.round(loanDraft.amount / 100000) * 100000));
+    loanDraft.months = Math.max(3, Math.min(24, Math.round(loanDraft.months / 3) * 3));
+    renderBankLoanModal();
+    showModal('bank-loan-modal');
+  }
+
+  function renderBankLoanModal() {
+    const limit = E.loanLimit(state);
+    const draft = loanDraft || { amount: limit / 2, months: 12 };
+    const interest = E.loanInterestRate(draft.amount, draft.months, limit);
+    const monthly = E.loanMonthlyPayment(draft.amount, interest, draft.months);
+    const total = Math.round(draft.amount * (1 + interest));
+    const row = (label, value, decAction, incAction, sub) =>
+      '<div class="rounded-xl border border-slate-200 p-3">' +
+        '<p class="text-[7.5px] font-bold uppercase tracking-[.14em] text-slate-400 text-center">' + label + '</p>' +
+        '<div class="mt-1 flex items-center justify-between gap-2">' +
+          '<button type="button" data-action="' + decAction + '" class="w-8 h-8 rounded-lg border border-slate-200 text-slate-600 font-bold hover:bg-slate-50">−</button>' +
+          '<div class="text-center"><p class="text-[15px] font-bold text-slate-900 leading-none tabular-nums">' + value + '</p>' + (sub ? '<p class="text-[7.5px] text-slate-400 mt-1">' + sub + '</p>' : '') + '</div>' +
+          '<button type="button" data-action="' + incAction + '" class="w-8 h-8 rounded-lg border border-slate-200 text-slate-600 font-bold hover:bg-slate-50">+</button>' +
+        '</div>' +
+      '</div>';
+
+    $('#bank-loan-card').innerHTML =
+      '<div class="p-4">' +
+        '<div class="flex items-start justify-between gap-2"><div><p class="text-[8px] font-bold uppercase tracking-[.16em] text-slate-400">Banque du club</p><h3 class="text-[17px] font-bold text-slate-900 mt-0.5">Prêt bancaire</h3></div>' +
+          '<button type="button" data-action="bank-loan-close" class="w-8 h-8 rounded-lg bg-slate-100 text-slate-500 hover:bg-slate-200">✕</button></div>' +
+        '<p class="mt-1 text-[9.5px] text-slate-500">Capacité maximale : <b class="text-slate-800">' + money(limit) + '</b></p>' +
+        '<div class="mt-3 grid grid-cols-2 gap-2">' +
+          row('Montant', money(draft.amount), 'bank-loan-amount-dec', 'bank-loan-amount-inc', Math.round(draft.amount / Math.max(1, limit) * 100) + ' % du plafond') +
+          row('Durée', draft.months + ' mois', 'bank-loan-term-dec', 'bank-loan-term-inc', 'de 3 à 24 mois') +
+        '</div>' +
+        '<div class="mt-3 rounded-xl bg-slate-900 p-3 text-white">' +
+          '<div class="flex items-center justify-between"><div><p class="text-[7.5px] font-bold uppercase tracking-[.14em] text-slate-400">Taux d\'intérêt</p><p class="text-[18px] font-bold leading-none mt-0.5">' + (Math.round(interest * 1000) / 10).toFixed(1).replace('.', ',') + ' %</p></div>' +
+            '<div class="text-right"><p class="text-[7.5px] font-bold uppercase tracking-[.14em] text-slate-400">Mensualité</p><p class="text-[18px] font-bold leading-none mt-0.5">' + money(monthly) + '</p></div></div>' +
+          '<div class="mt-2 flex items-center justify-between text-[9px] text-slate-300"><span>Total à rembourser</span><span class="font-bold text-white">' + money(total) + '</span></div>' +
+        '</div>' +
+        '<button type="button" data-action="bank-loan-take" class="mt-3 w-full rounded-xl bg-amber-500 hover:bg-amber-400 px-4 py-3 text-[11px] font-bold text-slate-900">Signer le prêt</button>' +
+        '<p class="mt-2 text-[8px] text-slate-400 text-center">La mensualité est prélevée chaque mois. Vous pouvez rembourser par anticipation à tout moment.</p>' +
+      '</div>';
+    refreshIcons();
+  }
+
+  function bankLoanStep() {
+    const limit = E.loanLimit(state);
+    return Math.max(100000, Math.round(limit / 10 / 100000) * 100000);
+  }
+
   /* ── Après-match ────────────────────────────────────────── */
   function openPostMatch() {
     const d = postMatchData;
@@ -6304,6 +6528,11 @@ let matchLiveHalfTimer = null;
           }
           case 'new-season':
             if (state.promotionPending) { toast('Jouez d\'abord les barrages de promotion.', 'warn'); renderCurrent(); return; }
+            if (E.managerContractInfo(state) && E.managerContractInfo(state).status !== 'active') {
+              showView('carriere');
+              toast('Choisissez d\'abord un nouveau club.', 'warn');
+              return;
+            }
             if (E.academyOveragePlayers(state).length) {
               clubTab = 'academie';
               showView('club');
@@ -6312,8 +6541,92 @@ let matchLiveHalfTimer = null;
             }
             if (openLoanOptions()) return;
             E.newSeason(state); E.save(state); renderCurrent(); toast('Nouvelle saison lancée !'); return;
+          case 'accept-offer': {
+            const offerId = actionEl.dataset.id;
+            withBusy('Signature en cours…', () => {
+              const out = E.acceptManagerOffer(state, offerId);
+              if (out.error) { toast(out.error, 'warn'); return; }
+              E.save(state);
+              renderCurrent();
+              toast(out.renewed ? 'Contrat prolongé jusqu\'en ' + E.managerContractInfo(state).endSeason + '.' : 'Bienvenue à ' + out.clubName + ' !');
+              showView('accueil');
+            });
+            return;
+          }
+          case 'resign-manager': {
+            const blocker = E.resignBlocker(state);
+            if (blocker) { toast(blocker, 'warn'); return; }
+            askConfirm('Démissionner ?', 'Vous quitterez votre club immédiatement. Votre agent vous proposera des offres d\'autres clubs.',
+              'Démissionner', () => {
+                withBusy('Démission…', () => {
+                  const out = E.resignManager(state);
+                  if (out.error) { toast(out.error, 'warn'); return; }
+                  E.save(state);
+                  renderCurrent();
+                  showView('carriere');
+                  toast('Vous avez démissionné. Étudiez les offres reçues.');
+                });
+              });
+            return;
+          }
           case 'loan-options-close': hideModal('loan-options-modal'); return;
           case 'confirm-loan-options': submitLoanOptions(); return;
+          case 'open-bank-loan': openBankLoan(); return;
+          case 'bank-loan-close': hideModal('bank-loan-modal'); loanDraft = null; return;
+          case 'bank-loan-amount-dec': {
+            if (!loanDraft) return;
+            loanDraft.amount = Math.max(0, loanDraft.amount - bankLoanStep());
+            renderBankLoanModal();
+            return;
+          }
+          case 'bank-loan-amount-inc': {
+            if (!loanDraft) return;
+            const limit = E.loanLimit(state);
+            loanDraft.amount = Math.min(limit, loanDraft.amount + bankLoanStep());
+            renderBankLoanModal();
+            return;
+          }
+          case 'bank-loan-term-dec': {
+            if (!loanDraft) return;
+            loanDraft.months = Math.max(3, loanDraft.months - 3);
+            renderBankLoanModal();
+            return;
+          }
+          case 'bank-loan-term-inc': {
+            if (!loanDraft) return;
+            loanDraft.months = Math.min(24, loanDraft.months + 3);
+            renderBankLoanModal();
+            return;
+          }
+          case 'bank-loan-take': {
+            if (!loanDraft) return;
+            const out = E.takeBankLoan(state, loanDraft.amount, loanDraft.months);
+            if (out.error) { toast(out.error, 'warn'); return; }
+            hideModal('bank-loan-modal');
+            loanDraft = null;
+            E.save(state);
+            renderCurrent();
+            toast('Prêt de ' + money(out.loan.amount) + ' accordé.');
+            return;
+          }
+          case 'repay-bank-loan': {
+            const loan = E.ensureBankLoan(state);
+            if (!loan) { toast('Aucun prêt en cours.', 'warn'); return; }
+            const remaining = E.loanRemaining(loan);
+            if (Number(state.budget) < remaining) {
+              toast('Trésorerie insuffisante : ' + money(remaining) + ' à rembourser.', 'warn');
+              return;
+            }
+            askConfirm('Rembourser le prêt ?', 'Vous allez payer ' + money(remaining) + ' pour solder le prêt bancaire.',
+              'Rembourser', () => {
+                const res = E.repayBankLoan(state);
+                if (res.error) { toast(res.error, 'warn'); return; }
+                E.save(state);
+                renderCurrent();
+                toast('Prêt soldé : ' + money(res.paid) + '.');
+              });
+            return;
+          }
           case 'save-now': save(); toast('Partie sauvegardée.'); return;
           case 'toggle-auto-subs':
             state.settings = state.settings || { autoSubs: false };

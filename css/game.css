@@ -998,3 +998,17 @@ input[type="range"].efm-range::-moz-range-thumb {
 }
 
 .bar--blue > span { background: #3b82f6; }
+
+.busy-spin {
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  border-top-color: #fbbf24;
+  animation: busy-spin 0.7s linear infinite;
+  display: inline-block;
+}
+
+@keyframes busy-spin {
+  to { transform: rotate(360deg); }
+}
