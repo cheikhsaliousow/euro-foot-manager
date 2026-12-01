@@ -1071,7 +1071,7 @@ let matchLiveHalfTimer = null;
   let marketName = '';
   let marketClub = 'all';
   let marketSort = 'ovr';
-  let marketSource = 'local';
+  let marketSource = 'world';
   let worldRows = [];
   let worldLoading = false;
   const SCOUT_DATA_SRC = 'js/data-footlord-all.js?v=20261208';
@@ -2121,8 +2121,8 @@ let matchLiveHalfTimer = null;
   function transferSourceTabs(localCount) {
     const worldCount = scoutIndex ? scoutIndex.total : 45622;
     return '<div class="euro-tabs mb-3">' +
-      '<button type="button" data-action="market-source" data-source="local" class="euro-tab ' + (marketSource === 'local' ? 'is-on' : '') + '">Marché local · ' + localCount + '</button>' +
-      '<button type="button" data-action="market-source" data-source="world" class="euro-tab ' + (marketSource === 'world' ? 'is-on' : '') + '">Marché mondial · ' + worldCount.toLocaleString('fr-FR') + '</button>' +
+      '<button type="button" data-action="market-source" data-source="world" class="euro-tab ' + (marketSource === 'world' ? 'is-on' : '') + '">Tous les joueurs · ' + worldCount.toLocaleString('fr-FR') + '</button>' +
+      '<button type="button" data-action="market-source" data-source="local" class="euro-tab ' + (marketSource === 'local' ? 'is-on' : '') + '">Mon pays · ' + localCount + '</button>' +
       '</div>';
   }
 
@@ -5157,6 +5157,7 @@ let matchLiveHalfTimer = null;
   }
 
   function startGame() {
+    marketSource = 'world';
     if (state) {
       selectedLeagueId = state.leagueId || selectedLeagueId;
       D.setActiveLeague(selectedLeagueId);

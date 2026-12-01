@@ -346,6 +346,17 @@ La fiche reprend les informations FootLord :
   liste des prêts / offres bloquées) et les trois interrupteurs ;
 - statistiques de la saison et rappel valeur / salaire / contrat / forme.
 
+### Tous les joueurs, quel que soit le championnat
+
+Le marché s’ouvre désormais sur **Tous les joueurs** (45 622 profils
+FootLord), pas seulement sur le pays du club choisi. Un club africain voit
+donc les joueurs européens, sud-américains ou asiatiques, et peut les acheter
+si son budget et sa masse salariale le permettent. L’onglet **Mon pays** reste
+disponible pour le marché domestique.
+
+Un joueur du marché mondial est ajouté à la partie au moment où l’offre est
+ouverte, puis rejoint l’effectif si le transfert est accepté.
+
 ### Cadence des offres IA
 
 Les offres n’arrivent plus uniquement à l’ouverture du mercato. Tous les 5

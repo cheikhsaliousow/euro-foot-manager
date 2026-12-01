@@ -3129,6 +3129,7 @@
     const pool = state.players.filter(p =>
       p &&
       p.clubId !== state.clubId &&
+      p.clubId !== '__scout__' &&
       String(p.clubId).indexOf('nt-') !== 0 &&
       !p.marketOnly &&
       !p.loanFrom &&
