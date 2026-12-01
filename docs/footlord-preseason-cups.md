@@ -26,6 +26,7 @@ puis de remplacer l’adversaire prévu.
 - adversaires proches du niveau du club ;
 - alternance domicile / extérieur ;
 - panneau **Matchs amicaux** sur l’accueil ;
+- bouton **Changer d’adversaire** disponible avant le match ;
 - bouton **Jouer l’amical** quand la date est atteinte ;
 - événements visibles dans le calendrier ;
 - match joué dans l’écran de match classique ;

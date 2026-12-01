@@ -460,6 +460,7 @@ let matchLiveHalfTimer = null;
               (ready
                 ? '<button type="button" data-action="play-friendly" data-id="' + f.id + '" class="mt-2 w-full rounded-lg bg-slate-900 px-2 py-1.5 text-[8.5px] font-bold text-white">Jouer l\'amical</button>'
                 : '<p class="mt-2 text-[8px] font-semibold text-slate-500">J-' + Math.max(0, days) + '</p>') +
+              '<button type="button" data-action="reroll-friendly" data-id="' + f.id + '" class="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1 text-[7.5px] font-semibold text-slate-500">Changer d\'adversaire</button>' +
             '</div>';
           }).join('') +
         '</div></div>'
@@ -4160,7 +4161,7 @@ let matchLiveHalfTimer = null;
         '</div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Match</p><p class="panel-sub">Options de simulation</p></div></div><div class="p-4"><div class="flex items-start justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-900">Remplacements automatiques</p><p class="text-[9px] text-slate-500 mt-0.5">Le staff remplace les joueurs fatigués à la mi-temps et à la 70e minute.</p></div><button type="button" data-action="toggle-auto-subs" class="rounded-full px-3 py-1.5 text-[9.5px] font-bold ' + (state.settings && state.settings.autoSubs ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500') + '">' + (state.settings && state.settings.autoSubs ? 'Activé' : 'Désactivé') + '</button></div></div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Nouvelle carrière</p><p class="panel-sub">Cette action efface la partie en cours</p></div></div><div class="p-4"><p class="text-[10px] text-slate-500">Commencez avec un autre club ou un autre manager. La sauvegarde actuelle sera supprimée définitivement.</p><button type="button" data-action="reset-game" class="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-2 text-[10.5px] font-bold text-white"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Recommencer une carrière</button></div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261279</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261280</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
       '</div>';
   }
 
@@ -6101,6 +6102,12 @@ let matchLiveHalfTimer = null;
           case 'play-match': playMatch(); return;
           case 'play-due-match': playDueMatch(); return;
           case 'play-friendly': playFriendlyAction(actionEl.dataset.id); return;
+          case 'reroll-friendly': {
+            const out = E.rerollFriendly(state, actionEl.dataset.id);
+            if (out.error) toast(out.error, 'warn');
+            else { save(); renderCurrent(); toast('Adversaire changé : ' + out.opponent.name + '.'); }
+            return;
+          }
           case 'play-cup': playCupRoundAction(actionEl.dataset.id); return;
           case 'play-europe': playEuropeRoundAction(); return;
           case 'monde-tab': mondeTab = actionEl.dataset.tab; mondeGroup = 'user'; renderCurrent(); return;

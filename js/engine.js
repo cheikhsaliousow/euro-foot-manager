@@ -7138,6 +7138,28 @@
     state.friendliesSeason = state.season;
   }
 
+  function rerollFriendly(state, id) {
+    ensurePreseasonFriendlies(state);
+    const f = (state.friendlies || []).find(x => x.id === id);
+    if (!f) return { error: 'Match amical introuvable.' };
+    if (f.played) return { error: 'Ce match amical est déjà joué.' };
+    const club = clubOf(state);
+    const currentOpp = f.home === state.clubId ? f.away : f.home;
+    const pool = D.CLUBS
+      .filter(c => c.id !== state.clubId && c.id !== currentOpp)
+      .sort((a, b) => Math.abs((a.rating || 60) - (club.rating || 60)) - Math.abs((b.rating || 60) - (club.rating || 60)))
+      .slice(0, 24);
+    const opp = pool[Math.floor(Math.random() * pool.length)];
+    if (!opp) return { error: 'Aucun adversaire disponible.' };
+    if (f.home === state.clubId) f.away = opp.id;
+    else f.home = opp.id;
+    f.played = false;
+    f.hg = 0;
+    f.ag = 0;
+    state.updatedAt = Date.now();
+    return { ok: true, friendly: f, opponent: opp };
+  }
+
   function playFriendly(state, id) {
     ensurePreseasonFriendlies(state);
     const f = (state.friendlies || []).find(x => x.id === id);
@@ -7563,7 +7585,7 @@
     newGame, seasonLabel, objectiveFor, computeAwards, applyCallups, developPlayers, youthIntake, createAllCups, cupMetaFor, cupUserTieFor, simulateCups,
     processRetirements, academyOverage, academyOveragePlayers, applyPromotionRelegation, divisionIds, divisionClubs, promotionTiers, playPromotionPlayoffRound, createUserPromotionPlayoff, nationalSquadFor,
     ensureCalendar, todayISO, fmtDateLong, fmtDateShort, parseISO, isoOf, addDays, daysBetween,
-    leagueDue, dueMatchInfo, nextStopDate, ensurePreseasonFriendlies, playFriendly, advanceTo,
+    leagueDue, dueMatchInfo, nextStopDate, ensurePreseasonFriendlies, playFriendly, rerollFriendly, advanceTo,
     calendarEvents, nextEvent, mercatoInfo, isMercatoOpen, touchDate, createNations, ensureNations, createEuro, createWorldCup, euroGroupTable, wcGroupTable, euroMeta, worldCupMeta, playEuroRound, playWorldCupRound, createContinental, playAfconRound, playCopaRound, playAsianRound, afconGroupTable, copaGroupTable, asianGroupTable, afconMeta, copaMeta, asianMeta, createCup, cupCurrentMeta, cupUserTie, playCupRound, createEurope, createEuropa, europeTable, europeMeta, europeUserMatch, playEuropeRound, europaTable, europaMeta, europaUserMatch, playEuropaRound, superCupInfo, playSuperCup,
     CLUB_CONTINENTALS, clubContinentalMetaFor, clubContinentalUserTie, playClubContinental, continentalGroupRows, continentalGroupOfUser,
     playerById, squadOf, academyPlayers, promoteAcademy, releaseAcademy, clubOf, lineupPlayers, autoLineup, formationOf,
