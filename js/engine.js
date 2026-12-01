@@ -200,6 +200,7 @@
     initUserAcademy(state);
     ensurePreseasonFriendlies(state);
     ensureManagerCareer(state);
+    ensureInjuryFields(state);
     processOffers(state);
 
     addNews(state, 'Bienvenue sur le banc !',
@@ -1226,7 +1227,7 @@
       else if (posRank > 0) score += Math.max(2, 6 - (posRank - 1) * 2);
       else if (p.posCat === slotCat) score -= 5;
       else score -= 30;
-      if (p.injury > 0) score -= 250;
+      if (isInjured(state, p)) score -= 250;
       if (p.called > 0) score -= 250;
       if (p.fitness < 55) score -= 10;
       if (score > bestScore) { bestScore = score; best = p; }
@@ -1251,7 +1252,7 @@
       if (!p) return -1e9;
       let score = ratingFor(p, role);
       score += (p.form || 60) * 0.05 + (p.fitness || 90) * 0.02;
-      if (p.injury > 0) score -= 250;
+      if (isInjured(state, p)) score -= 250;
       if (p.called > 0) score -= 250;
       return score;
     };
@@ -1328,7 +1329,7 @@
   function autoBench(state, count) {
     const size = count || 7;
     const lineup = new Set((state.lineup || []).filter(Boolean));
-    const squad = squadOf(state).filter(p => !lineup.has(p.id) && !p.injury);
+    const squad = squadOf(state).filter(p => !lineup.has(p.id) && !isInjured(state, p));
     const picks = [];
     const gk = squad.find(p => p.pos === 'GK');
     if (gk) picks.push(gk.id);
@@ -1363,7 +1364,8 @@
     const seen = new Set();
     const lineup = [];
     (state.lineup || []).forEach(id => {
-      if (valid.has(id) && !seen.has(id)) { seen.add(id); lineup.push(id); }
+      const p = playerById(state, id);
+      if (valid.has(id) && p && !isInjured(state, p) && !seen.has(id)) { seen.add(id); lineup.push(id); }
     });
     if (lineup.length < 11) {
       autoLineup(state).forEach(id => {
@@ -2884,12 +2886,8 @@
           teamValue,
           oppValue
         });
-        if (Math.random() < 0.055 * (1 - injuryResistance / 100)) {
-          const severity = 1 + Math.floor(Math.random() * 3);
-          p.injury = Math.max(1, Math.round(severity * (1 - injuryRecovery / 200)));
-          result.events.push({ min: 15 + Math.floor(Math.random() * 70), side: userSide, type: 'injury', playerId: p.id, playerName: p.name });
-        }
       });
+      processInjuriesForResult(state, result);
     }
 
     // Récupération des remplaçants
@@ -2898,11 +2896,8 @@
         p.fitness = clamp(p.fitness + 7 + Math.floor(fitnessMaintenance / 4), 30, 100);
         p.form = clamp(p.form + 1, 20, 96);
       }
-      if (p.injury > 0) {
-        const extra = Math.random() < injuryRecovery / 100 ? 1 : 0;
-        p.injury = Math.max(0, p.injury - 1 - extra);
-      }
     });
+    tickInjuries(state);
 
     (result.events || []).sort((a, b) => a.min - b.min);
     const score = gf + '-' + ga;
@@ -3251,7 +3246,7 @@
         if (p.seasonHistory.length > 18) p.seasonHistory = p.seasonHistory.slice(-18);
       }
       p.apps = 0; p.goals = 0; p.assists = 0; p.ratingSum = 0;
-      p.fitness = 92; p.injury = 0; p.form = 60;
+      p.fitness = 92; p.injured = 0; p.injury = ''; p.injuryEnd = ''; p.injuryType = ''; p.form = 60;
     });
   }
 
@@ -4462,7 +4457,7 @@
     const trainingBoost = 1 + clamp(Number(trainingBenefits.first_training_general) || 0, 0, 100) / 200;
     const formGain = (intensity === 'intense' ? 5 : intensity === 'leger' ? 2 : 3) * trainingBoost;
     const fatigue = intensity === 'intense' ? 10 : intensity === 'leger' ? 4 : 7;
-    const squad = squadOf(state).filter(p => p.injury === 0);
+    const squad = squadOf(state).filter(p => !isInjured(state, p));
     if (!squad.length) return { error: 'Aucun joueur disponible à l\'entraînement.' };
 
     const source = focus === 'gardiens' ? squad.filter(p => p.pos === 'GK') : squad;
@@ -4486,7 +4481,7 @@
     Object.keys(plans).forEach(pid => {
       const p = playerById(state, pid);
       const spec = INDIVIDUAL_FOCUS[plans[pid]];
-      if (!p || !spec || p.injury > 0) return;
+      if (!p || !spec || isInjured(state, p)) return;
       if (spec === INDIVIDUAL_FOCUS.gardien && p.pos !== 'GK') return;
       p.form = clamp((Number(p.form) || 60) + 2, 20, 96);
       p.morale = clamp((Number(p.morale) || 65) + 1, 20, 99);
@@ -4495,7 +4490,7 @@
 
     let academyImproved = 0;
     academyPlayers(state).forEach(p => {
-      if (p.injury > 0) return;
+      if (isInjured(state, p)) return;
       p.form = clamp((Number(p.form) || 60) + 2, 20, 96);
       p.morale = clamp((Number(p.morale) || 65) + 1, 20, 99);
       academyImproved++;
@@ -4689,6 +4684,7 @@
       ensurePreseasonFriendlies(s);
       ensureManagerCareer(s);
       ensureBankLoan(s);
+      ensureInjuryFields(s);
       if (!s.training) s.training = { focus: 'attaque', intensity: 'normal', usedRound: -1, sessions: 0, plans: {} };
       if (!s.training.plans) s.training.plans = {};
       if (!s.facilities) s.facilities = { stade: 1, entrainement: 1, formation: 1, medical: 1 };
@@ -5013,6 +5009,7 @@
     const userResult = !auto && cup.manual
       ? (results.find(r => r.homeId === state.clubId || r.awayId === state.clubId) || null)
       : null;
+    if (userResult && userResult.result) processInjuriesForResult(state, userResult.result);
     if (userResult && userResult.winner !== state.clubId) cup.userOut = true;
 
     cup.history.push({
@@ -6351,6 +6348,7 @@
       });
       comp.results.push(...results.map(r => ({ home: r.home, away: r.away, hg: r.hg, ag: r.ag })));
       const userResult = results.find(r => r.home === state.clubId || r.away === state.clubId) || null;
+      if (userResult && userResult.result) processInjuriesForResult(state, userResult.result);
       const played = comp.matchday + 1;
       comp.matchday += 1;
       if (comp.matchday >= 8) buildCompPlayoff(state, comp);
@@ -6390,6 +6388,7 @@
     });
 
     const userTie = k.ties.find(t => t.a === state.clubId || t.b === state.clubId) || null;
+    if (userTie && userTie.lastResult) processInjuriesForResult(state, userTie.lastResult);
     if (userTie && userTie.winner !== state.clubId) comp.userOut = true;
     if (userTie && userTie.winner === state.clubId) {
       addNews(state, k.label + ' de ' + comp.name, 'Votre équipe passe le tour.', 'good');
@@ -6427,6 +6426,7 @@
     const home = info.uclWinner;
     const away = info.uelWinner;
     const res = simulateMatch(state, home, away);
+    processInjuriesForResult(state, res);
     let winner = null;
     let pens = false;
     if (res.hg > res.ag) winner = home;
@@ -6790,6 +6790,7 @@
         });
       });
       comp.matchday = matchday + 1;
+      if (userTie && userTie.result && !auto) processInjuriesForResult(state, userTie.result);
       const cal = ensureCalendar(state).clubContinental || {};
       const conf = cal[kind] || {};
       const date = (conf.groups || [])[matchday];
@@ -6827,6 +6828,7 @@
       }
     });
     const userTie = ties.find(t => t.a === state.clubId || t.b === state.clubId) || null;
+    if (!auto && userTie && userTie.lastResult) processInjuriesForResult(state, userTie.lastResult);
     if (!auto && userTie && userTie.winner !== state.clubId) comp.userOut = true;
     if (!auto && userTie && userTie.winner === state.clubId) addNews(state, comp.name, 'Votre équipe passe le tour.', 'good');
     comp.history.push({
@@ -7174,6 +7176,7 @@
       runMonthlyTraining(state, FL.TRAINING_INTERVAL_DAYS, trainDate);
     }
     state.lastTrainingDate = trainDate;
+    tickInjuries(state);
     checkStructureIntegrity(state);
     const cal = ensureCalendar(state);
     cal.windows.forEach(w => {
@@ -7279,6 +7282,7 @@
     const userHome = f.home === state.clubId;
     ensureLineup(state);
     const result = simulateMatch(state, f.home, f.away);
+    processInjuriesForResult(state, result);
     f.hg = result.hg;
     f.ag = result.ag;
     f.played = true;
@@ -8269,6 +8273,153 @@
     return { ok: true, paid: remaining };
   }
 
+  /* ── Blessures (FootLord) ───────────────────────────────── */
+  const INJURY_TYPES = [
+    { key: 'muscle', label: 'Élongation musculaire', min: 5, max: 14 },
+    { key: 'hamstring', label: 'Déchirure des ischio-jambiers', min: 21, max: 45 },
+    { key: 'ankle', label: 'Entorse de la cheville', min: 10, max: 28 },
+    { key: 'knee', label: 'Blessure au genou', min: 30, max: 90 },
+    { key: 'rib', label: 'Côte froissée', min: 4, max: 10 },
+    { key: 'concussion', label: 'Commotion cérébrale', min: 7, max: 14 },
+    { key: 'shoulder', label: 'Luxation de l\'épaule', min: 14, max: 35 }
+  ];
+
+  function injuryTypeOf(key) {
+    return INJURY_TYPES.find(t => t.key === key) || INJURY_TYPES[0];
+  }
+
+  function injuryLabel(p) {
+    if (!p) return '';
+    const key = p.injuryType || (String(p.injury || '').split('|')[0] || '');
+    return injuryTypeOf(key).label;
+  }
+
+  function isInjured(state, p) {
+    if (!p || Number(p.injured) !== 1 || !p.injuryEnd) return false;
+    return todayISO(state) < p.injuryEnd;
+  }
+
+  function injuryDaysLeft(state, p) {
+    if (!p || !p.injuryEnd) return 0;
+    return Math.max(0, daysBetween(todayISO(state), p.injuryEnd));
+  }
+
+  function injuryDurationText(days) {
+    const d = Math.max(0, Math.round(Number(days) || 0));
+    if (d <= 0) return 'quelques jours';
+    if (d % 30 === 0) {
+      const m = d / 30;
+      return m + ' mois';
+    }
+    if (d >= 7 && d % 7 === 0) {
+      const w = d / 7;
+      return w + ' semaine' + (w > 1 ? 's' : '');
+    }
+    return d + ' jour' + (d > 1 ? 's' : '');
+  }
+
+  function injuryText(state, p) {
+    if (!isInjured(state, p)) return 'Disponible';
+    return injuryLabel(p) + ' · ' + injuryDurationText(injuryDaysLeft(state, p));
+  }
+
+  function applyInjury(state, p, cause, recoveryPct) {
+    const type = INJURY_TYPES[Math.floor(Math.random() * INJURY_TYPES.length)];
+    let days = type.min + Math.floor(Math.random() * (type.max - type.min + 1));
+    const recovery = clamp(Number(recoveryPct) || 0, 0, 80);
+    if (recovery > 0) days = Math.max(1, Math.round(days / (1 + recovery / 100)));
+    const start = todayISO(state);
+    const end = addDays(start, days);
+    p.injured = 1;
+    p.injuryType = type.key;
+    p.injuryEnd = end;
+    p.injury = type.key + '|' + end;
+    p.injuryHistory = Array.isArray(p.injuryHistory) ? p.injuryHistory : [];
+    p.injuryHistory.push({ type: type.key, start, end, days, cause: cause || '' });
+    if (p.injuryHistory.length > 12) p.injuryHistory = p.injuryHistory.slice(-12);
+    return { label: type.label, days, type: type.key };
+  }
+
+  function tickInjuries(state) {
+    if (!state || !Array.isArray(state.players)) return 0;
+    const today = todayISO(state);
+    let healed = 0;
+    state.players.forEach(p => {
+      if (Number(p.injured) !== 1) return;
+      if (!p.injuryEnd || today >= p.injuryEnd) {
+        p.injured = 0;
+        p.injury = '';
+        p.injuryEnd = '';
+        p.injuryType = '';
+        healed += 1;
+      }
+    });
+    return healed;
+  }
+
+  function ensureInjuryFields(state) {
+    if (!state || !Array.isArray(state.players)) return;
+    const today = todayISO(state);
+    state.players.forEach(p => {
+      if (typeof p.injury === 'number') {
+        if (p.injury > 0) {
+          const days = Math.max(3, Math.round(p.injury * 7));
+          p.injured = 1;
+          p.injuryType = 'muscle';
+          p.injuryEnd = addDays(today, days);
+          p.injury = 'muscle|' + p.injuryEnd;
+        } else {
+          p.injury = '';
+          p.injured = 0;
+        }
+      }
+      if (typeof p.injured === 'undefined') p.injured = 0;
+      if (p.injury == null) p.injury = '';
+      if (!Array.isArray(p.injuryHistory)) p.injuryHistory = [];
+    });
+  }
+
+  /* Causes FootLord : faute grave (rouge) 7,2 %, faute (jaune) 1,5 %,
+     contact de jeu 0,75 % par joueur présent. La résistance des
+     installations divise les chances, la récupération raccourcit la durée. */
+  function processInjuriesForResult(state, result) {
+    if (!state || !result) return [];
+    const benefits = structureBenefitsForClub(state, state.clubId);
+    const userRes = clamp((Number(benefits.first_injury_resistance) || 0) + (Number(benefits.stadium_injury_resistance) || 0), 0, 70);
+    const userRec = clamp(Number(benefits.first_injury_recovery) || 0, 0, 40);
+    const cards = {};
+    (result.events || []).forEach(e => {
+      if ((e.type === 'yellow' || e.type === 'red') && e.playerId) {
+        cards[e.playerId] = Math.max(cards[e.playerId] || 0, e.type === 'red' ? 2 : 1);
+      }
+    });
+    const injured = [];
+    [['home', result.homeLineup], ['away', result.awayLineup]].forEach(pair => {
+      (pair[1] || []).forEach(p => {
+        if (!p || isInjured(state, p)) return;
+        const isUser = p.clubId === state.clubId;
+        const resistance = isUser ? userRes : 0;
+        const mult = 1 / (1 + resistance / 100);
+        const severity = cards[p.id] || 0;
+        const foulChance = severity === 2 ? 0.072 : severity === 1 ? 0.015 : 0;
+        const chance = (0.0075 + foulChance) * mult;
+        if (Math.random() >= chance) return;
+        const cause = severity === 2 ? 'Tacle dangereux' : severity === 1 ? 'Faute rugueuse' : 'Contact de jeu';
+        const out = applyInjury(state, p, cause, isUser ? userRec : 0);
+        if (isUser) {
+          (result.events || []).push({ min: 10 + Math.floor(Math.random() * 75), side: pair[0], type: 'injury', playerId: p.id, playerName: p.name });
+          addNews(state, 'Blessure · ' + p.name,
+            p.name + ' est blessé : ' + out.label + ', absent ' + injuryDurationText(out.days) +
+            ' (jusqu\'au ' + fmtDateLong(p.injuryEnd) + '). Cause : ' + cause.toLowerCase() + '.', 'bad');
+          const latest = state.news[0];
+          if (latest) { latest.pid = p.id; latest.injury = true; }
+        }
+        injured.push({ player: p, ...out, cause, isUser });
+      });
+    });
+    return injured;
+  }
+
   /* ── Export ─────────────────────────────────────────────── */
   window.EFM.engine = {
     ROUNDS, roundsFor, roundsOf, SAVE_KEY, TRAINING_FOCUS, FACILITIES, splitInfo, leagueFormatOf,
@@ -8301,6 +8452,8 @@
     acceptManagerOffer, switchUserClub, resignManager, resignBlocker, maybeManagerOffer,
     loanLimit, loanInterestRate, loanMonthlyPayment, ensureBankLoan, takeBankLoan,
     repayBankLoan, loanRemaining, loanTotalDue, addMonthsISO,
+    INJURY_TYPES, injuryLabel, isInjured, injuryDaysLeft, injuryDurationText, injuryText,
+    tickInjuries, ensureInjuryFields, processInjuriesForResult,
     save, load, clearSave
   };
 })();

@@ -902,7 +902,7 @@ let matchLiveHalfTimer = null;
     const totalValue = squad.reduce((a, p) => a + p.value, 0);
     const wage = E.wageBill(state);
     const wageBudget = E.ensureWageBudget(state);
-    const injuries = squad.filter(p => p.injury > 0).length;
+    const injuries = squad.filter(p => E.isInjured(state, p)).length;
     const called = squad.filter(p => p.called > 0).length;
     const loans = E.loanCount(state);
     const avgForm = squad.length ? Math.round(squad.reduce((a, p) => a + p.form, 0) / squad.length) : 0;
@@ -921,7 +921,7 @@ let matchLiveHalfTimer = null;
     const rows = filtered.map(p => {
       const isStarter = starters.has(p.id);
       return '<tr class="row-btn" data-action="open-player" data-pid="' + p.id + '" data-context="squad">' +
-        '<td><div class="flex items-center gap-2"><span class="w-5 text-[9px] font-bold text-slate-400 tabular-nums text-right">' + p.shirt + '</span><div><p class="text-[11px] font-semibold text-slate-900">' + esc(p.name) + (p.injury ? ' <i data-lucide="cross" class="inline w-3 h-3 text-rose-500"></i>' : '') + (p.called ? ' <span class="sel-tag">Sél.</span>' : '') + (p.loanFrom ? ' <span class="sel-tag">Prêt</span>' : '') + (p.blockOffers ? ' <span class="sel-tag">BLOQUÉ</span>' : p.transferListed ? ' <span class="sel-tag">LISTÉ</span>' : p.loanListed ? ' <span class="sel-tag">PRÊT</span>' : '') + (p.id === state.captain ? ' <span class="sel-tag">CAP</span>' : '') + (p.youth ? ' <span class="sel-tag">JEUNE</span>' : '') + '</p><p class="text-[8.5px] text-slate-400 flex items-center gap-1">' + natLabel(p.nat) + '<span>·</span><span>' + D.ROLE_NAMES[p.pos] + '</span>' + (p.age <= 21 ? '<span>·</span><span>POT ' + p.potential + '</span>' : '') + '</p></div></div></td>' +
+        '<td><div class="flex items-center gap-2"><span class="w-5 text-[9px] font-bold text-slate-400 tabular-nums text-right">' + p.shirt + '</span><div><p class="text-[11px] font-semibold text-slate-900">' + esc(p.name) + (E.isInjured(state, p) ? ' <i data-lucide="cross" class="inline w-3 h-3 text-rose-500"></i>' : '') + (p.called ? ' <span class="sel-tag">Sél.</span>' : '') + (p.loanFrom ? ' <span class="sel-tag">Prêt</span>' : '') + (p.blockOffers ? ' <span class="sel-tag">BLOQUÉ</span>' : p.transferListed ? ' <span class="sel-tag">LISTÉ</span>' : p.loanListed ? ' <span class="sel-tag">PRÊT</span>' : '') + (p.id === state.captain ? ' <span class="sel-tag">CAP</span>' : '') + (p.youth ? ' <span class="sel-tag">JEUNE</span>' : '') + '</p><p class="text-[8.5px] text-slate-400 flex items-center gap-1">' + natLabel(p.nat) + '<span>·</span><span>' + D.ROLE_NAMES[p.pos] + '</span>' + (p.age <= 21 ? '<span>·</span><span>POT ' + p.potential + '</span>' : '') + '</p></div></div></td>' +
         '<td>' + posBadge(p.pos) + '</td>' +
         '<td class="num">' + p.age + '</td>' +
         '<td class="ctr">' + ovrBadge(p.overall) + '</td>' +
@@ -929,7 +929,7 @@ let matchLiveHalfTimer = null;
         '<td class="ctr">' + bar(p.fitness, p.fitness >= 75 ? 'bar--emerald' : p.fitness >= 55 ? 'bar--amber' : 'bar--rose') + '</td>' +
         '<td class="num whitespace-nowrap">' + money(p.value) + '</td>' +
         '<td class="num whitespace-nowrap text-[9.5px] text-slate-500">' + money(p.wage) + '/sem<div class="text-[8px] text-slate-400">contrat ' + p.contract + ' an' + (p.contract > 1 ? 's' : '') + '</div></td>' +
-        '<td class="ctr">' + (p.injury ? '<span class="text-[8px] font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-full px-1.5 py-0.5">BLESSÉ</span>' : p.called ? '<span class="text-[8px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-full px-1.5 py-0.5">SÉLECTION</span>' : isStarter ? '<span class="text-[8px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-1.5 py-0.5">TITULAIRE</span>' : '<span class="text-[8px] font-bold text-slate-500 bg-slate-100 border border-slate-200 rounded-full px-1.5 py-0.5">BANC</span>') + '</td>' +
+        '<td class="ctr">' + (E.isInjured(state, p) ? '<span class="text-[8px] font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-full px-1.5 py-0.5">BLESSÉ · ' + E.injuryDurationText(E.injuryDaysLeft(state, p)) + '</span>' : p.called ? '<span class="text-[8px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-full px-1.5 py-0.5">SÉLECTION</span>' : isStarter ? '<span class="text-[8px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-1.5 py-0.5">TITULAIRE</span>' : '<span class="text-[8px] font-bold text-slate-500 bg-slate-100 border border-slate-200 rounded-full px-1.5 py-0.5">BANC</span>') + '</td>' +
       '</tr>';
     }).join('');
 
@@ -992,7 +992,7 @@ let matchLiveHalfTimer = null;
     const players = E.lineupPlayers(state);
     const starters = players.filter(Boolean);
     const benchIds = Array.isArray(state.bench) && state.bench.length ? state.bench : E.autoBench(state, 7);
-    const bench = benchIds.map(id => E.playerById(state, id)).filter(p => p && !state.lineup.includes(p.id) && p.injury === 0).slice(0, 7);
+    const bench = benchIds.map(id => E.playerById(state, id)).filter(p => p && !state.lineup.includes(p.id) && !E.isInjured(state, p)).slice(0, 7);
     const captain = E.playerById(state, state.captain);
     const avg = starters.length ? Math.round(starters.reduce((a, p) => a + p.overall, 0) / starters.length) : 0;
     const fit = starters.length ? Math.round(starters.reduce((a, p) => a + p.fitness, 0) / starters.length) : 0;
@@ -2839,7 +2839,8 @@ let matchLiveHalfTimer = null;
         tone: n.tone,
         type,
         sector: type.label,
-        newsId: n.id
+        newsId: n.id,
+        pid: n.pid || null
       };
     });
     const transferMessages = transferMailMessages();
@@ -3045,6 +3046,7 @@ let matchLiveHalfTimer = null;
               '<span class="mail-senderrow__sector">' + esc(m.type.label) + '</span>' +
             '</div>' +
             '<div class="mail-body"><p>' + esc(m.body || '') + '</p></div>' +
+            (m.pid ? '<div class="mail-decision"><div class="mail-decision__buttons"><button type="button" class="mail-btn mail-btn--primary" data-action="open-player" data-pid="' + m.pid + '" data-context="squad"><i data-lucide="user-round"></i> Voir le joueur</button></div></div>' : '') +
           '</div></div></section>';
       }
       const offer = (state.sponsorOffers || []).find(o => o.id === m.offerId);
@@ -3295,7 +3297,7 @@ let matchLiveHalfTimer = null;
 
     const intensities = [['leger', 'Léger', 'Récupération'], ['normal', 'Normal', 'Progression'], ['intense', 'Intense', 'Risque de fatigue']];
 
-    const conditionRows = squad.slice(0, 12).map(p => '<div class="flex items-center gap-2 py-1.5 border-b border-slate-100 last:border-0">' + ovrBadge(p.overall) + '<div class="min-w-0 flex-1"><div class="flex items-center justify-between gap-2"><p class="text-[10px] font-semibold text-slate-800 truncate">' + esc(p.name) + '</p><span class="text-[9px] font-bold tabular-nums ' + (p.fitness >= 75 ? 'text-emerald-600' : p.fitness >= 55 ? 'text-amber-600' : 'text-rose-600') + '">' + p.fitness + '%</span></div><div class="mt-1">' + bar(p.fitness, p.fitness >= 75 ? 'bar--emerald' : p.fitness >= 55 ? 'bar--amber' : 'bar--rose') + '</div></div>' + (p.injury ? '<span class="text-[7.5px] font-bold text-rose-600">BLESSÉ</span>' : '') + '</div>').join('');
+    const conditionRows = squad.slice(0, 12).map(p => '<div class="flex items-center gap-2 py-1.5 border-b border-slate-100 last:border-0">' + ovrBadge(p.overall) + '<div class="min-w-0 flex-1"><div class="flex items-center justify-between gap-2"><p class="text-[10px] font-semibold text-slate-800 truncate">' + esc(p.name) + '</p><span class="text-[9px] font-bold tabular-nums ' + (p.fitness >= 75 ? 'text-emerald-600' : p.fitness >= 55 ? 'text-amber-600' : 'text-rose-600') + '">' + p.fitness + '%</span></div><div class="mt-1">' + bar(p.fitness, p.fitness >= 75 ? 'bar--emerald' : p.fitness >= 55 ? 'bar--amber' : 'bar--rose') + '</div></div>' + (E.isInjured(state, p) ? '<span class="text-[7.5px] font-bold text-rose-600">BLESSÉ · ' + E.injuryDurationText(E.injuryDaysLeft(state, p)) + '</span>' : '') + '</div>').join('');
 
     const planFocuses = [['none', 'Aucun']].concat(Object.keys(E.INDIVIDUAL_FOCUS).map(key => [key, E.INDIVIDUAL_FOCUS[key].label]));
     const plans = state.training.plans || {};
@@ -4537,7 +4539,7 @@ let matchLiveHalfTimer = null;
         '</div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Match</p><p class="panel-sub">Options de simulation</p></div></div><div class="p-4"><div class="flex items-start justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-900">Remplacements automatiques</p><p class="text-[9px] text-slate-500 mt-0.5">Le staff remplace les joueurs fatigués à la mi-temps et à la 70e minute.</p></div><button type="button" data-action="toggle-auto-subs" class="rounded-full px-3 py-1.5 text-[9.5px] font-bold ' + (state.settings && state.settings.autoSubs ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500') + '">' + (state.settings && state.settings.autoSubs ? 'Activé' : 'Désactivé') + '</button></div></div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Nouvelle carrière</p><p class="panel-sub">Cette action efface la partie en cours</p></div></div><div class="p-4"><p class="text-[10px] text-slate-500">Commencez avec un autre club ou un autre manager. La sauvegarde actuelle sera supprimée définitivement.</p><button type="button" data-action="reset-game" class="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-2 text-[10.5px] font-bold text-white"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Recommencer une carrière</button></div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261287</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261288</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
       '</div>';
   }
 
@@ -4663,6 +4665,22 @@ let matchLiveHalfTimer = null;
       '<div><span>Passes D.</span><b>' + (p.assists || 0) + '</b></div>' +
       '<div><span>Note moy.</span><b>' + rating + '</b></div>' +
     '</div>';
+    const injuryHistory = Array.isArray(p.injuryHistory) ? p.injuryHistory.slice(-5).reverse() : [];
+    const lastInjury = injuryHistory[0] || null;
+    const injuryBlock = '<div class="efm-profile__block"><p class="efm-profile__title">Blessures</p>' +
+      (E.isInjured(state, p)
+        ? '<div class="rounded-lg bg-rose-50 border border-rose-200 p-2.5">' +
+            '<p class="text-[11px] font-bold text-rose-700">' + esc(E.injuryLabel(p)) + '</p>' +
+            '<p class="text-[9px] text-rose-600 mt-0.5">Absent ' + esc(E.injuryDurationText(E.injuryDaysLeft(state, p))) + ' · retour le ' + E.fmtDateShort(p.injuryEnd) + '</p>' +
+            (lastInjury && lastInjury.cause ? '<p class="text-[9px] text-rose-500 mt-1">Cause : ' + esc(lastInjury.cause) + '</p>' : '') +
+          '</div>'
+        : '<p class="text-[9.5px] text-emerald-600">Aucune blessure en cours.</p>') +
+      (injuryHistory.length
+        ? '<p class="text-[8px] font-bold uppercase tracking-wider text-slate-400 mt-2 mb-1">Antécédents</p>' +
+          injuryHistory.map(h => '<div class="flex items-center justify-between py-1 border-b border-slate-100 last:border-0 text-[9px]"><span class="text-slate-600">' + E.fmtDateShort(h.start) + ' · ' + esc(E.injuryLabel({ injuryType: h.type })) + (h.cause ? ' (' + esc(h.cause) + ')' : '') + '</span><b class="text-slate-500">' + esc(E.injuryDurationText(h.days)) + '</b></div>').join('')
+        : '') +
+    '</div>';
+
     const generalSection =
       '<div class="efm-profile__foot">' +
         '<span>Valeur <b>' + money(p.value) + '</b></span>' +
@@ -4671,9 +4689,10 @@ let matchLiveHalfTimer = null;
         '<span>Forme <b>' + Math.round(p.form) + '%</b></span>' +
       '</div>' +
       statsGrid +
+      injuryBlock +
       '<div class="efm-profile__block"><p class="efm-profile__title">Situation</p>' +
         '<div class="flex flex-wrap gap-1.5 mb-2">' +
-          '<span class="chip-stat ' + (p.injury ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700') + '">' + (p.injury ? 'Blessé ' + p.injury + ' j' : 'Disponible') + '</span>' +
+          '<span class="chip-stat ' + (E.isInjured(state, p) ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700') + '">' + (E.isInjured(state, p) ? 'Blessé · ' + E.injuryDurationText(E.injuryDaysLeft(state, p)) : 'Disponible') + '</span>' +
           '<span class="chip-stat bg-slate-100 text-slate-700">' + esc(marketStatus) + '</span>' +
           '<span class="chip-stat bg-slate-100 text-slate-700">Moral ' + Math.round(p.morale) + ' %</span>' +
           '<span class="chip-stat bg-slate-100 text-slate-700">Condition ' + Math.round(p.fitness) + ' %</span>' +
@@ -4737,7 +4756,7 @@ let matchLiveHalfTimer = null;
     const formation = E.formationOf(state);
     const slot = formation.slots[index];
     if (!slot) return;
-    const squad = E.squadOf(state).filter(p => p.injury === 0);
+    const squad = E.squadOf(state).filter(p => !E.isInjured(state, p));
     const slotCat = D.POS_CAT[slot.pos[0]] || 'MIL';
     const sorted = squad.slice().sort((a, b) => {
       const score = (p) => p.overall + (slot.pos.includes(p.pos) ? 20 : p.posCat === slotCat ? 6 : -20) + p.form * 0.05;
@@ -4760,7 +4779,7 @@ let matchLiveHalfTimer = null;
   function assignSlot(index, pid) {
     const p = E.playerById(state, pid);
     if (!p || p.clubId !== state.clubId) return;
-    if (p.injury > 0) { toast('Ce joueur est blessé.', 'error'); return; }
+    if (E.isInjured(state, p)) { toast('Ce joueur est blessé.', 'error'); return; }
     const existing = state.lineup.indexOf(pid);
     const previous = state.lineup[index];
     state.lineup[index] = pid;
@@ -4777,7 +4796,7 @@ let matchLiveHalfTimer = null;
     const bench = Array.isArray(state.bench) ? state.bench : [];
     const current = bench[index];
     const pool = E.squadOf(state)
-      .filter(p => !state.lineup.includes(p.id) && p.injury === 0 && (p.id === current || bench.indexOf(p.id) < 0))
+      .filter(p => !state.lineup.includes(p.id) && !E.isInjured(state, p) && (p.id === current || bench.indexOf(p.id) < 0))
       .sort((a, b) => b.overall - a.overall);
     $('#player-modal-card').innerHTML =
       '<div class="p-5 border-b border-slate-100 flex items-start gap-3"><div class="w-10 h-10 rounded-xl bg-slate-900 text-white grid place-items-center font-bold text-[12px]">' + (index + 1) + '</div><div class="flex-1"><p class="text-[13px] font-semibold text-slate-900">Banc · place ' + (index + 1) + '</p><p class="text-[10px] text-slate-500">Choisissez un remplaçant pour cette place</p></div><button type="button" data-action="modal-close" class="w-8 h-8 rounded-full grid place-items-center hover:bg-slate-100" aria-label="Fermer"><i data-lucide="x" class="w-4 h-4 text-slate-500"></i></button></div>' +
@@ -4793,7 +4812,7 @@ let matchLiveHalfTimer = null;
 
   function assignBench(index, pid) {
     const p = E.playerById(state, pid);
-    if (!p || p.clubId !== state.clubId || state.lineup.includes(p.id) || p.injury > 0) return;
+    if (!p || p.clubId !== state.clubId || state.lineup.includes(p.id) || E.isInjured(state, p)) return;
     state.bench = Array.isArray(state.bench) ? state.bench : [];
     while (state.bench.length < 7) state.bench.push(null);
     const existing = state.bench.indexOf(pid);
