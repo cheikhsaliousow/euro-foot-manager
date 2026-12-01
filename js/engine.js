@@ -2415,6 +2415,7 @@
     const t = state.tactics;
     if (!TACTIC_STYLES.some(s => s.key === t.style)) t.style = 'equilibre';
     if (['bas', 'equilibre', 'haut'].indexOf(t.shots) < 0) t.shots = 'equilibre';
+    if (['tot', 'normal', 'tardif', 'jamais'].indexOf(t.subs) < 0) t.subs = 'normal';
     if (t.mentalityLevel == null) {
       t.mentalityLevel = t.mentality === 'offensif' ? 3 : t.mentality === 'defensif' ? 1 : 2;
     }

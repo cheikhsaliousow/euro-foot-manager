@@ -85,3 +85,24 @@ L’écran Carrière reprend les informations du manager FootLord :
 | `js/fl-academy.js` | blessure prise en compte dans la progression |
 | `js/ui.js` | écran entraînement, consignes, carrière, marché, capitaine |
 | `docs/footlord-training-tactics.md` | ce document |
+
+## 6. Stratégie de remplacements (FootLord)
+
+`dialog_tactics.gd` et `match_engine.gd` prévoient un rythme de
+remplacements :
+
+- **Tôt** : entrées dès la 46e–65e minute ;
+- **Normal** : 60e–85e minute ;
+- **Tardif** : 75e–89e minute ;
+- **Jamais** : aucun remplacement automatique.
+
+Le rythme s’adapte au score : une équipe menée fait entrer plus tôt.
+Cinq remplacements maximum, choix par poste, joueur le plus fatigué
+sorti en priorité.
+
+Dans EFM :
+
+- la stratégie se règle dans **Tactique → Remplacements** ;
+- le plan de remplacement est calculé au fil du match selon le score ;
+- « Résultat » applique aussi les remplacements restants avant la fin ;
+- le capitanat est réattribué automatiquement si le capitaine sort.

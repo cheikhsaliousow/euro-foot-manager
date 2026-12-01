@@ -1075,6 +1075,10 @@ let matchLiveHalfTimer = null;
           '<div class="seg">' +
             [['bas', 'Bas'], ['equilibre', 'Équilibré'], ['haut', 'Haut']].map(x => '<button type="button" data-action="set-tactic-shots" data-shots="' + x[0] + '" class="' + (shotsMode === x[0] ? 'is-on' : '') + '">' + x[1] + '</button>').join('') +
           '</div>' +
+          '<p class="text-[8px] font-bold uppercase tracking-[.14em] text-slate-400 pt-1">Remplacements</p>' +
+          '<div class="seg">' +
+            [['tot', 'Tôt'], ['normal', 'Normal'], ['tardif', 'Tardif'], ['jamais', 'Jamais']].map(x => '<button type="button" data-action="set-tactic-subs" data-subs="' + x[0] + '" class="' + ((state.tactics.subs || 'normal') === x[0] ? 'is-on' : '') + '">' + x[1] + '</button>').join('') +
+          '</div>' +
           '<div class="rounded-lg bg-slate-50 border border-slate-100 p-2.5 text-[9px] text-slate-600 leading-relaxed">' +
             'Impact : <b class="' + (atkPct >= 0 ? 'text-emerald-600' : 'text-rose-600') + '">' + (atkPct >= 0 ? '+' : '') + atkPct + ' %</b> en attaque · ' +
             '<b class="' + (defPct >= 0 ? 'text-emerald-600' : 'text-rose-600') + '">' + (defPct >= 0 ? '+' : '') + defPct + ' %</b> en défense · ' +
@@ -5076,7 +5080,7 @@ let matchLiveHalfTimer = null;
         '</div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Match</p><p class="panel-sub">Options de simulation</p></div></div><div class="p-4"><div class="flex items-start justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-900">Remplacements automatiques</p><p class="text-[9px] text-slate-500 mt-0.5">Le staff remplace les joueurs fatigués à la mi-temps et à la 70e minute.</p></div><button type="button" data-action="toggle-auto-subs" class="rounded-full px-3 py-1.5 text-[9.5px] font-bold ' + (state.settings && state.settings.autoSubs ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500') + '">' + (state.settings && state.settings.autoSubs ? 'Activé' : 'Désactivé') + '</button></div></div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Nouvelle carrière</p><p class="panel-sub">Cette action efface la partie en cours</p></div></div><div class="p-4"><p class="text-[10px] text-slate-500">Commencez avec un autre club ou un autre manager. La sauvegarde actuelle sera supprimée définitivement.</p><button type="button" data-action="reset-game" class="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-2 text-[10.5px] font-bold text-white"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Recommencer une carrière</button></div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261295</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261296</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
       '</div>';
   }
 
@@ -5714,6 +5718,7 @@ let matchLiveHalfTimer = null;
       .slice(0, 7);
     let selectedSubId = null;
     let subsUsed = 0;
+    let subsPlan = null;
     let activeCaptain = state.captain;
     let autoSubsDone70 = false;
 
@@ -6051,24 +6056,42 @@ let matchLiveHalfTimer = null;
     });
 
     const tryAutoSubs = () => {
-      if (!(state.settings && state.settings.autoSubs)) return;
+      const style = (state.tactics && state.tactics.subs) || 'normal';
+      if (style === 'jamais') return;
       if (finished || subsUsed >= 5 || !benchPlayers.length) return;
-      const threshold = minute >= 70 ? 76 : 74;
-      const tired = userLineup.slice()
-        .map(p => ({ p, eff: (p.fitness || 90) - Math.floor(minute / 10) }))
-        .filter(item => item.eff < threshold)
-        .sort((a, b) => a.eff - b.eff)
-        .slice(0, 2);
-      tired.forEach(item => {
-        if (subsUsed >= 5 || !benchPlayers.length) return;
-        const outP = item.p;
-        if (!userLineup.some(p => p.id === outP.id)) return;
+      if (!subsPlan) {
+        const range = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+        const diff = userHome ? (sh - sa) : (sa - sh);
+        let f;
+        let s;
+        let t;
+        if (style === 'tot') {
+          if (diff < 0) { f = range(46, 55); s = range(55, 75); t = range(70, 89); }
+          else if (diff > 0) { f = range(60, 75); s = range(70, 85); t = range(80, 89); }
+          else { f = range(50, 65); s = range(60, 80); t = range(70, 89); }
+        } else if (style === 'tardif') {
+          if (diff < 0) { f = range(75, 80); s = range(75, 85); t = range(75, 89); }
+          else if (diff > 0) { f = range(75, 89); s = range(75, 89); t = range(75, 89); }
+          else { f = range(75, 80); s = range(75, 85); t = range(75, 89); }
+        } else {
+          if (diff < 0) { f = range(60, 65); s = range(60, 75); t = range(70, 89); }
+          else if (diff > 0) { f = range(60, 75); s = range(70, 85); t = range(80, 89); }
+          else { f = range(60, 70); s = range(65, 85); t = range(70, 89); }
+        }
+        subsPlan = [f, f, s, s, t].sort((a, b) => a - b);
+      }
+      while (subsPlan.length && minute >= subsPlan[0] && subsUsed < 5 && benchPlayers.length && !finished) {
+        subsPlan.shift();
+        const outfield = userLineup.filter(p => p.pos !== 'GK');
+        const candidates = (outfield.length ? outfield : userLineup).slice().sort((a, b) => (a.fitness || 90) - (b.fitness || 90));
+        const outP = candidates[0];
+        if (!outP) break;
         let idx = benchPlayers.findIndex(p => p.posCat === outP.posCat && (outP.pos === 'GK' ? p.pos === 'GK' : p.pos !== 'GK'));
         if (idx < 0) idx = benchPlayers.findIndex(p => outP.pos === 'GK' ? p.pos === 'GK' : p.pos !== 'GK');
-        if (idx < 0) return;
+        if (idx < 0) break;
         const inP = benchPlayers[idx];
         const outIndex = userLineup.findIndex(p => p.id === outP.id);
-        if (outIndex < 0) return;
+        if (outIndex < 0) break;
         userLineup[outIndex] = inP;
         benchPlayers.splice(idx, 1);
         subsUsed += 1;
@@ -6079,8 +6102,8 @@ let matchLiveHalfTimer = null;
         E.recordSubstitutes(state, [inP.id]);
         E.save(state);
         appendLiveEvent({ min: minute, side: userSide, type: 'sub', playerName: inP.name, outName: outP.name, visible: true });
-      });
-      if (tired.length) renderLineups();
+      }
+      if (subsPlan && subsPlan.length >= 0) renderLineups();
     };
 
     const renderTactics = () => {
@@ -6375,7 +6398,7 @@ let matchLiveHalfTimer = null;
       };
     });
 
-    $('#ml-skip').onclick = finish;
+    $('#ml-skip').onclick = () => { minute = 90; tryAutoSubs(); finish(); };
 
     const quitOverlay = $('#ml-quit');
     let quitWasPaused = false;
@@ -7182,6 +7205,14 @@ let matchLiveHalfTimer = null;
             save();
             renderCurrent();
             toast('Tirs : ' + (state.tactics.shots === 'haut' ? 'haut' : state.tactics.shots === 'bas' ? 'bas' : 'équilibré') + '.');
+            return;
+          }
+          case 'set-tactic-subs': {
+            E.ensureTactics(state);
+            state.tactics.subs = actionEl.dataset.subs || 'normal';
+            save();
+            renderCurrent();
+            toast('Remplacements : ' + ({ tot: 'tôt', normal: 'normal', tardif: 'tardif', jamais: 'jamais' }[state.tactics.subs]) + '.');
             return;
           }
           case 'squad-filter': squadFilter = actionEl.dataset.filter; renderCurrent(); return;
