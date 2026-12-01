@@ -2938,7 +2938,7 @@ let matchLiveHalfTimer = null;
     const overageRows = overage.map(p =>
       '<div class="flex items-center gap-2 py-2 border-b border-amber-100 last:border-0">' +
         ovrBadge(p.overall) + posBadge(p.pos) +
-        '<span class="min-w-0 flex-1"><span class="block text-[10.5px] font-semibold text-slate-900 truncate">' + esc(p.name) + '</span>' +
+        '<span class="min-w-0 flex-1 cursor-pointer" data-action="open-player" data-pid="' + p.id + '" data-context="squad"><span class="block text-[10.5px] font-semibold text-slate-900 truncate">' + esc(p.name) + '</span>' +
         '<span class="block text-[8.5px] text-amber-700">' + p.age + ' ans · potentiel ' + (p.potential || p.overall) + ' · ' + D.ROLE_NAMES[p.pos] + ' · plus de 21 ans</span></span>' +
         '<button type="button" data-action="promote-academy" data-pid="' + p.id + '" class="rounded-lg bg-slate-900 px-2.5 py-1.5 text-[8.5px] font-bold text-white">Promouvoir</button>' +
         '<button type="button" data-action="release-academy" data-pid="' + p.id + '" class="rounded-lg border border-amber-300 px-2.5 py-1.5 text-[8.5px] font-semibold text-amber-700">Libérer</button>' +
@@ -2950,7 +2950,7 @@ let matchLiveHalfTimer = null;
     const academyRows = academy.map(p =>
       '<div class="flex items-center gap-2 py-2 border-b border-slate-100 last:border-0">' +
         ovrBadge(p.overall) + posBadge(p.pos) +
-        '<span class="min-w-0 flex-1"><span class="block text-[10.5px] font-semibold text-slate-900 truncate">' + esc(p.name) + '</span>' +
+        '<span class="min-w-0 flex-1 cursor-pointer" data-action="open-player" data-pid="' + p.id + '" data-context="squad"><span class="block text-[10.5px] font-semibold text-slate-900 truncate">' + esc(p.name) + '</span>' +
         '<span class="block text-[8.5px] text-slate-500">' + p.age + ' ans · potentiel ' + (p.potential || p.overall) + ' · ' + D.ROLE_NAMES[p.pos] + ' · ' + money(p.value || 0) + '</span></span>' +
         '<button type="button" data-action="promote-academy" data-pid="' + p.id + '" class="rounded-lg bg-slate-900 px-2.5 py-1.5 text-[8.5px] font-bold text-white">Promouvoir</button>' +
         '<button type="button" data-action="release-academy" data-pid="' + p.id + '" class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-[8.5px] font-semibold text-slate-600">Libérer</button>' +
