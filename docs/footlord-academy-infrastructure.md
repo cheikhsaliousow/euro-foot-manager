@@ -81,113 +81,118 @@ GKP), avec un plafond de 50 jours cumulés par mise à jour.
 EFM reste volontairement plus simple, pour être lisible sur mobile et ne pas
 punir le joueur avec 22 écrans.
 
-### Six infrastructures
+### Vingt-deux infrastructures
 
-| Installation | Niveaux | Effet |
-|---|---:|---|
-| Stade | 1 → 6 | +6 % de capacité par niveau |
-| Centre d’entraînement | 1 → 6 | +10 % de progression par niveau |
-| Centre de formation | 1 → 6 | +8 % de qualité des jeunes par niveau |
-| Centre médical | 1 → 4 | −5 % de risque de blessure par niveau |
-| Boutique du club | 1 → 6 | +12 % de merchandising par niveau |
-| Pôle média | 1 → 6 | +10 % de droits TV par niveau |
-
-Les coûts suivent une progression exponentielle proche de FootLord :
+EFM reprend désormais le catalogue complet de FootLord : 22 installations,
+20 niveaux, 5 catégories, avec les coûts et les effets exacts.
 
 ```text
-coût = base × niveau × 1,15^(niveau − 1)
+Académie      8 installations
+Entraînement  6 installations
+Club          3 installations
+Boutique      1 installation
+Stade         4 installations
 ```
 
-avec :
+Formules :
 
 ```text
-Stade              2,5 M€
-Entraînement       1,5 M€
-Formation          1,2 M€
-Médical            1,0 M€
-Boutique           0,9 M€
-Média              1,2 M€
+coût = base × niveau × 1,2^(niveau − 1)
+intégrité = 1 − jours / 1 825
+réparation = coût × (1 − intégrité) / 2
 ```
 
-Le stade augmente la capacité utilisée pour l’affluence et la billetterie.
-Le centre médical réduit les blessures. L’entraînement et la formation
-agissent sur la progression. La boutique et le pôle média augmentent les
-revenus mensuels de merchandising et de droits TV.
+Le détail complet, les tableaux d’effets et les formules de progression sont
+dans `docs/footlord-academy-scouting-reverse.md`.
 
-### Académie
+L’ancien modèle à six installations reste migré automatiquement : stade vers
+tribunes/services/pelouse, entraînement vers le terrain professionnel,
+formation vers le terrain de l’académie, médical vers le centre médical,
+boutique vers la boutique et média vers l’éclairage.
 
-À chaque nouvelle saison, le club du joueur reçoit :
+### Académie et scouting
 
-- **3 à 6 jeunes** selon le niveau du centre de formation ;
-- âgés de 15 à 18 ans ;
-- avec une note et un potentiel qui augmentent avec le niveau du centre ;
-- hors des **25 places** de l’effectif première équipe.
+À la création d’une carrière, le club du joueur reçoit **15 jeunes** de 14 à
+18 ans, hors des 25 places de l’effectif professionnel.
+
+Ensuite, chaque **scout** produit **3 candidats** par rapport de scouting :
+
+- âge de 14 à 18 ans ;
+- valeur ancrée sur la qualité du scout ;
+- pays et rôles choisis par le joueur ;
+- candidats gratuits, à signer ou à ignorer.
+
+L’académie est limitée à **25 joueurs**. Un jeune de plus de **21 ans** doit
+être promu ou libéré.
 
 Le joueur peut :
 
 - **promouvoir** un jeune (si l’effectif a de la place) ;
 - **libérer** un jeune ;
-- voir son potentiel et son âge ;
-- suivre leur progression automatique à chaque séance d’entraînement.
+- voir sa note, son potentiel, son âge et sa valeur ;
+- suivre sa progression mensuelle avec les installations de l’académie.
 
-Le centre est limité à **8 jeunes** pour éviter de gonfler la sauvegarde. Les
-jeunes s’entraînent automatiquement : un attribut progresse à chaque séance,
-avec une chance de gagner une note globale selon le niveau du centre.
+Les noms et nationalités des jeunes restent cohérents avec le pays du club ou
+le pays assigné au scout.
 
-Les noms et nationalités des jeunes sont maintenant cohérents avec le pays du
-club : les réservoirs de noms viennent des 45 622 joueurs réels.
+### Développement mensuel
 
-### Développement annuel
+La progression tourne tous les **30 jours**, avec un plafond de 50 jours par
+mise à jour. Elle utilise :
 
-La progression de fin de saison utilise :
+- l’âge et la courbe `−(âge − 15)^0,85` ;
+- les notes explicites DEF, PAS, SHO, PAC, PHY, MEN, GKP ;
+- la valeur du joueur et le bonus de +15 pour l’académie ;
+- le moral, les blessures et la forme ;
+- les compétences moyennes des coachs ;
+- les bonus des 22 installations ;
+- les multiplicateurs de rôle ;
+- la note officielle de chaque match pour les titulaires.
 
-- l’âge et le pic de carrière ;
-- le potentiel restant ;
-- les minutes jouées ;
-- le professionnalisme ;
-- le niveau du centre d’entraînement ;
-- le niveau du centre de formation pour les moins de 21 ans ;
-- un bonus supplémentaire pour les joueurs de l’académie.
-
-Les installations du joueur ne boostent plus les clubs IA : seuls les joueurs
-de son club en profitent.
+Les clubs IA utilisent le niveau estimé à partir de leur valeur d’équipe,
+comme FootLord. Le détail des formules est dans
+`docs/footlord-academy-scouting-reverse.md`.
 
 ## 3. Performances mobiles
 
-Test sur le TECNO KE5, nouvelle carrière à Olympique Akbou (DZ1) :
+Test sur le TECNO KE5 et en Node :
 
 | Mesure | Résultat |
 |---|---:|
-| Nouvelle saison complète | **321 ms** |
-| Jeunes générés | **3** |
-| Effectif première équipe | 20 → 21 après promotion |
-| Séance d’entraînement | **5 ms** |
-| Sauvegarde avec académie | **2,02 Mo** |
-| Noms des jeunes | algériens (Ramy Bensebaini, Youcef Bensebaini…) |
-| Nationalité | Algérie |
+| Chargement d’une sauvegarde de 1,49 Mo | **59 ms** |
+| 5 saisons complètes avec progression mensuelle | **~35 s** |
+| Académie initiale | **15 jeunes** |
+| Limite d’académie | **25 joueurs** |
+| Candidats par scout | **3** |
+| Structures | **22 installations × 20 niveaux** |
 
-Le traitement reste léger : une seule passe sur les joueurs de la ligue
-active, et 8 jeunes maximum par club utilisateur.
+Le tick mensuel traite tous les joueurs une fois par mois de jeu. Sur mobile,
+le coût reste lissé et les sauvegardes ne stockent que les notes explicites
+nécessaires.
 
 ## 4. Tests fonctionnels
 
 | Cas | Résultat |
 |---|---|
-| Ancienne sauvegarde sans centre médical | Migration automatique, médical niveau 1 |
-| Niveau de stade 6 | Capacité +30 %, affluence et billetterie recalculées |
-| Centre de formation 2 | +8 %, 3 jeunes, potentiel amélioré |
-| Promotion d’un jeune | Effectif 20 → 21, académie 3 → 2 |
-| Libération d’un jeune | Retiré de la sauvegarde |
-| Entraînement | 4 joueurs progressent, 1 jeune progresse |
-| Jeune hors effectif | Ne compte pas dans les 25, pas dans la compo |
+| Ancienne sauvegarde sans structures | Migration vers 22 installations selon la réputation du club |
+| Amélioration d’une installation | Niveau +1, budget débité, effets recalculés |
+| Intégrité à 0 % | Niveau −1, réparation possible |
+| Académie initiale | 15 jeunes de 14 à 18 ans |
+| Scouting | 3 candidats par scout, pays et rôles configurables |
+| Signature d’un candidat | Académie 15 → 16, joueur ajouté à la sauvegarde |
+| Jeune de plus de 21 ans | Promu ou libéré automatiquement |
+| Progression mensuelle | Attributs et note globale recalculés |
+| 15 saisons complètes | Aucune erreur, compétitions terminées |
 | Sauvegarde après test | Récupérée et rechargée : Saliou sow, Arsenal, 49 M€ |
 
 ## 5. Ce qui n’a pas été copié
 
-- Les 22 types et 20 niveaux : trop lourds pour l’interface mobile.
-- La dégradation d’intégrité sur 5 ans : intéressante mais punitive.
-- Les scouts et coachs comme personnels séparés : l’académie est pilotée par
-  le centre de formation.
+- L’interface en 22 écrans séparés : remplacée par cinq catégories dans
+  **Mon club → Infrastructures**.
+- Les 30 candidats de staff par métier : réduits à 8 par métier pour la
+  lisibilité mobile.
+- La dégradation d’intégrité est conservée, mais la réparation reste
+  volontaire et signalée dans l’interface.
 - Les 4 niveaux de stade et 10 niveaux de capacité : remplacés par un niveau
   de stade unique, plus lisible.
 - Les compétitions de jeunes et les prêts de jeunes.

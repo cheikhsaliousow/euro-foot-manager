@@ -741,6 +741,17 @@ window.EFM = window.EFM || {};
     const physical = a.physique || {};
     const keeper = a.gardien || {};
     const raw = p.attrs || {};
+    if (p.skills && p.skillsVersion === 2) {
+      return {
+        DEF: Number(p.skills.DEF) || 0,
+        PAS: Number(p.skills.PAS) || 0,
+        SHO: Number(p.skills.SHO) || 0,
+        PAC: Number(p.skills.PAC) || 0,
+        PHY: Number(p.skills.PHY) || 0,
+        MEN: Number(p.skills.MEN) || 0,
+        GKP: Number(p.skills.GKP) || 0
+      };
+    }
     const avg = (obj) => {
       const vals = Object.values(obj || {}).filter(v => typeof v === 'number');
       return vals.length ? Math.round(vals.reduce((s, v) => s + v, 0) / vals.length) : 0;
@@ -1338,7 +1349,7 @@ window.EFM = window.EFM || {};
   window.EFM.data = {
     CLUBS, CLUB_BY_ID, LEAGUES: LEAGUE_LIST, LEAGUE_BY_ID, setActiveLeague, setActiveClubs, activeLeagueOf, leagueClubs, findClub,
     NAMES, NAT_NAMES, nationName, FOREIGN_POOL, POSITIONS, POS_CAT, NAT_FLAGS, ROLE_NAMES, FORMATIONS,
-    makeRng, rnd, pick, generateWorld, buildSquad, buildPlayer, buildExternalPlayer, footlordSquadFor, footlordRows, footlordRowsByNation, footlordNamePools, ensureProfile, buildAttributes, ROLE_KEYS, POS_TO_ROLE, slotRole, ensureRoleLevels, roleRating, playerSkills,
+    makeRng, rnd, pick, generateWorld, buildSquad, buildPlayer, buildExternalPlayer, footlordSquadFor, footlordRows, footlordRowsByNation, footlordNamePools, ensureProfile, buildAttributes, ROLE_KEYS, POS_TO_ROLE, slotRole, ensureRoleLevels, roleRating, playerSkills, ROLE_WEIGHTS, FAMILIARITY,
     playerValue, playerWage, personalityLabel, growthLabel, ARCHETYPES, ROSTER_PLAN,
     money, moneyFull, posCategory, ovrClass
   };

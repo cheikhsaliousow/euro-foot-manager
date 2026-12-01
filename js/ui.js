@@ -22,6 +22,9 @@ let matchLiveHalfTimer = null;
   let mailFilter = 'all';
   let mailQuery = '';
   let mailMobileOpen = false;
+  let clubTab = 'club';
+  let clubStructureCat = 'academy';
+  let staffTab = 'coach';
   
   const VIEWS = {
     accueil: ['Tableau de bord', 'Votre club en un coup d\'œil'],
@@ -2817,7 +2820,7 @@ let matchLiveHalfTimer = null;
       '<div class="grid grid-cols-1 xl:grid-cols-3 gap-4">' +
         '<div class="xl:col-span-2 panel overflow-hidden"><div class="panel-head"><div><p class="panel-title">Compte de résultat</p><p class="panel-sub">Les dernières opérations du club</p></div><span class="ml-auto chip-stat bg-slate-100 text-slate-600">' + state.transactions.length + ' écritures</span></div><div class="px-4 py-2 max-h-[520px] overflow-y-auto">' + txRows + '</div></div>' +
         '<div class="space-y-4">' +
-          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Budget transferts</p></div></div><div class="p-4"><p class="text-[26px] font-bold text-slate-900 leading-none">' + money(state.budget) + '</p><p class="text-[9.5px] text-slate-500 mt-1">Disponible immédiatement</p><div class="mt-3">' + bar(Math.min(100, state.budget / 20000000 * 100), 'bar--emerald') + '</div><div class="mt-3 space-y-1.5 text-[9.5px] text-slate-500"><div class="flex justify-between"><span>Salaires / semaine</span><span class="font-semibold text-slate-800">' + money(wages) + ' / ' + money(wageBudget) + '</span></div><div class="flex justify-between"><span>Sponsors / match</span><span class="font-semibold text-emerald-600">+' + money(105000 + club.rating * 2600 + sponsorIncome) + '</span></div><div class="flex justify-between"><span>Billetterie / match</span><span class="font-semibold text-emerald-600">+' + money(gate) + '</span></div><div class="flex justify-between"><span>Droits TV / mois</span><span class="font-semibold text-emerald-600">+' + money(monthlyTv) + '</span></div><div class="flex justify-between"><span>Merchandising / mois</span><span class="font-semibold text-emerald-600">+' + money(monthlyMerch) + '</span></div></div></div></div>' +
+          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Budget transferts</p></div></div><div class="p-4"><p class="text-[26px] font-bold text-slate-900 leading-none">' + money(state.budget) + '</p><p class="text-[9.5px] text-slate-500 mt-1">Disponible immédiatement</p><div class="mt-3">' + bar(Math.min(100, state.budget / 20000000 * 100), 'bar--emerald') + '</div><div class="mt-3 space-y-1.5 text-[9.5px] text-slate-500"><div class="flex justify-between"><span>Salaires / semaine</span><span class="font-semibold text-slate-800">' + money(wages) + ' / ' + money(wageBudget) + '</span></div><div class="flex justify-between"><span>Sponsors / match</span><span class="font-semibold text-emerald-600">+' + money(105000 + club.rating * 2600 + sponsorIncome) + '</span></div><div class="flex justify-between"><span>Billetterie / match</span><span class="font-semibold text-emerald-600">+' + money(gate) + '</span></div><div class="flex justify-between"><span>Droits TV / mois</span><span class="font-semibold text-emerald-600">+' + money(monthlyTv) + '</span></div><div class="flex justify-between"><span>Merchandising / mois</span><span class="font-semibold text-emerald-600">+' + money(monthlyMerch) + '</span></div><div class="flex justify-between"><span>Staff / mois</span><span class="font-semibold text-rose-600">-' + money(E.staffWageMonthly(state)) + '</span></div></div></div></div>' +
           ticketPanel +
           '<div class="panel p-4"><div class="flex items-center gap-2"><i data-lucide="info" class="w-4 h-4 text-slate-400"></i><p class="text-[10px] font-semibold text-slate-700">Comment gagner de l\'argent ?</p></div><p class="text-[9.5px] text-slate-500 mt-1.5 leading-relaxed">Les matchs à domicile rapportent la billetterie. Les sponsors versent une somme à chaque journée. Vendez des joueurs ou montez au classement pour décrocher de grosses primes de fin de saison.</p></div>' +
         '</div>' +
@@ -2884,7 +2887,7 @@ let matchLiveHalfTimer = null;
     const individualPanel =
       '<div class="panel"><div class="panel-head"><div><p class="panel-title">Plans individuels</p><p class="panel-sub">Travail spécifique · 5 joueurs maximum</p></div><span class="ml-auto chip-stat ' + (plansCount >= 5 ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-600') + '">' + plansCount + ' / 5</span></div>' +
         '<div class="p-2 max-h-[430px] overflow-y-auto">' + (planRows || '<p class="p-3 text-[10px] text-slate-500">Aucun joueur.</p>') + '</div>' +
-        '<div class="px-4 pb-3 text-[8.5px] text-slate-400">Chaque plan travaille un attribut précis à chaque séance. Le gardien ne progresse que sur les attributs de gardien.</div>' +
+        '<div class="px-4 pb-3 text-[8.5px] text-slate-400">Les plans ajoutent de la forme et du moral pour le prochain match. La progression permanente est mensuelle : elle dépend du staff et des 22 installations.</div>' +
       '</div>';
 
     $('#view-entrainement').innerHTML =
@@ -2896,8 +2899,8 @@ let matchLiveHalfTimer = null;
           individualPanel +
         '</div>' +
         '<div class="space-y-4">' +
-          '<div class="panel p-4"><div class="flex items-center gap-2"><i data-lucide="lightbulb" class="w-4 h-4 text-amber-500"></i><p class="text-[10px] font-semibold text-slate-800">Conseil du préparateur</p></div><p class="text-[9.5px] text-slate-500 mt-1.5 leading-relaxed">Faites tourner votre effectif : un joueur à moins de 60 % de condition perd en efficacité le jour du match. Le centre d\'entraînement (niveau ' + state.facilities.entrainement + ' / ' + E.FACILITIES.entrainement.max + ') améliore les gains. Les jeunes du centre de formation s\'entraînent automatiquement avec la qualité du centre (' + state.facilities.formation + ' / ' + E.FACILITIES.formation.max + ').</p></div>' +
-          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Progression</p></div></div><div class="p-4 space-y-3">' + statLine('Séances effectuées', state.training.sessions, 'bar--emerald') + statLine('Niveau du centre', state.facilities.entrainement + ' / ' + E.FACILITIES.entrainement.max, 'bar--amber') + '<p class="text-[9px] text-slate-500">Bilan du groupe : ' + Math.round(squad.reduce((a, p) => a + p.overall, 0) / Math.max(1, squad.length)) + ' OVR moyen · ' + Math.round(squad.reduce((a, p) => a + p.fitness, 0) / Math.max(1, squad.length)) + ' % de condition.</p></div></div>' +
+          '<div class="panel p-4"><div class="flex items-center gap-2"><i data-lucide="lightbulb" class="w-4 h-4 text-amber-500"></i><p class="text-[10px] font-semibold text-slate-800">Conseil du préparateur</p></div><p class="text-[9.5px] text-slate-500 mt-1.5 leading-relaxed">Faites tourner votre effectif : un joueur à moins de 60 % de condition perd en efficacité le jour du match. Le terrain d\'entraînement (niv. ' + E.structureLevel(state, 'club_pitch') + ' / ' + E.MAX_STRUCTURE_LEVEL + ') accélère la progression mensuelle. Les jeunes s\'entraînent avec le terrain de l\'académie (niv. ' + E.structureLevel(state, 'academy_pitch') + ').</p></div>' +
+          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Progression</p></div></div><div class="p-4 space-y-3">' + statLine('Séances effectuées', state.training.sessions, 'bar--emerald') + statLine('Terrain d\'entraînement', E.structureLevel(state, 'club_pitch') + ' / ' + E.MAX_STRUCTURE_LEVEL, 'bar--amber') + '<p class="text-[9px] text-slate-500">Bilan du groupe : ' + Math.round(squad.reduce((a, p) => a + p.overall, 0) / Math.max(1, squad.length)) + ' OVR moyen · ' + Math.round(squad.reduce((a, p) => a + p.fitness, 0) / Math.max(1, squad.length)) + ' % de condition.</p></div></div>' +
         '</div>' +
       '</div>';
   }
@@ -2906,14 +2909,26 @@ let matchLiveHalfTimer = null;
   function renderClub() {
     const club = clubOf(state.clubId);
     const row = E.userRow(state);
-    const facilityKeys = Object.keys(E.FACILITIES);
-    const facilities = facilityKeys.map(key => {
-      const f = E.FACILITIES[key];
-      const lvl = state.facilities[key];
-      const cost = E.facilityCost(state, key);
-      const max = lvl >= f.max;
-      return '<div class="panel p-4"><div class="flex items-start gap-3"><span class="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 grid place-items-center"><i data-lucide="' + f.icon + '" class="w-4 h-4"></i></span><div class="min-w-0 flex-1"><div class="flex items-center justify-between gap-2"><p class="text-[11.5px] font-semibold text-slate-900">' + f.label + '</p><span class="text-[9px] font-bold text-slate-500">Niv. ' + lvl + ' / ' + f.max + '</span></div><p class="text-[9px] text-slate-500 mt-1">' + f.desc + '</p><p class="text-[9px] font-semibold text-emerald-700 mt-1">' + E.facilityEffect(state, key) + '</p><div class="mt-2">' + bar(Math.round(lvl / f.max * 100), 'bar--emerald') + '</div><div class="mt-2.5 flex items-center justify-between"><span class="text-[9.5px] text-slate-500">' + (max ? 'Niveau maximal' : 'Prochain niveau : ' + money(cost)) + '</span><button type="button" data-action="upgrade" data-facility="' + key + '" class="rounded-lg px-2.5 py-1.5 text-[9.5px] font-bold transition ' + (max ? 'bg-slate-100 text-slate-400' : state.budget >= cost ? 'bg-slate-900 hover:bg-slate-800 text-white' : 'bg-slate-100 text-slate-400') + '" ' + (max ? 'disabled' : '') + '>' + (max ? 'Max' : 'Améliorer') + '</button></div></div></div></div>';
+    const structureCatTabs = E.STRUCTURE_CATS.map(cat =>
+      '<button type="button" data-action="club-structure-cat" data-cat="' + cat.id + '" class="euro-tab ' + (clubStructureCat === cat.id ? 'is-on' : '') + '">' + cat.label + '</button>'
+    ).join('');
+    const structures = E.STRUCTURE_IDS.filter(id => E.STRUCTURES[id].cat === clubStructureCat).map(id => {
+      const def = E.STRUCTURES[id];
+      const lvl = E.structureLevel(state, id);
+      const cost = E.structureCost(state, id);
+      const max = lvl >= E.MAX_STRUCTURE_LEVEL;
+      const integ = E.structureIntegrity(state, id);
+      const repair = E.structureRepairCost(state, id);
+      const canUpgrade = !max && state.budget >= cost;
+      const canRepair = integ < 0.999 && state.budget >= repair;
+      return '<div class="panel p-3.5"><div class="flex items-start gap-2.5"><span class="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 grid place-items-center flex-none"><i data-lucide="' + def.icon + '" class="w-4 h-4"></i></span><div class="min-w-0 flex-1"><div class="flex items-center justify-between gap-2"><p class="text-[11px] font-semibold text-slate-900 truncate">' + def.label + '</p><span class="text-[8.5px] font-bold text-slate-500 flex-none">Niv. ' + lvl + ' / ' + E.MAX_STRUCTURE_LEVEL + '</span></div>' +
+        '<p class="text-[8.5px] text-slate-500 mt-1 leading-snug">' + esc(E.structureEffectText(state, id)) + '</p>' +
+        '<div class="mt-2">' + bar(Math.round(lvl / E.MAX_STRUCTURE_LEVEL * 100), 'bar--emerald') + '</div>' +
+        '<div class="mt-1.5 flex items-center gap-1.5"><span class="text-[8px] text-slate-400">Intégrité</span><div class="flex-1">' + bar(Math.round(integ * 100), integ > 0.5 ? 'bar--emerald' : integ > 0.2 ? 'bar--amber' : 'bar--rose') + '</div><span class="text-[8px] font-bold tabular-nums ' + (integ > 0.5 ? 'text-emerald-600' : 'text-rose-600') + '">' + Math.round(integ * 100) + '%</span></div>' +
+        '<div class="mt-2.5 flex items-center justify-between gap-1.5"><span class="text-[9px] text-slate-500">' + (max ? 'Niveau maximal' : 'Améliorer : ' + money(cost)) + '</span><div class="flex gap-1">' + (integ < 0.999 ? '<button type="button" data-action="repair-structure" data-structure="' + id + '" class="rounded-lg px-2 py-1.5 text-[8.5px] font-bold transition ' + (canRepair ? 'border border-slate-300 bg-white text-slate-700' : 'bg-slate-100 text-slate-400') + '" ' + (canRepair ? '' : 'disabled') + '>Réparer ' + money(repair) + '</button>' : '') + '<button type="button" data-action="upgrade-structure" data-structure="' + id + '" class="rounded-lg px-2.5 py-1.5 text-[8.5px] font-bold transition ' + (canUpgrade ? 'bg-slate-900 hover:bg-slate-800 text-white' : 'bg-slate-100 text-slate-400') + '" ' + (canUpgrade ? '' : 'disabled') + '>' + (max ? 'Max' : 'Améliorer') + '</button></div></div>' +
+      '</div></div></div>';
     }).join('');
+    const facilities = structureCatTabs + '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-3">' + structures + '</div>';
 
     const stadiumCap = E.stadiumCapacity(state, club);
     const academy = E.academyPlayers(state).slice().sort((a, b) => (b.potential || 0) - (a.potential || 0));
@@ -2921,17 +2936,72 @@ let matchLiveHalfTimer = null;
       '<div class="flex items-center gap-2 py-2 border-b border-slate-100 last:border-0">' +
         ovrBadge(p.overall) + posBadge(p.pos) +
         '<span class="min-w-0 flex-1"><span class="block text-[10.5px] font-semibold text-slate-900 truncate">' + esc(p.name) + '</span>' +
-        '<span class="block text-[8.5px] text-slate-500">' + p.age + ' ans · potentiel ' + (p.potential || p.overall) + ' · ' + D.ROLE_NAMES[p.pos] + '</span></span>' +
+        '<span class="block text-[8.5px] text-slate-500">' + p.age + ' ans · potentiel ' + (p.potential || p.overall) + ' · ' + D.ROLE_NAMES[p.pos] + ' · ' + money(p.value || 0) + '</span></span>' +
         '<button type="button" data-action="promote-academy" data-pid="' + p.id + '" class="rounded-lg bg-slate-900 px-2.5 py-1.5 text-[8.5px] font-bold text-white">Promouvoir</button>' +
         '<button type="button" data-action="release-academy" data-pid="' + p.id + '" class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-[8.5px] font-semibold text-slate-600">Libérer</button>' +
       '</div>'
     ).join('');
+    const candidates = (state.academyCandidates || []).slice().sort((a, b) => (b.potential || 0) - (a.potential || 0));
+    const scoutCount = (state.staff || []).filter(s => s.type === 'scout').length;
+    const reportDone = state.scoutReportSeason === state.season;
+    const candidateRows = candidates.map(p => {
+      const full = E.academyCount(state) >= E.ACADEMY_LIMIT;
+      return '<div class="flex items-center gap-2 py-2 border-b border-slate-100 last:border-0">' +
+        ovrBadge(p.overall) + posBadge(p.pos) +
+        '<span class="min-w-0 flex-1"><span class="block text-[10.5px] font-semibold text-slate-900 truncate">' + esc(p.name) + '</span>' +
+        '<span class="block text-[8.5px] text-slate-500">' + p.age + ' ans · potentiel ' + (p.potential || p.overall) + ' · ' + esc(p.scoutName || 'Scout') + '</span></span>' +
+        '<button type="button" data-action="sign-candidate" data-pid="' + p.id + '" class="rounded-lg px-2.5 py-1.5 text-[8.5px] font-bold ' + (full ? 'bg-slate-100 text-slate-400' : 'bg-emerald-600 text-white') + '" ' + (full ? 'disabled' : '') + '>Signer</button>' +
+        '<button type="button" data-action="discard-candidate" data-pid="' + p.id + '" class="rounded-lg border border-slate-200 px-2 py-1.5 text-[8.5px] font-semibold text-slate-500">Ignorer</button>' +
+      '</div>';
+    }).join('');
     const academyPanel =
-      '<div class="panel"><div class="panel-head"><div><p class="panel-title">Centre de formation</p><p class="panel-sub">' +
-        academy.length + ' jeune' + (academy.length > 1 ? 's' : '') + ' · qualité ' + state.facilities.formation + ' / ' + E.FACILITIES.formation.max +
-      '</p></div><span class="ml-auto chip-stat bg-emerald-50 text-emerald-700">' + E.facilityEffect(state, 'formation') + '</span></div>' +
-      '<div class="px-4 py-1">' + (academyRows || '<p class="py-3 text-[10px] text-slate-500">Aucun jeune pour l\'instant. Le centre recrute à chaque nouvelle saison.</p>') + '</div>' +
-      '<div class="px-4 pb-3 text-[8.5px] text-slate-400">Les jeunes ne comptent pas dans les 25 places de l\'effectif. Promouvez-les ou libérez-les avant la prochaine saison.</div></div>';
+      '<div class="space-y-4">' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Scouting</p><p class="panel-sub">' + scoutCount + ' scout' + (scoutCount > 1 ? 's' : '') + ' · 3 candidats par scout · rapport ' + (reportDone ? 'rendu' : 'à lancer') + '</p></div><button type="button" data-action="scout-report" class="ml-auto rounded-lg px-2.5 py-1.5 text-[9px] font-bold ' + (reportDone || !scoutCount ? 'bg-slate-100 text-slate-400' : 'bg-slate-900 text-white') + '" ' + (reportDone || !scoutCount ? 'disabled' : '') + '>' + (reportDone ? 'Rapport rendu' : 'Lancer le scouting') + '</button></div>' +
+          '<div class="px-4 py-1">' + (candidateRows || '<p class="py-3 text-[10px] text-slate-500">' + (reportDone ? 'Aucun candidat en attente. Signez les joueurs qui vous intéressent dès le prochain rapport.' : 'Lancez le scouting pour recevoir trois candidats par scout.') + '</p>') + '</div>' +
+          '<div class="px-4 pb-3 text-[8.5px] text-slate-400">Les candidats sont gratuits. L\'académie est limitée à ' + E.ACADEMY_LIMIT + ' joueurs et les jeunes de plus de 21 ans doivent partir.</div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Centre de formation</p><p class="panel-sub">' + academy.length + ' / ' + E.ACADEMY_LIMIT + ' jeunes · terrain niv. ' + E.structureLevel(state, 'academy_pitch') + '</p></div><span class="ml-auto chip-stat bg-emerald-50 text-emerald-700">' + esc(E.structureEffectText(state, 'academy_pitch').split(' · ')[0]) + '</span></div>' +
+          '<div class="px-4 py-1 max-h-[420px] overflow-y-auto">' + (academyRows || '<div class="py-3"><p class="text-[10px] text-slate-500">Aucun jeune pour l\'instant. Créez une première génération ou lancez le scouting.</p><button type="button" data-action="seed-academy" class="mt-2 rounded-lg bg-slate-900 px-3 py-2 text-[9px] font-bold text-white">Créer la première génération (15 jeunes)</button></div>') + '</div>' +
+          '<div class="px-4 pb-3 text-[8.5px] text-slate-400">Les jeunes ne comptent pas dans les 25 places de l\'effectif professionnel. Ils progressent chaque mois avec les installations de l\'académie.</div></div>' +
+      '</div>';
+
+    const staffTabs = [
+      ['coach', 'Entraîneurs'],
+      ['academy_coach', 'Académie'],
+      ['scout', 'Scouts']
+    ].map(item => '<button type="button" data-action="staff-tab" data-tab="' + item[0] + '" class="euro-tab ' + (staffTab === item[0] ? 'is-on' : '') + '">' + item[1] + '</button>').join('');
+    const skillChips = staff => E.SKILL_KEYS.map(key =>
+      '<span class="rounded bg-slate-100 px-1.5 py-0.5 text-[7.5px] font-bold text-slate-600 tabular-nums">' + key + ' ' + Math.round(Number(staff.skills && staff.skills[key]) || 0) + '</span>'
+    ).join('');
+    const staffValue = staff => Math.round(E.SKILL_KEYS.reduce((sum, key) => sum + (Number(staff.skills && staff.skills[key]) || 0), 0) / E.SKILL_KEYS.length);
+    const nationOptions = selected => Object.keys(D.NAMES)
+      .sort((a, b) => String(D.NAT_NAMES[a] || a).localeCompare(String(D.NAT_NAMES[b] || b)))
+      .map(code => '<option value="' + code + '" ' + (code === selected ? 'selected' : '') + '>' + esc(D.NAT_NAMES[code] || code) + '</option>').join('');
+    const roleChips = scout => E.SCOUT_ROLES.map(role => {
+      const on = (scout.roles || []).indexOf(role) >= 0;
+      return '<button type="button" data-action="scout-role" data-id="' + scout.id + '" data-role="' + role + '" class="rounded px-1.5 py-1 text-[7.5px] font-bold border ' + (on ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-500 border-slate-200') + '">' + role + '</button>';
+    }).join('');
+    const currentStaff = (state.staff || []).filter(s => s.type === staffTab);
+    const marketStaff = (state.staffMarket || []).filter(s => s.type === staffTab).slice().sort((a, b) => staffValue(b) - staffValue(a)).slice(0, 8);
+    const staffCards = currentStaff.map(s =>
+      '<div class="panel p-3.5"><div class="flex items-start gap-2.5"><span class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 grid place-items-center flex-none"><i data-lucide="' + E.STAFF_TYPES[s.type].icon + '" class="w-4 h-4"></i></span><div class="min-w-0 flex-1"><div class="flex items-center justify-between gap-2"><p class="text-[11px] font-bold text-slate-900 truncate">' + esc(s.name + ' ' + s.surname) + '</p><span class="text-[9px] font-bold text-slate-700 tabular-nums">' + staffValue(s) + '</span></div>' +
+        '<p class="text-[8.5px] text-slate-500">' + (s.age || '—') + ' ans · ' + money(s.salary) + ' / an · contrat jusqu\'en ' + (s.contractUntil || '—') + '</p>' +
+        '<div class="mt-1.5 flex flex-wrap gap-1">' + skillChips(s) + '</div>' +
+        (s.type === 'scout' ? '<div class="mt-2 flex items-center gap-1.5"><span class="text-[8px] text-slate-500 flex-none">Pays</span><select data-scout-nation="' + s.id + '" class="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-[8.5px] font-semibold text-slate-700 outline-none">' + nationOptions(s.nation || s.nationality) + '</select></div><div class="mt-1.5 flex flex-wrap gap-1">' + roleChips(s) + '</div>' : '') +
+        '<div class="mt-2 flex justify-end"><button type="button" data-action="release-staff" data-id="' + s.id + '" class="rounded-lg border border-rose-200 px-2 py-1 text-[8px] font-bold text-rose-600">Licencier</button></div>' +
+      '</div></div></div>'
+    ).join('');
+    const marketRows = marketStaff.map(s =>
+      '<div class="flex items-center gap-2 py-2 border-b border-slate-100 last:border-0">' +
+        '<span class="w-7 h-7 rounded-lg bg-slate-100 text-slate-500 grid place-items-center flex-none"><i data-lucide="' + E.STAFF_TYPES[s.type].icon + '" class="w-3.5 h-3.5"></i></span>' +
+        '<span class="min-w-0 flex-1"><span class="block text-[10px] font-semibold text-slate-900 truncate">' + esc(s.name + ' ' + s.surname) + '</span><span class="block text-[8px] text-slate-500">' + staffValue(s) + ' de moyenne · ' + money(s.salary) + ' / an</span></span>' +
+        '<button type="button" data-action="hire-staff" data-id="' + s.id + '" class="rounded-lg bg-slate-900 px-2.5 py-1.5 text-[8.5px] font-bold text-white">Recruter</button>' +
+      '</div>'
+    ).join('');
+    const staffPanel =
+      '<div class="space-y-4"><div class="flex flex-wrap gap-1.5">' + staffTabs + '</div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">' + (staffTab === 'coach' ? 'Entraîneurs' : staffTab === 'academy_coach' ? 'Entraîneurs académie' : 'Scouts') + ' du club</p><p class="panel-sub">' + currentStaff.length + ' membre' + (currentStaff.length > 1 ? 's' : '') + ' · ' + money(E.staffWageMonthly(state)) + ' / mois au total</p></div></div><div class="p-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">' + (staffCards || '<p class="text-[10px] text-slate-500 p-2">Aucun membre. Recrutez ci-dessous.</p>') + '</div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Marché du staff</p><p class="panel-sub">Candidats libres · renouvelé chaque saison</p></div><span class="ml-auto chip-stat bg-slate-100 text-slate-600">' + marketStaff.length + ' profils</span></div><div class="px-4 py-1 max-h-[380px] overflow-y-auto">' + (marketRows || '<p class="py-3 text-[10px] text-slate-500">Aucun candidat disponible.</p>') + '</div>' +
+        '<div class="px-4 pb-3 text-[8.5px] text-slate-400">Les compétences des entraîneurs comptent dans la progression mensuelle. Plusieurs entraîneurs sont moyennés, comme dans FootLord. Les scouts produisent trois candidats par rapport.</div></div></div>';
 
     const history = state.history.length ? state.history.slice().reverse().map(h => '<div class="flex items-center gap-2 py-2 border-b border-slate-100 last:border-0"><span class="text-[10px] font-bold text-slate-400 tabular-nums w-12">' + h.season + '</span><span class="text-[10px] font-semibold text-slate-800 flex-1">' + (h.cup ? esc(h.cup) : ordPlace(h.pos) + ' place') + '</span><span class="text-[9px] text-slate-500">' + (h.pts != null ? ptsLabel(h.pts) : '') + '</span><span class="text-[9px] text-slate-400">' + money(h.prize) + '</span></div>').join('') : '<p class="text-[10px] text-slate-500 py-2">Votre première saison est en cours.</p>';
 
@@ -2950,16 +3020,32 @@ let matchLiveHalfTimer = null;
         : '<p class="text-[10px] text-slate-500 mt-2">Aucun sponsor sous contrat.</p><div class="mt-2 flex flex-wrap gap-2"><button type="button" data-action="nav" data-view="mail" class="rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-2 text-[9px] font-bold text-white">Ouvrir la messagerie</button><button type="button" data-action="nav" data-view="finances" class="rounded-lg border border-slate-300 bg-white/55 hover:bg-white px-3 py-2 text-[9px] font-semibold text-slate-700">Voir les emplacements</button></div>') +
       '</div>';
 
+    const clubTabs = [
+      ['club', 'Club'],
+      ['infrastructures', 'Infrastructures'],
+      ['academie', 'Académie'],
+      ['staff', 'Staff']
+    ].map(item => '<button type="button" data-action="club-tab" data-tab="' + item[0] + '" class="euro-tab ' + (clubTab === item[0] ? 'is-on' : '') + '">' + item[1] + '</button>').join('');
+    const clubHome =
+      '<div class="grid grid-cols-1 xl:grid-cols-3 gap-4">' +
+        '<div class="xl:col-span-2 space-y-4">' +
+          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Le mot du président</p><p class="panel-sub">Attentes pour la saison</p></div></div><div class="p-4 text-[10.5px] text-slate-600 leading-relaxed"><p>« ' + state.objective.text + ' Nous vous avons donné les moyens de vos ambitions : ' + money(state.budget) + ' de budget et un effectif de ' + E.squadOf(state).length + ' joueurs. Le conseil suivra vos résultats de près. »</p><p class="mt-2 text-[9px] text-slate-400">— La direction du ' + esc(club.name) + '</p></div></div>' +
+          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Palmarès du club</p><p class="panel-sub">Vos saisons</p></div></div><div class="px-4 py-2">' + history + '</div></div>' +
+        '</div>' +
+        '<div class="space-y-4">' + sponsorCard +
+          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Infos club</p></div></div><div class="p-4 space-y-2 text-[10px]"><div class="flex justify-between"><span class="text-slate-500">Stade</span><span class="font-semibold text-slate-800 text-right">' + esc(club.stadiumName) + '<br><span class="text-slate-500 font-normal">' + stadiumCap.toLocaleString('fr-FR') + ' places · tribunes niv. ' + E.structureLevel(state, 'seating') + '</span></span></div><div class="flex justify-between"><span class="text-slate-500">Prix des places</span><span class="font-semibold text-slate-800">' + (state.ticketPrice || club.ticket) + ' €</span></div><div class="flex justify-between"><span class="text-slate-500">Couleurs</span><span class="font-semibold text-slate-800 inline-flex items-center gap-1"><i class="w-3 h-3 rounded-sm inline-block border border-slate-200" style="background:' + club.c1 + '"></i><i class="w-3 h-3 rounded-sm inline-block border border-slate-200" style="background:' + club.c2 + '"></i></span></div><div class="flex justify-between"><span class="text-slate-500">Championnat</span><span class="font-semibold text-slate-800">' + esc(leagueNameOf(state)) + '</span></div><div class="flex justify-between"><span class="text-slate-500">Saison</span><span class="font-semibold text-slate-800">' + E.seasonLabel(state) + '</span></div></div></div></div>' +
+      '</div>';
+    const structuresBody =
+      '<div class="panel"><div class="panel-head"><div><p class="panel-title">Infrastructures</p><p class="panel-sub">' + E.STRUCTURE_IDS.length + ' installations · ' + E.MAX_STRUCTURE_LEVEL + ' niveaux · intégrité sur 5 ans</p></div><span class="ml-auto chip-stat bg-slate-100 text-slate-600">' + money(state.budget) + '</span></div><div class="p-3">' + facilities + '</div></div>' +
+      '<p class="mt-2 text-[8.5px] text-slate-400">Les effets sont cumulés. Une installation laissée sans réparation perd un niveau lorsque son intégrité atteint 0 %. Réparer coûte la moitié de la prochaine amélioration au prorata de l\'usure.</p>';
+    const body = clubTab === 'infrastructures' ? structuresBody
+      : clubTab === 'academie' ? academyPanel
+      : clubTab === 'staff' ? staffPanel
+      : clubHome;
     $('#view-club').innerHTML =
       '<div class="hero p-5 mb-4"><div class="relative z-[1] flex flex-wrap items-center gap-4">' + crest(club, 'xl') + '<div class="flex-1 min-w-[200px]"><p class="text-[9px] font-bold uppercase tracking-[.2em] text-amber-300">' + club.country + ' · ' + leagueNameOf(state) + '</p><h3 class="text-[22px] font-bold mt-1">' + esc(club.name) + '</h3><p class="text-[11px] text-slate-300 mt-1">Manager : ' + esc(state.manager) + ' · Réputation ' + state.reputation + ' · ' + ptsLabel(row.pts) + ' cette saison</p></div><div class="grid grid-cols-2 gap-2 w-full lg:w-auto"><div class="hero-stat"><p class="hero-stat__label">Objectif</p><p class="hero-stat__value">' + state.objective.label + '</p><p class="hero-stat__sub">' + ord(state.objective.target) + ' minimum</p></div><div class="hero-stat"><p class="hero-stat__label">Conseil</p><p class="hero-stat__value">' + state.board + ' %</p><p class="hero-stat__sub">confiance</p></div></div></div></div>' +
-      '<div class="grid grid-cols-1 xl:grid-cols-3 gap-4">' +
-        '<div class="xl:col-span-2 space-y-4"><div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' + facilities + '</div>' +
-          academyPanel +
-          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Le mot du président</p><p class="panel-sub">Attentes pour la saison</p></div></div><div class="p-4 text-[10.5px] text-slate-600 leading-relaxed"><p>« ' + state.objective.text + ' Nous vous avons donné les moyens de vos ambitions : ' + money(state.budget) + ' de budget et un effectif de ' + E.squadOf(state).length + ' joueurs. Le conseil suivra vos résultats de près. »</p><p class="mt-2 text-[9px] text-slate-400">— La direction du ' + esc(club.name) + '</p></div></div>' +
-        '</div>' +
-        '<div class="space-y-4">' + sponsorCard + '<div class="panel"><div class="panel-head"><div><p class="panel-title">Palmarès du club</p><p class="panel-sub">Vos saisons</p></div></div><div class="px-4 py-2">' + history + '</div></div>' +
-          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Infos club</p></div></div><div class="p-4 space-y-2 text-[10px]"><div class="flex justify-between"><span class="text-slate-500">Stade</span><span class="font-semibold text-slate-800 text-right">' + esc(club.stadiumName) + '<br><span class="text-slate-500 font-normal">' + stadiumCap.toLocaleString('fr-FR') + ' places · niv. ' + state.facilities.stade + '</span></span></div><div class="flex justify-between"><span class="text-slate-500">Prix des places</span><span class="font-semibold text-slate-800">' + (state.ticketPrice || club.ticket) + ' €</span></div><div class="flex justify-between"><span class="text-slate-500">Couleurs</span><span class="font-semibold text-slate-800 inline-flex items-center gap-1"><i class="w-3 h-3 rounded-sm inline-block border border-slate-200" style="background:' + club.c1 + '"></i><i class="w-3 h-3 rounded-sm inline-block border border-slate-200" style="background:' + club.c2 + '"></i></span></div><div class="flex justify-between"><span class="text-slate-500">Championnat</span><span class="font-semibold text-slate-800">' + esc(leagueNameOf(state)) + '</span></div><div class="flex justify-between"><span class="text-slate-500">Saison</span><span class="font-semibold text-slate-800">' + E.seasonLabel(state) + '</span></div></div></div></div>' +
-      '</div>';
+      '<div class="flex flex-wrap gap-1.5 mb-4">' + clubTabs + '</div>' +
+      body;
   }
 
   /* ── Coupe nationale ────────────────────────────────────── */
@@ -5494,7 +5580,7 @@ let matchLiveHalfTimer = null;
           case 'train': {
             const res = E.doTraining(state);
             if (res.error) toast(res.error, 'warn');
-            else { save(); renderCurrent(); toast('Séance terminée : ' + res.improved + ' joueur(s) en progrès.' + (res.academyImproved ? ' ' + res.academyImproved + ' jeune(s) aussi.' : '')); }
+            else { save(); renderCurrent(); toast('Séance terminée : ' + res.improved + ' joueur(s) préparés.' + (res.academyImproved ? ' ' + res.academyImproved + ' jeune(s) aussi.' : '')); }
             return;
           }
           case 'promote-academy': {
@@ -5598,6 +5684,68 @@ let matchLiveHalfTimer = null;
             const res = E.upgradeFacility(state, actionEl.dataset.facility);
             if (res.error) toast(res.error, 'error');
             else { save(); renderCurrent(); toast('Travaux terminés (' + money(res.cost) + ').'); }
+            return;
+          }
+          case 'club-tab': clubTab = actionEl.dataset.tab || 'club'; renderCurrent(); return;
+          case 'club-structure-cat': clubStructureCat = actionEl.dataset.cat || 'academy'; renderCurrent(); return;
+          case 'upgrade-structure': {
+            const res = E.upgradeStructure(state, actionEl.dataset.structure);
+            if (res.error) toast(res.error, 'error');
+            else { save(); renderCurrent(); toast('Travaux terminés : niveau ' + res.level + ' (' + money(res.cost) + ').'); }
+            return;
+          }
+          case 'repair-structure': {
+            const res = E.repairStructure(state, actionEl.dataset.structure);
+            if (res.error) toast(res.error, 'error');
+            else { save(); renderCurrent(); toast('Installation réparée (' + money(res.cost) + ').'); }
+            return;
+          }
+          case 'staff-tab': staffTab = actionEl.dataset.tab || 'coach'; renderCurrent(); return;
+          case 'hire-staff': {
+            const res = E.hireStaff(state, actionEl.dataset.id);
+            if (res.error) toast(res.error, 'warn');
+            else { save(); renderCurrent(); toast(res.staff.name + ' ' + res.staff.surname + ' rejoint le club.'); }
+            return;
+          }
+          case 'release-staff': {
+            const res = E.releaseStaff(state, actionEl.dataset.id);
+            if (res.error) toast(res.error, 'warn');
+            else { save(); renderCurrent(); toast('Membre du staff licencié (' + money(res.cost) + ').'); }
+            return;
+          }
+          case 'scout-role': {
+            const scout = (state.staff || []).find(s => String(s.id) === String(actionEl.dataset.id));
+            if (!scout) return;
+            const roles = (scout.roles || []).slice();
+            const role = actionEl.dataset.role;
+            const at = roles.indexOf(role);
+            if (at >= 0) roles.splice(at, 1);
+            else roles.push(role);
+            E.setScoutRoles(state, scout.id, roles);
+            save(); renderCurrent();
+            return;
+          }
+          case 'seed-academy': {
+            E.initUserAcademy(state, true);
+            save(); renderCurrent(); toast('Première génération de 15 jeunes créée.');
+            return;
+          }
+          case 'scout-report': {
+            const res = E.generateScoutCandidates(state);
+            if (res.error) toast(res.error, 'warn');
+            else { save(); renderCurrent(); toast(res.candidates.length + ' jeunes détectés par vos scouts.'); }
+            return;
+          }
+          case 'sign-candidate': {
+            const res = E.signAcademyCandidate(state, actionEl.dataset.pid);
+            if (res.error) toast(res.error, 'warn');
+            else { save(); renderCurrent(); toast(res.player.name + ' rejoint l\'académie.'); }
+            return;
+          }
+          case 'discard-candidate': {
+            const res = E.discardAcademyCandidate(state, actionEl.dataset.pid);
+            if (res.error) toast(res.error, 'warn');
+            else { save(); renderCurrent(); toast('Candidat ignoré.'); }
             return;
           }
           case 'play-promotion-playoff': {
@@ -5713,6 +5861,12 @@ let matchLiveHalfTimer = null;
       }
       if (e.target.dataset && e.target.dataset.planPid) {
         setIndividualTraining(e.target.dataset.planPid, e.target.value);
+        return;
+      }
+      if (e.target.dataset && e.target.dataset.scoutNation) {
+        E.setScoutNation(state, e.target.dataset.scoutNation, e.target.value);
+        save();
+        renderCurrent();
         return;
       }
       const sel = e.target.closest('[data-market-param]');
