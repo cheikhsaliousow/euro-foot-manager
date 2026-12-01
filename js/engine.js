@@ -551,30 +551,116 @@
     return { ok: true, cost };
   }
 
+  /* ── Contrats du staff (règles FootLord) ────────────────── */
+  function staffContractYears(age) {
+    const years = Number(age) || 40;
+    if (years < 50) return 5;
+    if (years < 60) return 4;
+    if (years < 65) return 3;
+    if (years < 70) return 2;
+    return 1;
+  }
+
+  function staffRenewalYears(staff, season) {
+    const current = Number(season) || 2026;
+    const remaining = Math.max(0, (Number(staff && staff.contractUntil) || current) - current);
+    const total = staffContractYears(staff && staff.age);
+    const delta = total - remaining;
+    if (remaining === 2 || remaining === 3) return Math.max(delta, 1);
+    if (remaining <= 1) return Math.max(delta, 2);
+    return Math.max(delta, 0);
+  }
+
+  function staffRenewalAsk(staff) {
+    const type = (staff && staff.type) || 'coach';
+    const value = FL.staffValue(staff && staff.skills);
+    const base = FL.staffSalary(type, value, (staff && staff.age) || 40);
+    return Math.max(10000, Math.round(base * 1.2 / 1000) * 1000);
+  }
+
+  function staffRenewalReluctant(state, staff) {
+    const rating = Number((clubOf(state) && clubOf(state).rating) || 60);
+    return FL.staffValue(staff && staff.skills) > rating + 5 && rating < 86;
+  }
+
+  function expiringStaff(state) {
+    ensureStaffState(state);
+    const season = Number(state.season) || 2026;
+    return (state.staff || [])
+      .filter(s => Number(s.contractUntil) - season <= 1)
+      .sort((a, b) => (Number(a.contractUntil) || 0) - (Number(b.contractUntil) || 0));
+  }
+
+  function renewStaffContract(state, id, offer) {
+    ensureStaffState(state);
+    const staff = (state.staff || []).find(s => String(s.id) === String(id));
+    if (!staff) return { error: 'Membre du staff introuvable.' };
+    const season = Number(state.season) || 2026;
+    const name = staff.name + ' ' + staff.surname;
+    if (Number(staff.contractUntil) > season + 1) {
+      return { error: 'Ce contrat ne se termine pas en fin de saison.' };
+    }
+    if (staffRenewalReluctant(state, staff)) {
+      return { status: 'rejected', message: name + ' ne souhaite pas prolonger : il vise un club plus huppé.' };
+    }
+    const ask = staffRenewalAsk(staff);
+    const required = staffRenewalYears(staff, season);
+    const years = Math.max(1, Math.round(Number(offer && offer.years) || required));
+    const salary = Math.max(1000, Math.round((Number(offer && offer.salary) || 0) / 500) * 500);
+    if (years > required + 1) {
+      return { status: 'rejected', message: name + ' trouve le contrat trop long : ' + (required + 1) + ' saisons maximum.' };
+    }
+    if (years < required - 1) {
+      return { status: 'rejected', message: name + ' trouve le contrat trop court : ' + Math.max(1, required - 1) + ' saisons minimum.' };
+    }
+    if (salary > Number(state.budget || 0)) {
+      return { status: 'rejected', message: 'Budget insuffisant : ' + D.money(salary) + ' par an demandés.' };
+    }
+    if (salary < ask * 0.8) {
+      return { status: 'rejected', message: name + ' refuse : il demande ' + D.money(ask) + ' / an.' };
+    }
+    if (salary < ask * 0.97) {
+      return { status: 'counter', counterSalary: ask, message: name + ' demande ' + D.money(ask) + ' / an.' };
+    }
+    const baseUntil = Math.max(Number(staff.contractUntil) || season, season);
+    staff.salary = salary;
+    staff.contractUntil = baseUntil + years;
+    staff.renewalDismissedSeason = null;
+    addNews(state, 'Contrat prolongé',
+      name + ' prolonge son contrat de ' + years + ' saison' + (years > 1 ? 's' : '') +
+      ' à ' + D.money(salary) + ' / an (jusqu\'en ' + staff.contractUntil + ').', 'good');
+    state.updatedAt = Date.now();
+    return { status: 'accepted', staff, salary, years };
+  }
+
+  function letStaffLeave(state, id) {
+    ensureStaffState(state);
+    const staff = (state.staff || []).find(s => String(s.id) === String(id));
+    if (!staff) return { error: 'Membre du staff introuvable.' };
+    staff.renewalDismissedSeason = Number(state.season) || 2026;
+    addNews(state, 'Départ annoncé',
+      staff.name + ' ' + staff.surname + ' quittera le club à la fin de la saison, son contrat n\'étant pas prolongé.', 'info');
+    state.updatedAt = Date.now();
+    return { ok: true };
+  }
+
   function processStaffContracts(state) {
     ensureStaffState(state);
-    const expired = (state.staff || []).filter(s => Number(s.contractUntil) <= Number(state.season));
-    if (!expired.length) return;
-    const renewed = [];
-    const left = [];
-    expired.forEach(s => {
-      const monthly = (Number(s.salary) || 0) / 12;
-      if (state.budget > monthly * 6) {
-        s.contractUntil = Number(state.season) + 3;
-        s.salary = Math.round((Number(s.salary) || 0) * 1.05 / 1000) * 1000;
-        renewed.push(s);
-      } else {
-        left.push(s);
-      }
-    });
-    if (left.length) {
-      state.staff = state.staff.filter(s => left.indexOf(s) < 0);
+    const season = Number(state.season) || 2026;
+    const expired = (state.staff || []).filter(s => Number(s.contractUntil) <= season);
+    if (expired.length) {
+      state.staff = state.staff.filter(s => expired.indexOf(s) < 0);
       addNews(state, 'Fins de contrat dans le staff',
-        left.map(s => s.name + ' ' + s.surname).join(' · ') + ' quitte' + (left.length > 1 ? 'nt' : '') + ' le club. Pensez à recruter.', 'info');
+        expired.map(s => s.name + ' ' + s.surname).join(' · ') +
+        ' quitte' + (expired.length > 1 ? 'nt' : '') + ' le club en fin de contrat. Pensez à recruter.', 'info');
     }
-    if (renewed.length) {
-      addNews(state, 'Staff prolongé',
-        renewed.map(s => s.name + ' ' + s.surname).join(' · ') + ' prolonge' + (renewed.length > 1 ? 'nt' : '') + ' pour trois saisons (+5 % de salaire).', 'good');
+    (state.staff || []).forEach(s => { s.age = (Number(s.age) || 40) + 1; });
+    const expiring = (state.staff || []).filter(s => Number(s.contractUntil) === season + 1);
+    if (expiring.length) {
+      addNews(state, 'Contrats du staff à renouveler',
+        expiring.map(s => s.name + ' ' + s.surname).join(' · ') +
+        ' arrive' + (expiring.length > 1 ? 'nt' : '') +
+        ' au terme de son contrat. Prolongez-les depuis l\'onglet Staff de Mon club.', 'info');
     }
   }
 
@@ -9266,6 +9352,7 @@
     structureBenefitsForClub, structureEffectText, upgradeStructure, repairStructure, checkStructureIntegrity,
     STAFF_TYPES: FL.STAFF_TYPES, SCOUT_ROLES: FL.SCOUT_ROLES, SKILL_KEYS: FL.SKILL_KEYS,
     ensureStaffState, staffAverageSkills, staffWageMonthly, hireStaff, hireStaffNegotiated, staffSalaryAsk, releaseStaff, setScoutNation, setScoutRoles,
+    staffContractYears, staffRenewalYears, staffRenewalAsk, staffRenewalReluctant, expiringStaff, renewStaffContract, letStaffLeave,
     ACADEMY_LIMIT, academyCount, initUserAcademy, generateScoutCandidates, signAcademyCandidate, discardAcademyCandidate, promoteAcademyForSquad, runMonthlyTraining,
     marketList, generateMarket, marketEntryFor,
     transferValueFor, wageDemandFor, wageBill, ensureWageBudget, loanCount, stadiumCapacity, facilityEffect,

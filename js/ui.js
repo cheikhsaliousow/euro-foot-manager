@@ -1343,6 +1343,7 @@ let matchLiveHalfTimer = null;
   let eosStep = 'summary';
   let eosLoans = {};
   let staffOfferId = null;
+  let staffRenewId = null;
   let prematchDue = null;
   let salePid = null;
   let incomingOfferId = null;
@@ -1693,6 +1694,78 @@ let matchLiveHalfTimer = null;
       return;
     }
     offerMessage(out.message || 'Le candidat refuse.', 'bad');
+  }
+
+  function openStaffRenewal(id) {
+    const staff = (state.staff || []).find(s => String(s.id) === String(id));
+    if (!staff) { toast('Membre du staff introuvable.', 'warn'); return; }
+    staffRenewId = staff.id;
+    const ask = E.staffRenewalAsk(staff);
+    const required = E.staffRenewalYears(staff, state.season);
+    const reluctant = E.staffRenewalReluctant(state, staff);
+    const minYears = Math.max(1, required - 1);
+    const maxYears = Math.min(7, required + 1);
+    const options = [];
+    for (let y = minYears; y <= maxYears; y += 1) options.push(y);
+    const avg = Math.round(E.SKILL_KEYS.reduce((sum, k) => sum + (Number(staff.skills && staff.skills[k]) || 0), 0) / E.SKILL_KEYS.length);
+    $('#renew-modal-card').innerHTML =
+      '<div class="p-5 border-b border-slate-100"><div class="flex items-start justify-between gap-3">' +
+        '<div><p class="text-[9px] font-bold uppercase tracking-[.16em] text-amber-700">Renouvellement du staff</p>' +
+          '<h3 class="text-[18px] font-bold text-slate-900 mt-1">' + esc(staff.name + ' ' + staff.surname) + '</h3>' +
+          '<p class="text-[10px] text-slate-500 mt-0.5">' + esc((E.STAFF_TYPES[staff.type] || {}).label || staff.type) + ' · ' + staff.age + ' ans · moyenne ' + avg + '</p></div>' +
+        '<button type="button" data-action="renew-close" class="w-8 h-8 rounded-full grid place-items-center hover:bg-slate-100" aria-label="Fermer"><i data-lucide="x" class="w-4 h-4 text-slate-500"></i></button>' +
+      '</div></div>' +
+      '<div class="p-5">' +
+        '<div class="grid grid-cols-2 gap-2">' +
+          '<div class="rounded-lg bg-slate-50 p-2.5"><p class="text-[7.5px] font-bold uppercase tracking-wider text-slate-400">Salaire actuel</p><p class="text-[12px] font-bold text-slate-900">' + money(staff.salary) + ' / an</p></div>' +
+          '<div class="rounded-lg bg-slate-50 p-2.5"><p class="text-[7.5px] font-bold uppercase tracking-wider text-slate-400">Contrat</p><p class="text-[12px] font-bold text-slate-900">jusqu\'en ' + (staff.contractUntil || '—') + '</p></div>' +
+        '</div>' +
+        (reluctant
+          ? '<p class="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-[10px] font-semibold text-rose-700">Ce membre ne souhaite pas prolonger : il vise un club plus huppé.</p>'
+          : '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">' +
+              offerField('Salaire annuel proposé (€)', offerInput('renew-salary', ask, 5000, 5000)) +
+              offerField('Durée (saisons)', dropdownHTML({ id: 'renew-years', value: required, options: options.map(v => [v, v + ' saison' + (v > 1 ? 's' : '')]) })) +
+            '</div>' +
+            '<p class="text-[10px] text-slate-600 mt-3">Il demande environ <b>' + money(ask) + ' / an</b> et souhaite <b>' + required + ' saison' + (required > 1 ? 's' : '') + '</b> de plus. Une offre trop basse le fera refuser.</p>' +
+            '<p id="renew-message" class="mt-3 hidden text-[10px] font-semibold"></p>' +
+            '<div class="mt-4 flex items-center gap-2">' +
+              '<button type="button" data-action="submit-staff-renew" class="rounded-lg bg-slate-900 hover:bg-slate-800 px-4 py-2.5 text-[11px] font-bold text-white">Proposer la prolongation</button>' +
+              '<button type="button" data-action="renew-close" class="rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-4 py-2.5 text-[11px] font-semibold text-slate-700">Annuler</button>' +
+            '</div>') +
+      '</div>';
+    showModal('renew-modal');
+    refreshIcons();
+  }
+
+  function submitStaffRenewal() {
+    const val = id => { const el = document.getElementById(id); return el ? Number(el.value) || 0 : 0; };
+    const out = E.renewStaffContract(state, staffRenewId, {
+      salary: val('renew-salary'),
+      years: val('renew-years')
+    });
+    if (out.error) { renewMessage(out.error, 'bad'); return; }
+    if (out.status === 'accepted') {
+      E.save(state);
+      hideModal('renew-modal');
+      renderCurrent();
+      toast('Contrat prolongé : ' + out.staff.name + ' ' + out.staff.surname + ' jusqu\'en ' + out.staff.contractUntil + '.', 'success');
+      return;
+    }
+    if (out.status === 'counter') {
+      const el = document.getElementById('renew-salary');
+      if (el && out.counterSalary) el.value = out.counterSalary;
+      renewMessage(out.message, 'warn');
+      return;
+    }
+    renewMessage(out.message || 'Le membre refuse de prolonger.', 'bad');
+  }
+
+  function renewMessage(text, tone) {
+    const el = document.getElementById('renew-message');
+    if (!el) return;
+    el.classList.remove('hidden');
+    el.className = 'mt-3 text-[10px] font-semibold ' + (tone === 'warn' ? 'text-amber-600' : 'text-rose-600');
+    el.textContent = text;
   }
 
   let scoutScriptPromise = null;
@@ -4060,8 +4133,30 @@ let matchLiveHalfTimer = null;
         '<button type="button" data-action="staff-offer" data-id="' + s.id + '" class="rounded-lg bg-slate-900 px-2.5 py-1.5 text-[8.5px] font-bold text-white">Recruter</button>' +
       '</div>'
     ).join('');
+    const expiringList = E.expiringStaff(state);
+    const renewalRows = expiringList.map(s => {
+      const ask = E.staffRenewalAsk(s);
+      const years = E.staffRenewalYears(s, state.season);
+      const reluctant = E.staffRenewalReluctant(state, s);
+      const dismissed = Number(s.renewalDismissedSeason) === Number(state.season);
+      const status = reluctant
+        ? '<span class="chip-stat bg-rose-50 text-rose-600">Ne souhaite pas prolonger</span>'
+        : dismissed
+          ? '<span class="chip-stat bg-slate-100 text-slate-500">Départ en fin de saison</span>'
+          : '<span class="flex gap-1.5"><button type="button" data-action="staff-renew" data-id="' + s.id + '" class="rounded-lg bg-slate-900 px-2.5 py-1.5 text-[8.5px] font-bold text-white">Prolonger</button>' +
+            '<button type="button" data-action="staff-let-go" data-id="' + s.id + '" class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-[8.5px] font-semibold text-slate-600">Laisser partir</button></span>';
+      return '<div class="flex items-center gap-2 py-2 border-b border-slate-100 last:border-0">' +
+        '<span class="w-7 h-7 rounded-lg bg-amber-50 text-amber-600 grid place-items-center flex-none"><i data-lucide="' + E.STAFF_TYPES[s.type].icon + '" class="w-3.5 h-3.5"></i></span>' +
+        '<span class="min-w-0 flex-1"><span class="block text-[10px] font-semibold text-slate-900 truncate">' + esc(s.name + ' ' + s.surname) + ' · ' + esc(E.STAFF_TYPES[s.type].label) + '</span>' +
+        '<span class="block text-[8px] text-slate-500">' + (s.age || '—') + ' ans · contrat jusqu\'en ' + (s.contractUntil || '—') + (reluctant ? '' : ' · demande ' + years + ' saison' + (years > 1 ? 's' : '') + ' à ' + money(ask) + ' / an') + '</span></span>' + status +
+      '</div>';
+    }).join('');
+    const renewalPanel = expiringList.length
+      ? '<div class="panel"><div class="panel-head"><div><p class="panel-title">Contrats à renouveler</p><p class="panel-sub">' + expiringList.length + ' membre' + (expiringList.length > 1 ? 's' : '') + ' arrive' + (expiringList.length > 1 ? 'nt' : '') + ' au terme de la saison</p></div><span class="ml-auto chip-stat bg-amber-50 text-amber-700">' + expiringList.length + '</span></div><div class="px-4 py-1">' + renewalRows + '</div>' +
+        '<div class="px-4 pb-3 text-[8.5px] text-slate-400">Un membre non prolongé quitte le club à la fin de la saison. La durée et le salaire se négocient, comme dans FootLord.</div></div>'
+      : '';
     const staffPanel =
-      '<div class="space-y-4"><div class="flex flex-wrap gap-1.5">' + staffTabs + '</div>' +
+      '<div class="space-y-4"><div class="flex flex-wrap gap-1.5">' + staffTabs + '</div>' + renewalPanel +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">' + (staffTab === 'coach' ? 'Entraîneurs' : staffTab === 'academy_coach' ? 'Entraîneurs académie' : 'Scouts') + ' du club</p><p class="panel-sub">' + currentStaff.length + ' membre' + (currentStaff.length > 1 ? 's' : '') + ' · ' + money(E.staffWageMonthly(state)) + ' / mois au total</p></div></div><div class="p-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">' + (staffCards || '<p class="text-[10px] text-slate-500 p-2">Aucun membre. Recrutez ci-dessous.</p>') + '</div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Marché du staff</p><p class="panel-sub">Candidats libres · renouvelé chaque saison</p></div><span class="ml-auto chip-stat bg-slate-100 text-slate-600">' + marketStaff.length + ' profils</span></div><div class="px-4 py-1 max-h-[380px] overflow-y-auto">' + (marketRows || '<p class="py-3 text-[10px] text-slate-500">Aucun candidat disponible.</p>') + '</div>' +
         '<div class="px-4 pb-3 text-[8.5px] text-slate-400">Les compétences des entraîneurs comptent dans la progression mensuelle. Plusieurs entraîneurs sont moyennés, comme dans FootLord. Les scouts produisent trois candidats par rapport.</div></div></div>';
@@ -4084,11 +4179,12 @@ let matchLiveHalfTimer = null;
       '</div>';
 
     const academyAlerts = E.academyOveragePlayers(state).length;
+    const staffAlerts = expiringList.filter(s => Number(s.renewalDismissedSeason) !== Number(state.season) && !E.staffRenewalReluctant(state, s)).length;
     const clubTabs = [
       ['club', 'Club'],
       ['infrastructures', 'Infrastructures'],
       ['academie', 'Académie' + (academyAlerts ? ' · ' + academyAlerts : '')],
-      ['staff', 'Staff'],
+      ['staff', 'Staff' + (staffAlerts ? ' · ' + staffAlerts : '')],
       ['histoire', 'Histoire']
     ].map(item => '<button type="button" data-action="club-tab" data-tab="' + item[0] + '" class="euro-tab ' + (clubTab === item[0] ? 'is-on' : '') + '">' + item[1] + '</button>').join('');
     const clubHome =
@@ -5237,7 +5333,7 @@ let matchLiveHalfTimer = null;
         '</div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Match</p><p class="panel-sub">Options de simulation</p></div></div><div class="p-4"><div class="flex items-start justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-900">Remplacements automatiques</p><p class="text-[9px] text-slate-500 mt-0.5">Le staff remplace les joueurs fatigués à la mi-temps et à la 70e minute.</p></div><button type="button" data-action="toggle-auto-subs" class="rounded-full px-3 py-1.5 text-[9.5px] font-bold ' + (state.settings && state.settings.autoSubs ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500') + '">' + (state.settings && state.settings.autoSubs ? 'Activé' : 'Désactivé') + '</button></div></div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Nouvelle carrière</p><p class="panel-sub">Cette action efface la partie en cours</p></div></div><div class="p-4"><p class="text-[10px] text-slate-500">Commencez avec un autre club ou un autre manager. La sauvegarde actuelle sera supprimée définitivement.</p><button type="button" data-action="reset-game" class="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-2 text-[10.5px] font-bold text-white"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Recommencer une carrière</button></div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261300</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261301</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
       '</div>';
   }
 
@@ -7604,6 +7700,16 @@ let matchLiveHalfTimer = null;
             return;
           }
           case 'staff-tab': staffTab = actionEl.dataset.tab || 'coach'; renderCurrent(); return;
+          case 'staff-renew': openStaffRenewal(actionEl.dataset.id); return;
+          case 'submit-staff-renew': submitStaffRenewal(); return;
+          case 'renew-close': hideModal('renew-modal'); return;
+          case 'staff-let-go': {
+            const res = E.letStaffLeave(state, actionEl.dataset.id);
+            if (res.error) { toast(res.error, 'warn'); return; }
+            save(); renderCurrent();
+            toast('Départ annoncé en fin de saison.');
+            return;
+          }
           case 'hire-staff': {
             const res = E.hireStaff(state, actionEl.dataset.id);
             if (res.error) toast(res.error, 'warn');
