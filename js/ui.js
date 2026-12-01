@@ -4383,7 +4383,7 @@ let matchLiveHalfTimer = null;
     addEvent({ min: 90, added: addedSecond, half: 2, type: 'full', visible: true });
 
     const priority = (e) => {
-      if (e.type === 'kickoff') return 0;
+      if (e.type === 'kickoff' || e.type === 'resume') return 0;
       if (e.type === 'goal') return 1;
       if (e.type === 'added') return 8;
       if (e.type === 'half' || e.type === 'full') return 9;
