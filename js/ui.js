@@ -1332,6 +1332,8 @@ let matchLiveHalfTimer = null;
   let offerNegStep = 'fee';
   let offerAgreedFee = 0;
   let offerTension = 0;
+  let eosStep = 'summary';
+  let eosLoans = {};
   let salePid = null;
   let incomingOfferId = null;
   let incomingOfferStep = 0;
@@ -1496,6 +1498,137 @@ let matchLiveHalfTimer = null;
     hideModal('loan-options-modal');
     renderCurrent();
     toast('Nouvelle saison lancée !');
+  }
+
+  /* ── Fin de saison (flux FootLord) ──────────────────────── */
+  function eosSteps() {
+    const steps = ['summary'];
+    if (E.pendingLoanOptions(state).length) steps.push('loans');
+    if (E.academyOveragePlayers(state).length) steps.push('academy');
+    steps.push('board');
+    return steps;
+  }
+
+  function openEndOfSeason() {
+    if (state.promotionPending) { toast('Jouez d\'abord les barrages de promotion.', 'warn'); return; }
+    const careerNow = E.managerContractInfo(state);
+    if (careerNow && careerNow.status !== 'active') {
+      showView('carriere');
+      toast('Choisissez un club avant de lancer la nouvelle saison.', 'warn');
+      return;
+    }
+    eosStep = 'summary';
+    eosLoans = {};
+    E.pendingLoanOptions(state).forEach(o => {
+      eosLoans[String(o.pid)] = o.overall >= 76 && o.affordable && E.squadOf(state).length < 25;
+    });
+    renderEOS();
+    showModal('season-modal');
+  }
+
+  function collectEosLoans() {
+    document.querySelectorAll('[data-eos-loan-pid]').forEach(el => {
+      eosLoans[String(el.dataset.eosLoanPid)] = !!el.checked;
+    });
+  }
+
+  function eosGo(delta) {
+    const steps = eosSteps();
+    const index = Math.max(0, steps.indexOf(eosStep));
+    const next = Math.max(0, Math.min(steps.length - 1, index + delta));
+    eosStep = steps[next];
+    renderEOS();
+  }
+
+  function renderEOS() {
+    const steps = eosSteps();
+    if (steps.indexOf(eosStep) < 0) eosStep = steps[steps.length - 1];
+    const row = E.userRow(state) || { pos: 0, pts: 0, mp: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0 };
+    const objective = state.objective || { label: '—', target: 99 };
+    const achieved = row.pos > 0 && row.pos <= (objective.target || 99);
+    const lastHist = (state.history || []).slice(-1)[0] || {};
+    const prize = Number(lastHist.prize) || 0;
+    const scorer = E.squadOf(state).slice().sort((a, b) => (b.goals || 0) - (a.goals || 0))[0];
+    const keeper = E.squadOf(state).filter(p => p.posCat === 'GK').sort((a, b) => (b.ratingSum / Math.max(1, b.apps)) - (a.ratingSum / Math.max(1, a.apps)))[0];
+    const stepIndex = steps.indexOf(eosStep);
+    const dots = steps.map((s, i) => '<span class="w-2 h-2 rounded-full ' + (i === stepIndex ? 'bg-slate-900' : i < stepIndex ? 'bg-emerald-500' : 'bg-slate-200') + '"></span>').join('');
+    const stepLabels = { summary: 'Bilan', loans: 'Options d\'achat', academy: 'Académie', board: 'Conseil' };
+    const head = '<div class="p-5 border-b border-slate-100"><div class="flex items-start justify-between gap-3">' +
+      '<div><p class="text-[9px] font-bold uppercase tracking-[.16em] text-emerald-700">Fin de saison · ' + E.seasonLabel(state) + '</p>' +
+        '<h3 class="text-[18px] font-bold text-slate-900 mt-1">' + (stepLabels[eosStep] || 'Bilan') + '</h3>' +
+        '<div class="flex items-center gap-1.5 mt-2">' + dots + '<span class="ml-2 text-[8.5px] font-semibold text-slate-400">Étape ' + (stepIndex + 1) + ' / ' + steps.length + '</span></div></div>' +
+      '<button type="button" data-action="eos-close" class="w-8 h-8 rounded-full grid place-items-center hover:bg-slate-100" aria-label="Fermer"><i data-lucide="x" class="w-4 h-4 text-slate-500"></i></button>' +
+    '</div></div>';
+
+    let body = '';
+    let footer = '';
+
+    if (eosStep === 'summary') {
+      body = '<div class="p-5 space-y-3">' +
+        '<div class="grid grid-cols-2 sm:grid-cols-4 gap-2">' +
+          '<div class="rounded-lg bg-slate-50 p-2.5"><p class="text-[7.5px] font-bold uppercase tracking-wider text-slate-400">Classement</p><p class="text-[16px] font-bold text-slate-900">' + ord(row.pos) + '</p></div>' +
+          '<div class="rounded-lg bg-slate-50 p-2.5"><p class="text-[7.5px] font-bold uppercase tracking-wider text-slate-400">Points</p><p class="text-[16px] font-bold text-slate-900">' + row.pts + '</p></div>' +
+          '<div class="rounded-lg bg-slate-50 p-2.5"><p class="text-[7.5px] font-bold uppercase tracking-wider text-slate-400">Bilan</p><p class="text-[16px] font-bold text-slate-900">' + row.w + '-' + row.d + '-' + row.l + '</p></div>' +
+          '<div class="rounded-lg ' + (achieved ? 'bg-emerald-50' : 'bg-rose-50') + ' p-2.5"><p class="text-[7.5px] font-bold uppercase tracking-wider ' + (achieved ? 'text-emerald-700' : 'text-rose-700') + '">Objectif</p><p class="text-[16px] font-bold ' + (achieved ? 'text-emerald-700' : 'text-rose-700') + '">' + (achieved ? 'Atteint' : 'Manqué') + '</p></div>' +
+        '</div>' +
+        '<div class="rounded-xl border border-slate-100 p-3 text-[10px] text-slate-600 space-y-1">' +
+          '<div class="flex justify-between"><span>Objectif du conseil</span><b class="text-slate-900">' + esc(objective.label) + '</b></div>' +
+          '<div class="flex justify-between"><span>Prime de classement</span><b class="text-emerald-600">+' + money(prize) + '</b></div>' +
+          '<div class="flex justify-between"><span>Meilleur buteur</span><b class="text-slate-900">' + esc(scorer ? scorer.name + ' · ' + (scorer.goals || 0) + ' buts' : '—') + '</b></div>' +
+          '<div class="flex justify-between"><span>Meilleur gardien</span><b class="text-slate-900">' + esc(keeper && keeper.apps ? keeper.name : '—') + '</b></div>' +
+        '</div>' +
+      '</div>';
+      footer = '<div class="p-4 flex items-center justify-end gap-2 border-t border-slate-100"><button type="button" data-action="eos-next" class="rounded-lg bg-slate-900 hover:bg-slate-800 px-4 py-2.5 text-[11px] font-bold text-white">Continuer</button></div>';
+    } else if (eosStep === 'loans') {
+      const options = E.pendingLoanOptions(state);
+      body = '<div class="p-5">' +
+        '<div class="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 mb-3 text-[9.5px] text-slate-600">Budget : <b class="text-slate-900">' + money(state.budget) + '</b> · Effectif : <b class="text-slate-900">' + E.squadOf(state).length + ' / 25</b></div>' +
+        options.map(o => '<label class="flex items-center gap-2.5 py-2.5 border-b border-slate-100 last:border-0 cursor-pointer">' +
+          '<input type="checkbox" data-eos-loan-pid="' + o.pid + '" ' + (eosLoans[String(o.pid)] ? 'checked' : '') + ' class="w-4 h-4 accent-emerald-600">' +
+          '<span class="min-w-0 flex-1"><span class="block text-[11px] font-semibold text-slate-900">' + esc(o.name) + '</span>' +
+          '<span class="block text-[8.5px] text-slate-500">' + o.age + ' ans · ' + esc(D.ROLE_NAMES[o.pos]) + ' · ' + o.overall + ' OVR</span></span>' +
+          '<span class="text-[10.5px] font-bold tabular-nums ' + (o.affordable ? 'text-slate-900' : 'text-rose-600') + '">' + money(o.fee) + '</span>' +
+        '</label>').join('') +
+        '<p class="mt-2 text-[9px] text-slate-500">Les joueurs non cochés retournent dans leur club.</p>' +
+      '</div>';
+      footer = '<div class="p-4 flex items-center justify-between gap-2 border-t border-slate-100"><button type="button" data-action="eos-back" class="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-[11px] font-semibold text-slate-700">Retour</button><button type="button" data-action="eos-next" class="rounded-lg bg-slate-900 hover:bg-slate-800 px-4 py-2.5 text-[11px] font-bold text-white">Continuer</button></div>';
+    } else if (eosStep === 'academy') {
+      const players = E.academyOveragePlayers(state);
+      body = '<div class="p-5">' +
+        '<p class="text-[9.5px] text-slate-500 mb-2">Ces jeunes ont dépassé 21 ans. Promouvez-les en équipe première ou libérez-les.</p>' +
+        players.map(p => '<div class="flex items-center gap-2.5 py-2.5 border-b border-slate-100 last:border-0">' +
+          ovrBadge(p.overall) + posBadge(p.pos) +
+          '<span class="min-w-0 flex-1"><span class="block text-[11px] font-semibold text-slate-900 truncate">' + esc(p.name) + '</span>' +
+          '<span class="block text-[8.5px] text-slate-500">' + p.age + ' ans · potentiel ' + (p.potential || p.overall) + '</span></span>' +
+          '<button type="button" data-action="promote-academy" data-pid="' + p.id + '" class="rounded-lg bg-slate-900 px-2.5 py-1.5 text-[8.5px] font-bold text-white">Promouvoir</button>' +
+          '<button type="button" data-action="release-academy" data-pid="' + p.id + '" class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-[8.5px] font-semibold text-slate-600">Libérer</button>' +
+        '</div>').join('') +
+      '</div>';
+      footer = '<div class="p-4 flex items-center justify-between gap-2 border-t border-slate-100"><button type="button" data-action="eos-back" class="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-[11px] font-semibold text-slate-700">Retour</button><button type="button" data-action="eos-next" class="rounded-lg bg-slate-900 hover:bg-slate-800 px-4 py-2.5 text-[11px] font-bold text-white">Continuer</button></div>';
+    } else {
+      const career = E.managerContractInfo(state) || {};
+      body = '<div class="p-5 space-y-3">' +
+        '<div class="grid grid-cols-2 sm:grid-cols-4 gap-2">' +
+          '<div class="rounded-lg bg-slate-50 p-2.5"><p class="text-[7.5px] font-bold uppercase tracking-wider text-slate-400">Confiance</p><p class="text-[16px] font-bold ' + (career.confidence >= 60 ? 'text-emerald-600' : career.confidence >= 45 ? 'text-amber-600' : 'text-rose-600') + '">' + (career.confidence != null ? career.confidence : state.board) + ' %</p></div>' +
+          '<div class="rounded-lg bg-slate-50 p-2.5"><p class="text-[7.5px] font-bold uppercase tracking-wider text-slate-400">Contrat</p><p class="text-[16px] font-bold text-slate-900">' + (career.endSeason ? 'Juin ' + career.endSeason : '—') + '</p></div>' +
+          '<div class="rounded-lg bg-slate-50 p-2.5"><p class="text-[7.5px] font-bold uppercase tracking-wider text-slate-400">Budget</p><p class="text-[16px] font-bold text-slate-900">' + money(state.budget) + '</p></div>' +
+          '<div class="rounded-lg bg-slate-50 p-2.5"><p class="text-[7.5px] font-bold uppercase tracking-wider text-slate-400">Effectif</p><p class="text-[16px] font-bold text-slate-900">' + E.squadOf(state).length + ' / 25</p></div>' +
+        '</div>' +
+        '<div class="rounded-xl border border-slate-100 p-3 text-[10px] text-slate-600 space-y-1">' +
+          '<div class="flex justify-between"><span>Prochaine saison</span><b class="text-slate-900">' + (state.season + 1) + ' / ' + (state.season + 2) + '</b></div>' +
+          '<div class="flex justify-between"><span>Objectif actuel</span><b class="text-slate-900">' + esc(objective.label) + '</b></div>' +
+          '<div class="flex justify-between"><span>Statut du manager</span><b class="' + (career.status === 'active' ? 'text-emerald-600' : 'text-amber-700') + '">' + (career.status === 'active' ? 'En poste' : 'À régler dans Carrière') + '</b></div>' +
+        '</div>' +
+        (career.status === 'active'
+          ? ''
+          : '<p class="text-[9.5px] text-amber-700">Votre contrat doit être réglé dans l\'espace Carrière avant de lancer la saison.</p>') +
+      '</div>';
+      footer = '<div class="p-4 flex items-center justify-between gap-2 border-t border-slate-100"><button type="button" data-action="eos-back" class="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-[11px] font-semibold text-slate-700">Retour</button>' +
+        '<button type="button" data-action="eos-launch" class="rounded-lg bg-emerald-600 hover:bg-emerald-500 px-4 py-2.5 text-[11px] font-bold text-white">Lancer la saison ' + (state.season + 1) + '</button></div>';
+    }
+
+    $('#season-modal-card').innerHTML = head + body + footer;
+    refreshIcons();
   }
 
   let scoutScriptPromise = null;
@@ -4743,7 +4876,7 @@ let matchLiveHalfTimer = null;
         '</div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Match</p><p class="panel-sub">Options de simulation</p></div></div><div class="p-4"><div class="flex items-start justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-900">Remplacements automatiques</p><p class="text-[9px] text-slate-500 mt-0.5">Le staff remplace les joueurs fatigués à la mi-temps et à la 70e minute.</p></div><button type="button" data-action="toggle-auto-subs" class="rounded-full px-3 py-1.5 text-[9.5px] font-bold ' + (state.settings && state.settings.autoSubs ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500') + '">' + (state.settings && state.settings.autoSubs ? 'Activé' : 'Désactivé') + '</button></div></div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Nouvelle carrière</p><p class="panel-sub">Cette action efface la partie en cours</p></div></div><div class="p-4"><p class="text-[10px] text-slate-500">Commencez avec un autre club ou un autre manager. La sauvegarde actuelle sera supprimée définitivement.</p><button type="button" data-action="reset-game" class="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-2 text-[10.5px] font-bold text-white"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Recommencer une carrière</button></div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261291</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261292</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
       '</div>';
   }
 
@@ -6826,12 +6959,14 @@ let matchLiveHalfTimer = null;
             const res = E.promoteAcademy(state, actionEl.dataset.pid);
             if (res.error) toast(res.error, 'warn');
             else { save(); renderCurrent(); toast(res.player.name + ' promu en équipe première.'); }
+            if (!document.getElementById('season-modal').classList.contains('hidden')) renderEOS();
             return;
           }
           case 'release-academy': {
             const res = E.releaseAcademy(state, actionEl.dataset.pid);
             if (res.error) toast(res.error, 'warn');
             else { save(); renderCurrent(); toast(res.player.name + ' libéré du centre de formation.'); }
+            if (!document.getElementById('season-modal').classList.contains('hidden')) renderEOS();
             return;
           }
           case 'set-training-focus':
@@ -7055,21 +7190,29 @@ let matchLiveHalfTimer = null;
             renderCurrent();
             return;
           }
-          case 'new-season':
-            if (state.promotionPending) { toast('Jouez d\'abord les barrages de promotion.', 'warn'); renderCurrent(); return; }
-            if (E.managerContractInfo(state) && E.managerContractInfo(state).status !== 'active') {
+          case 'new-season': openEndOfSeason(); return;
+          case 'eos-next': collectEosLoans(); eosGo(1); return;
+          case 'eos-back': collectEosLoans(); eosGo(-1); return;
+          case 'eos-close': hideModal('season-modal'); return;
+          case 'eos-launch': {
+            collectEosLoans();
+            const careerNow = E.managerContractInfo(state);
+            if (state.promotionPending) { toast('Jouez d\'abord les barrages de promotion.', 'warn'); return; }
+            if (careerNow && careerNow.status !== 'active') {
+              hideModal('season-modal');
               showView('carriere');
-              toast('Choisissez d\'abord un nouveau club.', 'warn');
+              toast('Réglez votre contrat avant de lancer la saison.', 'warn');
               return;
             }
-            if (E.academyOveragePlayers(state).length) {
-              clubTab = 'academie';
-              showView('club');
-              toast('Résolvez d\'abord la fin de formation des jeunes de plus de 21 ans.', 'warn');
-              return;
-            }
-            if (openLoanOptions()) return;
-            E.newSeason(state); E.save(state); renderCurrent(); toast('Nouvelle saison lancée !'); return;
+            E.newSeason(state, eosLoans);
+            E.save(state);
+            hideModal('season-modal');
+            eosStep = 'summary';
+            renderCurrent();
+            showView('accueil');
+            toast('Saison ' + E.seasonLabel(state) + ' lancée !', 'success');
+            return;
+          }
           case 'accept-offer': {
             const offerId = actionEl.dataset.id;
             withBusy('Signature en cours…', () => {
