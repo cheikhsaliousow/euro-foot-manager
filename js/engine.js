@@ -7300,6 +7300,13 @@
     const cal = ensureCalendar(state);
     const dates = [];
 
+    /* Comme FootLord, l'avancement s'arrête aux ouvertures et fermetures
+       du mercato pour ne pas les manquer. */
+    (cal.windows || []).forEach(w => {
+      if (w.open > today) dates.push(w.open);
+      if (w.close > today) dates.push(w.close);
+    });
+
     if (!state.seasonOver && state.round + 1 <= roundsOf(state)) {
       dates.push(cal.league[state.round + 1]);
     }
