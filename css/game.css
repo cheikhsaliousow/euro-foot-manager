@@ -918,6 +918,66 @@ input[type="range"].efm-range::-moz-range-thumb {
 .quality-star { width: 9px; height: 9px; fill: currentColor; }
 .crest-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
 
+.home-match-strip {
+  display: flex;
+  gap: 7px;
+  overflow-x: auto;
+  padding: 8px 12px 12px;
+  scrollbar-width: thin;
+}
+
+.home-match-card {
+  flex: 0 0 132px;
+  min-width: 0;
+  padding: 7px 8px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.home-match-card__date {
+  font-size: 7px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+
+.home-match-card__opp {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.home-match-card__opp .club-crest {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  font-size: 8px;
+}
+
+.home-match-card__opp b {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #0f172a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-match-card__venue {
+  font-size: 7.5px;
+  font-weight: 700;
+  color: #64748b;
+}
+
+.home-match-card__venue.is-home { color: #047857; }
+.home-match-card__venue.is-away { color: #b45309; }
+
 @media (max-width: 767px) {
   .modal-panel { border-radius: 16px; }
   .pitch { max-width: 100%; }

@@ -424,6 +424,25 @@ let matchLiveHalfTimer = null;
         '</div>' +
       '</div>';
 
+    const cal = E.ensureCalendar(state);
+    const upcomingFixtures = state.fixtures
+      .filter(f => !f.played && (f.home === state.clubId || f.away === state.clubId))
+      .sort((a, b) => a.round - b.round)
+      .slice(0, 6);
+    const homeMatchCards = upcomingFixtures.map(f => {
+      const userHome = f.home === state.clubId;
+      const opp = clubOf(userHome ? f.away : f.home);
+      const date = cal.league[f.round] || '';
+      return '<div class="home-match-card">' +
+        '<span class="home-match-card__date">J' + f.round + (date ? ' · ' + E.fmtDateShort(date) : '') + '</span>' +
+        '<span class="home-match-card__opp">' + (opp ? crest(opp, 'sm') : '') + '<b>' + esc(opp ? opp.name : '?') + '</b></span>' +
+        '<span class="home-match-card__venue ' + (userHome ? 'is-home' : 'is-away') + '">' + (userHome ? 'Domicile' : 'Extérieur') + '</span>' +
+      '</div>';
+    }).join('');
+    const homeMatchStrip = homeMatchCards
+      ? '<div class="panel mb-4"><div class="flex items-center justify-between gap-2 px-3 pt-2.5"><p class="text-[9px] font-bold uppercase tracking-[.16em] text-slate-500">Prochains matchs</p><button type="button" data-action="nav" data-view="calendrier" class="text-[9px] font-semibold text-slate-500 hover:text-slate-900">Calendrier</button></div><div class="home-match-strip">' + homeMatchCards + '</div></div>'
+      : '';
+
     const actions =
       '<div class="quick-actions">' +
         (state.seasonOver
@@ -491,13 +510,15 @@ let matchLiveHalfTimer = null;
         '<button type="button" data-action="nav" data-view="calendrier" class="text-[9px] font-semibold text-slate-500 hover:text-slate-900 shrink-0">Voir</button>' +
       '</div></div>';
 
-    $('#view-accueil').innerHTML = hero + homeRibbon + actions + '<div class="grid grid-cols-1 md:grid-cols-3 gap-4">' + left + right + '</div>';
+    $('#view-accueil').innerHTML = hero + homeMatchStrip + homeRibbon + actions + '<div class="grid grid-cols-1 md:grid-cols-3 gap-4">' + left + right + '</div>';
   }
 
   let advancing = false;
-  let advancePreparing = false;
   let advanceTimer = null;
   let advanceIso = null;
+  let advanceTarget = null;
+  let advanceDays = null;
+  let advanceStartedAt = 0;
   let openingMatch = false;
 
   function ribbonEventInfo(list) {
@@ -601,35 +622,160 @@ let matchLiveHalfTimer = null;
     refreshIcons();
   }
 
-  function paintAdvance(iso) {
-    const ribbon = document.getElementById('home-ribbon');
-    if (ribbon) ribbon.innerHTML = ribbonHTML(iso, iso);
-    const label = document.getElementById('home-ribbon-date');
-    if (label) label.textContent = E.fmtDateLong(iso);
-    const gameDate = document.getElementById('gameDate');
-    if (gameDate) gameDate.textContent = E.fmtDateLong(iso);
-  }
-
   function stopAdvance() {
     if (!advancing) return;
     if (advanceTimer) clearInterval(advanceTimer);
     advanceTimer = null;
     advancing = false;
     const iso = advanceIso || E.todayISO(state);
+    hideModal('sim-modal');
+    advanceDays = null;
+    advanceTarget = null;
     E.advanceTo(state, iso);
     E.save(state);
     renderCurrent();
     toast('Arrêté au ' + E.fmtDateLong(iso) + '.', 'success');
   }
 
+  const SIM_MATCH_TYPES = ['league', 'ucl', 'uel', 'cup', 'supercup', 'afcon', 'copa', 'asian', 'wc'];
+
+  function simulationInfo(iso, list) {
+    const match = list.find(e => SIM_MATCH_TYPES.indexOf(e.type) >= 0 && e.mine !== false);
+    const market = list.find(e => e.type === 'mercato');
+    const eos = state.calendar && state.calendar.end === iso;
+    let matchLabel = '';
+    if (match) {
+      if (match.type === 'league' && match.round) matchLabel = 'J' + match.round;
+      else matchLabel = calTypeLabel(match.type);
+    }
+    return {
+      match,
+      market,
+      eos,
+      tag: match ? matchLabel : market ? 'MERCATO' : eos ? 'FIN' : ''
+    };
+  }
+
+  function paintSimulation(iso) {
+    const card = $('#sim-modal-card');
+    if (!card) return;
+    const dateEl = $('#sim-date');
+    const subEl = $('#sim-sub');
+    const strip = $('#sim-strip');
+    const bar = $('#sim-progress');
+    if (dateEl) dateEl.textContent = E.fmtDateLong(iso);
+    if (advanceDays) {
+      const index = advanceDays.findIndex(d => d.iso === iso);
+      const info = index >= 0 ? advanceDays[index].info : null;
+      const total = Math.max(1, advanceDays.length);
+      const pos = Math.max(0, index);
+      if (subEl) {
+        const bits = ['Jour ' + (pos + 1) + ' / ' + total];
+        if (info && info.match) bits.push(info.match.label);
+        else if (info && info.eos) bits.push('Fin de saison');
+        else if (info && info.market) bits.push(info.market.label);
+        subEl.textContent = bits.join(' · ');
+      }
+      if (bar) bar.style.width = ((pos + 1) / total * 100) + '%';
+      if (strip) {
+        strip.querySelectorAll('.sim-day').forEach(cell => {
+          const d = cell.dataset.date;
+          cell.classList.toggle('is-today', d === iso);
+          cell.classList.toggle('is-past', d < iso);
+        });
+        const active = strip.querySelector('.sim-day.is-today');
+        if (active) {
+          strip.scrollLeft = Math.max(0, active.offsetLeft - strip.clientWidth / 2 + active.offsetWidth / 2);
+        }
+      }
+    }
+  }
+
+  function finishAdvance(target) {
+    if (!advancing) return;
+    if (advanceTimer) clearInterval(advanceTimer);
+    advanceTimer = null;
+    const iso = target || advanceTarget || advanceIso || E.todayISO(state);
+    /* Laisse le temps de voir le dernier jour et le trajet du calendrier. */
+    const wait = Math.max(0, 1250 - (Date.now() - (advanceStartedAt || Date.now())));
+    if (wait > 0) {
+      advanceIso = iso;
+      paintSimulation(iso);
+      setTimeout(() => finishAdvance(iso), wait);
+      return;
+    }
+    advancing = false;
+    hideModal('sim-modal');
+    advanceDays = null;
+    advanceTarget = null;
+    E.advanceTo(state, iso);
+    E.save(state);
+    renderCurrent();
+    toast('Nous sommes le ' + E.fmtDateLong(iso) + '.', 'success');
+  }
+
+  function openSimulation(start, target) {
+    const events = E.calendarEvents(state);
+    const byDate = {};
+    events.forEach(e => {
+      if (!byDate[e.date]) byDate[e.date] = [];
+      byDate[e.date].push(e);
+    });
+    const days = [];
+    let iso = start;
+    let guard = 0;
+    while (iso <= target && guard++ < 400) {
+      days.push({ iso, info: simulationInfo(iso, byDate[iso] || []) });
+      iso = E.addDays(iso, 1);
+    }
+    advanceDays = days;
+    advanceTarget = target;
+    advanceIso = start;
+    advanceStartedAt = Date.now();
+
+    const weekday = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
+    const cells = days.map(d => {
+      const info = d.info;
+      const date = E.parseISO(d.iso);
+      return '<div class="sim-day' +
+        (info.match ? ' is-match' : '') +
+        (info.market ? ' is-market' : '') +
+        (info.eos ? ' is-eos' : '') +
+        '" data-date="' + d.iso + '">' +
+        '<span class="sim-day__wd">' + weekday[date.getUTCDay()] + '</span>' +
+        '<span class="sim-day__num">' + date.getUTCDate() + '</span>' +
+        (info.tag ? '<span class="sim-day__tag">' + esc(info.tag) + '</span>' : '<span class="sim-day__tag">&nbsp;</span>') +
+      '</div>';
+    }).join('');
+
+    $('#sim-modal-card').innerHTML =
+      '<div class="sim-head"><p class="sim-eyebrow">Avancement du calendrier</p><p class="sim-title" id="sim-date">' + E.fmtDateLong(start) + '</p><p class="sim-sub" id="sim-sub">Jour 1 / ' + days.length + '</p></div>' +
+      '<div class="sim-strip" id="sim-strip">' + cells + '</div>' +
+      '<div class="sim-foot"><div class="sim-progress"><span id="sim-progress" style="width:' + (1 / Math.max(1, days.length) * 100) + '%"></span></div><button type="button" class="sim-stop" id="sim-stop">Arrêter</button></div>';
+
+    showModal('sim-modal');
+    paintSimulation(start);
+    const stop = $('#sim-stop');
+    if (stop) stop.onclick = stopAdvance;
+
+    setAdvanceButton(true);
+    advanceTimer = setInterval(() => {
+      const next = E.addDays(advanceIso, 1);
+      if (!next || next >= advanceTarget) {
+        advanceIso = advanceTarget;
+        finishAdvance(advanceTarget);
+        return;
+      }
+      advanceIso = next;
+      paintSimulation(next);
+    }, 100);
+  }
+
   async function continueTime() {
     if (advancing) { stopAdvance(); return; }
-    if (advancePreparing) return;
     if (!window.FOOTLORD_ALL) {
-      advancePreparing = true;
-      toast('Chargement des sélections…');
-      try { await ensureScoutRows(); } catch (e) { /* noms générés en secours */ }
-      finally { advancePreparing = false; }
+      toast('Chargement des sélections en arrière-plan…');
+      ensureScoutRows().catch(() => {});
     }
     if (E.leagueDue(state)) {
       toast('Un match vous attend : jouez-le avant d\'avancer.', 'warn');
@@ -652,24 +798,9 @@ let matchLiveHalfTimer = null;
 
     advancing = true;
     advanceIso = start;
+    advanceTarget = target;
     setAdvanceButton(true);
-    paintAdvance(start);
-
-    advanceTimer = setInterval(() => {
-      const next = E.addDays(advanceIso, 1);
-      if (!next || next > target) {
-        clearInterval(advanceTimer);
-        advanceTimer = null;
-        advancing = false;
-        E.advanceTo(state, target);
-        E.save(state);
-        renderCurrent();
-        toast('Nous sommes le ' + E.fmtDateLong(target) + '.', 'success');
-        return;
-      }
-      advanceIso = next;
-      paintAdvance(next);
-    }, 900);
+    openSimulation(start, target);
   }
 
   function heroStat(label, value, sub) {
@@ -3761,6 +3892,7 @@ let matchLiveHalfTimer = null;
   /* ── Calendrier ─────────────────────────────────────────── */
   let calMonth = null;
   let calSelected = null;
+  let calMode = 'list';
 
   function calShiftMonth(delta) {
     if (!calMonth) calMonth = E.todayISO(state).slice(0, 7);
@@ -3844,11 +3976,21 @@ let matchLiveHalfTimer = null;
     };
     const eventRow = e => {
       const venue = venueOf(e);
+      let detail = e.detail;
+      if (e.type === 'league') {
+        const fx = state.fixtures.find(f => f.round === e.round && (f.home === state.clubId || f.away === state.clubId));
+        if (fx && fx.played) {
+          const userHome = fx.home === state.clubId;
+          const gf = userHome ? fx.hg : fx.ag;
+          const ga = userHome ? fx.ag : fx.hg;
+          detail = gf + '-' + ga + ' · ' + detail;
+        }
+      }
       return '<div class="cal-event cal-event--' + e.type + (e.played ? ' is-done' : '') + '">' +
         '<span class="cal-event__date">' + E.fmtDateShort(e.date) + '</span>' +
         '<span class="cal-event__tag">' + calTypeLabel(e.type) + '</span>' +
         (venue ? '<span class="cal-venue cal-venue--' + venue[1] + '">' + venue[0] + '</span>' : '') +
-        '<div class="min-w-0 flex-1"><p class="cal-event__main">' + esc(e.label) + '</p><p class="cal-event__sub">' + esc(e.detail) + '</p></div>' +
+        '<div class="min-w-0 flex-1"><p class="cal-event__main">' + esc(e.label) + '</p><p class="cal-event__sub">' + esc(detail) + '</p></div>' +
         (e.offerId ? '<button type="button" data-action="open-incoming-offer" data-id="' + e.offerId + '" class="cal-offer-btn">Voir</button>' : '') +
         '<span class="cal-event__state">' + (e.played ? 'Joué' : e.date < today ? 'En attente' : (e.date === today ? 'Aujourd\'hui' : 'À venir')) + '</span>' +
       '</div>';
@@ -3861,16 +4003,27 @@ let matchLiveHalfTimer = null;
 
     const upcoming = events.filter(e => !e.played && e.date >= today && e.type !== 'mercato' && e.type !== 'break').slice(0, 5);
 
-    $('#view-calendrier').innerHTML =
-      '<div class="page-bar"><div class="flex flex-wrap items-center gap-2">' +
-        '<span class="chip-stat bg-slate-900 text-white"><i data-lucide="calendar-days" class="w-3.5 h-3.5"></i> ' + E.fmtDateLong(today) + '</span>' +
-        '<span class="chip-stat ' + (mercato.open ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-700') + '">' + (mercato.open ? 'Mercato ouvert · ferme le ' + E.fmtDateShort(mercato.closeDate) : 'Mercato fermé · ouvre le ' + E.fmtDateShort(mercato.openDate)) + '</span>' +
-        (next ? '<span class="chip-stat bg-slate-100 text-slate-600">Prochaine échéance : ' + E.fmtDateShort(next.date) + ' · ' + esc(next.label) + '</span>' : '') +
-      '</div><div class="flex items-center gap-1">' +
-        '<button type="button" data-action="cal-prev" class="cal-nav" title="Mois précédent"><i data-lucide="chevron-left" class="w-3.5 h-3.5"></i></button>' +
-        '<button type="button" data-action="cal-today" class="cal-nav px-2.5">Aujourd\'hui</button>' +
-        '<button type="button" data-action="cal-next" class="cal-nav" title="Mois suivant"><i data-lucide="chevron-right" class="w-3.5 h-3.5"></i></button>' +
-      '</div></div>' +
+    const playedEvents = events
+      .filter(e => e.played && e.type !== 'mercato' && e.type !== 'break')
+      .sort((a, b) => b.date.localeCompare(a.date));
+    const futureEvents = events
+      .filter(e => !e.played && e.date >= today && e.type !== 'break' && e.type !== 'mercato')
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const mercatoPanel = '<div class="panel"><div class="panel-head"><div><p class="panel-title">Mercato</p><p class="panel-sub">Fenêtres de transferts</p></div></div><div class="px-4 py-2">' +
+      cal.windows.map(w => '<div class="cal-event cal-event--mercato' + (today > w.close ? ' is-done' : '') + '"><span class="cal-event__date">' + E.fmtDateShort(w.open) + '</span><div class="min-w-0 flex-1"><p class="cal-event__main">' + esc(w.label) + '</p><p class="cal-event__sub">Du ' + E.fmtDateShort(w.open) + ' au ' + E.fmtDateShort(w.close) + '</p></div><span class="cal-event__state">' + (today >= w.open && today <= w.close ? 'Ouvert' : today < w.open ? 'À venir' : 'Fermé') + '</span></div>').join('') +
+      '</div></div>';
+
+    const listBody =
+      '<div class="grid grid-cols-1 xl:grid-cols-[1.35fr_1fr] gap-4">' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Résultats</p><p class="panel-sub">' + playedEvents.length + ' rencontre' + (playedEvents.length > 1 ? 's' : '') + ' jouée' + (playedEvents.length > 1 ? 's' : '') + '</p></div><span class="chip-stat bg-slate-100 text-slate-600">Saison ' + E.seasonLabel(state) + '</span></div><div class="px-4 py-1">' +
+          (playedEvents.length ? playedEvents.map(eventRow).join('') : '<p class="py-3 text-[10px] text-slate-500">Aucun résultat pour l\'instant.</p>') +
+        '</div></div>' +
+        '<div class="space-y-4"><div class="panel"><div class="panel-head"><div><p class="panel-title">À venir</p><p class="panel-sub">' + futureEvents.length + ' échéance' + (futureEvents.length > 1 ? 's' : '') + '</p></div></div><div class="px-4 py-1">' +
+          (futureEvents.length ? futureEvents.map(eventRow).join('') : '<p class="py-3 text-[10px] text-slate-500">Aucune échéance à venir.</p>') +
+        '</div></div>' + mercatoPanel + '</div>' +
+      '</div>';
+
+    const monthBody =
       dayPanel +
       '<div class="grid grid-cols-1 xl:grid-cols-[1.5fr_1fr] gap-4">' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">' + monthName + ' ' + year + '</p><p class="panel-sub">' + monthEvents.length + ' échéance' + (monthEvents.length > 1 ? 's' : '') + ' ce mois</p></div></div>' +
@@ -3881,15 +4034,33 @@ let matchLiveHalfTimer = null;
         '<div class="space-y-4">' +
           '<div class="panel"><div class="panel-head"><div><p class="panel-title">Prochaines échéances</p><p class="panel-sub">Les rendez-vous à venir</p></div></div><div class="px-4 py-1">' +
             (upcoming.length ? upcoming.map(eventRow).join('') : '<p class="py-3 text-[10px] text-slate-500">Aucune échéance à venir.</p>') +
-          '</div></div>' +
-          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Mercato</p><p class="panel-sub">Fenêtres de transferts</p></div></div><div class="px-4 py-2">' +
-            cal.windows.map(w => '<div class="cal-event cal-event--mercato' + (today > w.close ? ' is-done' : '') + '"><span class="cal-event__date">' + E.fmtDateShort(w.open) + '</span><div class="min-w-0 flex-1"><p class="cal-event__main">' + esc(w.label) + '</p><p class="cal-event__sub">Du ' + E.fmtDateShort(w.open) + ' au ' + E.fmtDateShort(w.close) + '</p></div><span class="cal-event__state">' + (today >= w.open && today <= w.close ? 'Ouvert' : today < w.open ? 'À venir' : 'Fermé') + '</span></div>').join('') +
-          '</div></div>' +
+          '</div></div>' + mercatoPanel +
         '</div>' +
       '</div>' +
       '<div class="panel mt-4"><div class="panel-head"><div><p class="panel-title">' + monthName + ' ' + year + '</p><p class="panel-sub">Toutes les échéances du mois</p></div></div><div class="px-4 py-1">' +
         (monthEvents.length ? monthEvents.map(eventRow).join('') : '<p class="py-3 text-[10px] text-slate-500">Aucune échéance.</p>') +
       '</div></div>';
+
+    const modeTabs = '<div class="flex gap-1 mr-1">' +
+      '<button type="button" data-action="cal-mode" data-mode="list" class="euro-tab ' + (calMode === 'list' ? 'is-on' : '') + '">Liste</button>' +
+      '<button type="button" data-action="cal-mode" data-mode="month" class="euro-tab ' + (calMode === 'month' ? 'is-on' : '') + '">Mois</button>' +
+      '</div>';
+
+    const monthNav = '<button type="button" data-action="cal-prev" class="cal-nav" title="Mois précédent"><i data-lucide="chevron-left" class="w-3.5 h-3.5"></i></button>' +
+      '<button type="button" data-action="cal-today" class="cal-nav px-2.5">Aujourd\'hui</button>' +
+      '<button type="button" data-action="cal-next" class="cal-nav" title="Mois suivant"><i data-lucide="chevron-right" class="w-3.5 h-3.5"></i></button>';
+
+    $('#view-calendrier').innerHTML =
+      '<div class="page-bar"><div class="flex flex-wrap items-center gap-2">' +
+        '<span class="chip-stat bg-slate-900 text-white"><i data-lucide="calendar-days" class="w-3.5 h-3.5"></i> ' + E.fmtDateLong(today) + '</span>' +
+        '<span class="chip-stat ' + (mercato.open ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-700') + '">' + (mercato.open ? 'Mercato ouvert · ferme le ' + E.fmtDateShort(mercato.closeDate) : 'Mercato fermé · ouvre le ' + E.fmtDateShort(mercato.openDate)) + '</span>' +
+        (next ? '<span class="chip-stat bg-slate-100 text-slate-600">Prochaine échéance : ' + E.fmtDateShort(next.date) + ' · ' + esc(next.label) + '</span>' : '') +
+      '</div><div class="flex items-center gap-1">' +
+        '<button type="button" data-action="continue-time" class="rounded-lg bg-slate-900 hover:bg-slate-800 px-2.5 py-1.5 text-[9px] font-bold text-white"><i data-lucide="fast-forward" class="w-3 h-3 inline"></i> Avancer</button>' +
+        modeTabs +
+        (calMode === 'month' ? monthNav : '') +
+      '</div></div>' +
+      (calMode === 'list' ? listBody : monthBody);
   }
 
   /* ── Paramètres ─────────────────────────────────────────── */
@@ -5662,6 +5833,7 @@ let matchLiveHalfTimer = null;
             showView('calendrier');
             renderCurrent();
             return;
+          case 'cal-mode': calMode = actionEl.dataset.mode === 'month' ? 'month' : 'list'; renderCurrent(); return;
           case 'cal-prev': calShiftMonth(-1); renderCurrent(); return;
           case 'cal-next': calShiftMonth(1); renderCurrent(); return;
           case 'cal-today': calMonth = E.todayISO(state).slice(0, 7); calSelected = null; renderCurrent(); return;
