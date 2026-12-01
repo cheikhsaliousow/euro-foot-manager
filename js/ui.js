@@ -1202,10 +1202,9 @@ let matchLiveHalfTimer = null;
   function scoutLoadingCard(text, pct) {
     $('#scout-modal-card').innerHTML =
       '<div class="p-6"><p class="text-[9px] font-bold uppercase tracking-[.16em] text-emerald-700">Scouting monde</p>' +
-      '<h3 class="text-[20px] font-bold text-slate-900 mt-1">Base FootLord</h3>' +
+      '<h3 class="text-[20px] font-bold text-slate-900 mt-1">Trouver un joueur</h3>' +
       '<p class="text-[11px] text-slate-500 mt-1">' + esc(text) + '</p>' +
-      '<div class="mt-4 h-2 rounded-full bg-slate-100 overflow-hidden"><div class="h-full bg-emerald-500 transition-all" style="width:' + Math.max(2, Math.min(100, pct || 0)) + '%"></div></div>' +
-      '<p class="text-[9px] text-slate-400 mt-2">45 622 joueurs · base locale · chargement unique</p></div>';
+      '<div class="mt-4 h-2 rounded-full bg-slate-100 overflow-hidden"><div class="h-full bg-emerald-500 transition-all" style="width:' + Math.max(2, Math.min(100, pct || 0)) + '%"></div></div></div>';
   }
 
   function scoutNorm(value) {
@@ -1290,13 +1289,13 @@ let matchLiveHalfTimer = null;
       throw new Error('Fichier joueurs introuvable.');
     }
     if (!scoutIndex) {
-      scoutLoadingCard('Décodage des 45 622 joueurs…', 45);
+      scoutLoadingCard('Préparation de la base mondiale…', 45);
       await new Promise(resolve => setTimeout(resolve, 16));
       const rows = scoutDataRows();
-      scoutLoadingCard('Indexation des joueurs…', 65);
+      scoutLoadingCard('Chargement des joueurs…', 65);
       await new Promise(resolve => setTimeout(resolve, 16));
       scoutIndex = buildScoutIndex(rows);
-      scoutLoadingCard('Classement par note, poste et nationalité…', 85);
+      scoutLoadingCard('Classement des joueurs…', 85);
       await new Promise(resolve => setTimeout(resolve, 16));
     }
     return { count: scoutIndex.total };
@@ -1343,8 +1342,8 @@ let matchLiveHalfTimer = null;
     $('#scout-modal-card').innerHTML =
       '<div class="scout-head p-5 border-b border-slate-100"><div class="flex items-start justify-between gap-3"><div>' +
         '<p class="text-[9px] font-bold uppercase tracking-[.16em] text-emerald-700">Scouting monde</p>' +
-        '<h3 class="scout-title text-[20px] font-bold text-slate-900 mt-1">Base FootLord</h3>' +
-        '<p class="scout-sub text-[10px] text-slate-500 mt-0.5">45 622 joueurs · recherche indexée · seuls les résultats sont chargés</p>' +
+        '<h3 class="scout-title text-[20px] font-bold text-slate-900 mt-1">Trouver un joueur</h3>' +
+        '<p class="scout-sub text-[10px] text-slate-500 mt-0.5">Filtrez par poste, note, ligue ou nationalité.</p>' +
       '</div><button type="button" data-action="scout-close" class="w-8 h-8 rounded-full grid place-items-center hover:bg-slate-100" aria-label="Fermer"><i data-lucide="x" class="w-4 h-4 text-slate-500"></i></button></div></div>' +
       '<div class="scout-body p-4">' +
         '<div class="scout-form grid grid-cols-2 md:grid-cols-3 gap-2">' +
@@ -1419,10 +1418,11 @@ let matchLiveHalfTimer = null;
       scoutShell();
       await runScoutSearch(0);
     } catch (e) {
+      console.warn('Scouting indisponible', e);
       $('#scout-modal-card').innerHTML =
         '<div class="p-6"><p class="text-[9px] font-bold uppercase tracking-[.16em] text-rose-600">Scouting monde</p>' +
-        '<h3 class="text-[18px] font-bold text-slate-900 mt-1">Base indisponible</h3>' +
-        '<p class="text-[11px] text-slate-500 mt-1">' + esc(String(e && e.message || e)) + '</p>' +
+        '<h3 class="text-[18px] font-bold text-slate-900 mt-1">Recherche indisponible</h3>' +
+        '<p class="text-[11px] text-slate-500 mt-1">La base de scouting n’a pas pu être chargée. Réessayez dans un instant.</p>' +
         '<button type="button" data-action="scout-close" class="mt-4 rounded-lg bg-slate-900 px-4 py-2 text-[10px] font-bold text-white">Fermer</button></div>';
     }
   }
