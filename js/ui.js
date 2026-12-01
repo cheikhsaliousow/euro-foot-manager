@@ -3251,6 +3251,10 @@ let matchLiveHalfTimer = null;
       : kind === 'copa' ? E.copaGroupTable(state, index)
       : kind === 'afcon' ? E.afconGroupTable(state, index)
       : E.asianGroupTable(state, index));
+    const scorerLine = (events) => {
+      if (!events || !events.length) return '';
+      return events.filter(e => e.type === 'goal').slice(0, 6).map(e => e.min + "' ⚽ " + e.playerName).join(' · ');
+    };
 
     const groups = comp.groups.map((group, index) => {
       const table = tableOf(index);
@@ -3271,12 +3275,35 @@ let matchLiveHalfTimer = null;
     const bracket = comp.knockout
       ? '<div class="panel mt-4"><div class="panel-head"><div><p class="panel-title">' + esc(comp.knockout.label) + '</p><p class="panel-sub">' + comp.knockout.ties.length + ' affiche' + (comp.knockout.ties.length > 1 ? 's' : '') + '</p></div></div><div class="px-4 py-2">' +
         comp.knockout.ties.map(tie =>
-          '<div class="cup-fixture">' +
-            '<span class="cup-fixture__team cup-fixture__team--home">' + esc(nationName(tie.a)) + '</span>' +
-            '<span class="cup-fixture__vs">' + (tie.hg != null ? tie.hg + ' - ' + tie.ag + (tie.pens ? ' (tab)' : '') : 'vs') + '</span>' +
-            '<span class="cup-fixture__team">' + esc(nationName(tie.b)) + '</span>' +
+          '<div class="pt-1">' +
+            '<div class="cup-fixture">' +
+              '<span class="cup-fixture__team cup-fixture__team--home">' + esc(nationName(tie.a)) + '</span>' +
+              '<span class="cup-fixture__vs">' + (tie.hg != null ? tie.hg + ' - ' + tie.ag + (tie.pens ? ' (tab)' : '') : 'vs') + '</span>' +
+              '<span class="cup-fixture__team">' + esc(nationName(tie.b)) + '</span>' +
+            '</div>' +
+            (scorerLine(tie.events) ? '<p class="text-[8px] text-slate-400 px-1 pb-1 leading-tight">' + esc(scorerLine(tie.events)) + '</p>' : '') +
           '</div>'
         ).join('') + '</div></div>'
+      : '';
+    const lastDay = comp.stage === 'groups' && comp.matchday > 0 ? (comp.results[comp.matchday - 1] || []) : [];
+    const resultsPanel = lastDay.length
+      ? '<div class="panel mt-4"><div class="panel-head"><div><p class="panel-title">Résultats · Journée ' + comp.matchday + '</p><p class="panel-sub">' + lastDay.length + ' matchs</p></div></div><div class="px-4 py-2">' +
+        lastDay.map(m => {
+          const ev = scorerLine(m.events);
+          return '<div class="pt-1"><div class="cup-fixture">' +
+            '<span class="cup-fixture__team cup-fixture__team--home">' + esc(nationName(m.home)) + '</span>' +
+            '<span class="cup-fixture__vs">' + m.hg + ' - ' + m.ag + '</span>' +
+            '<span class="cup-fixture__team">' + esc(nationName(m.away)) + '</span>' +
+          '</div>' + (ev ? '<p class="text-[8px] text-slate-400 px-1 pb-1 leading-tight">' + esc(ev) + '</p>' : '') + '</div>';
+        }).join('') + '</div></div>'
+      : '';
+    const historyPanel = comp.history && comp.history.length
+      ? '<div class="panel mt-4"><div class="panel-head"><div><p class="panel-title">Tours précédents</p><p class="panel-sub">Résultats et buteurs</p></div></div><div class="px-4 py-1">' +
+        comp.history.slice().reverse().map(round =>
+          '<div class="mini-row"><span class="mini-row__tag">' + esc((round.label || '').slice(0, 9)) + '</span><div class="min-w-0 flex-1"><p class="mini-row__main">' + esc(round.label || '') + '</p>' +
+            round.ties.map(tie => '<p class="mini-row__sub">' + esc(nationName(tie.a)) + ' ' + tie.hg + '-' + tie.ag + ' ' + esc(nationName(tie.b)) + (tie.pens ? ' (tab)' : '') +
+              (scorerLine(tie.events) ? '<br><span class="text-[8px] text-slate-400">' + esc(scorerLine(tie.events)) + '</span>' : '') + '</p>').join('') +
+          '</div></div>').join('') + '</div></div>'
       : '';
 
     const columns = isWc || isContinental ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4' : 'grid grid-cols-1 lg:grid-cols-2 gap-4';
@@ -3291,7 +3318,7 @@ let matchLiveHalfTimer = null;
           '<div class="mt-3"><button type="button" data-action="' + action + '" class="rounded-lg px-4 py-2.5 text-[11px] font-bold transition ' + (canPlay ? 'bg-slate-900 text-white hover:bg-slate-800' : 'bg-slate-100 text-slate-400 cursor-not-allowed') + '" ' + (canPlay ? '' : 'disabled') + '>Jouer ' + (comp.stage === 'groups' ? 'la journée' : 'le tour') + '</button></div>' +
         '</div>' +
       '</div></div></div>' +
-      '<div class="' + columns + '">' + groups + '</div>' + bracket;
+      '<div class="' + columns + '">' + groups + '</div>' + resultsPanel + bracket + historyPanel;
   }
 
   function renderSelections() {
@@ -3304,7 +3331,9 @@ let matchLiveHalfTimer = null;
     $('#view-selections').innerHTML = selTabs() + renderTournament(comp, kind);
   }
 
-  function playTournamentAction(kind) {
+  async function playTournamentAction(kind) {
+    if (!window.FOOTLORD_ALL) toast('Chargement des sélections…');
+    try { await ensureScoutRows(); } catch (e) { /* la simulation utilisera les noms générés */ }
     const out = kind === 'wc' ? E.playWorldCupRound(state)
       : kind === 'euro' ? E.playEuroRound(state)
       : kind === 'copa' ? E.playCopaRound(state)

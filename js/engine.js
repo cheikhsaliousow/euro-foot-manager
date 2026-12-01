@@ -3243,6 +3243,15 @@
       if (!s.europa) s.europa = createEuropa(s);
       if (!s.nations) s.nations = createNations(s);
       else ensureNations(s);
+      /* Anciennes sauvegardes : les effectifs nationaux générés ne sont
+         plus stockés. Les sélections sont reconstruites à la demande. */
+      s.players = s.players.filter(p => String(p.clubId).indexOf('nt-') !== 0);
+      if (s.nations) {
+        Object.keys(s.nations).forEach(code => {
+          if (s.nations[code]) s.nations[code].players = [];
+        });
+      }
+      s.nationalSquadVersion = 2;
       if (!s.euro) s.euro = createEuro(s);
       if (!s.worldCup) s.worldCup = createWorldCup(s);
       if (!s.afcon) s.afcon = createContinental(s, 'afcon');
@@ -3825,34 +3834,269 @@
     };
   }
 
+  /* ── Sélections : effectifs à la demande depuis les 45 622 ── */
+  const NATIONAL_SQUAD_SIZE = 23;
+  let nationalSquadCache = new Map();
+  let nationalSquadSeason = null;
+
+  function nationalSeed(code, season, index) {
+    let h = 2166136261;
+    const s = String(code) + ':' + season + ':' + index;
+    for (let i = 0; i < s.length; i += 1) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function nationalScore(p) {
+    const age = p.age || 24;
+    const youthBonus = age <= 23 ? Math.min(3, Math.max(0, (p.potential || p.overall) - p.overall)) * 0.18 : 0;
+    const agePenalty = Math.max(0, age - 31) * 1.2;
+    return p.overall + youthBonus - agePenalty;
+  }
+
+  function nationalCohortPlayer(code, cohortSeason, index, strength, season, usedNames) {
+    const age = 18 + Math.max(0, season - cohortSeason);
+    if (age > 39) return null;
+    const rng = D.makeRng(nationalSeed(code, cohortSeason, index));
+    const roll = rng();
+    const pos = roll < 0.09 ? 'GK'
+      : roll < 0.45 ? D.pick(rng, ['DC', 'DD', 'DG'])
+      : roll < 0.78 ? D.pick(rng, ['MDF', 'MC', 'MOC'])
+      : D.pick(rng, ['AD', 'AG', 'BU']);
+    const base18 = clamp(strength - D.rnd(rng, 8, 18) - 3, 40, 70);
+    const potential = clamp(base18 + D.rnd(rng, 8, 22), base18, 93);
+    let overall;
+    if (age <= 27) overall = base18 + (potential - base18) * ((age - 18) / 9);
+    else if (age <= 30) overall = potential - (age - 27) * 2;
+    else overall = potential - 6 - (age - 30) * 2.5;
+    overall = clamp(Math.round(overall), 40, 94);
+
+    const pools = D.footlordNamePools ? D.footlordNamePools(code) : { first: [], last: [] };
+    const fallback = D.NAMES[code] || D.NAMES.AF || D.NAMES.FR || { first: ['Alex'], last: ['Martin'] };
+    const firstPool = (pools.first && pools.first.length) ? pools.first : fallback.first;
+    const lastPool = (pools.last && pools.last.length) ? pools.last : fallback.last;
+    let first = D.pick(rng, firstPool);
+    let last = D.pick(rng, lastPool);
+    let name = first + ' ' + last;
+    let guard = 0;
+    while (usedNames.has(name) && guard++ < 40) {
+      first = D.pick(rng, firstPool);
+      last = D.pick(rng, lastPool);
+      name = first + ' ' + last;
+    }
+    usedNames.add(name);
+
+    const gk = pos === 'GK';
+    const attrs = {
+      pace: gk ? 30 : clamp(overall + D.rnd(rng, -5, 5), 20, 95),
+      shoot: gk ? 25 : clamp(overall + D.rnd(rng, -5, 5), 20, 95),
+      pass: clamp(overall + D.rnd(rng, -5, 5), 20, 95),
+      dribble: gk ? 30 : clamp(overall + D.rnd(rng, -5, 5), 20, 95),
+      defend: gk ? 30 : clamp(overall + D.rnd(rng, -5, 5), 20, 95),
+      physical: clamp(overall + D.rnd(rng, -5, 5), 20, 95),
+      reflexes: gk ? clamp(overall + D.rnd(rng, -4, 4), 40, 95) : 20,
+      handling: gk ? clamp(overall + D.rnd(rng, -4, 4), 40, 95) : 20
+    };
+    const player = {
+      id: 'nt-' + code + '-gen-' + cohortSeason + '-' + index,
+      clubId: 'nt-' + code,
+      first,
+      last,
+      name,
+      nat: code,
+      nationality: D.NAT_NAMES[code] || code,
+      pos,
+      posCat: D.POS_CAT[pos] || 'MIL',
+      detail: pos,
+      altPos: [],
+      age,
+      overall,
+      potential,
+      attrs,
+      attributes: {},
+      height: gk ? D.rnd(rng, 185, 198) : D.rnd(rng, 168, 190),
+      weight: 75,
+      foot: rng() < 0.2 ? 'Gauche' : 'Droit',
+      value: 0,
+      wage: 0,
+      contract: 2,
+      personality: {
+        professionalism: D.rnd(rng, 6, 18),
+        ambition: D.rnd(rng, 6, 18),
+        consistency: D.rnd(rng, 6, 18),
+        injuryProne: D.rnd(rng, 2, 12),
+        leadership: D.rnd(rng, 4, 16)
+      },
+      growth: { peak: 27, rate: 1 },
+      traits: [],
+      youth: age <= 19,
+      form: 70,
+      morale: 75,
+      fitness: 95,
+      shirt: 0,
+      goals: 0, assists: 0, apps: 0, ratingSum: 0, injury: 0
+    };
+    player.value = D.playerValue(player);
+    player.wage = D.playerWage(player);
+    return player;
+  }
+
+  function buildNationalSquad(state, code) {
+    const season = state.season || 2026;
+    const nation = (state.nations && state.nations[code]) || nationInfo(code);
+    const strength = nation.strength || 70;
+    const used = new Set();
+    const candidates = [];
+
+    /* Joueurs réels de la base FootLord, vieillis selon la saison. On ne
+       construit que les meilleurs par poste pour rester rapide. */
+    const rows = D.footlordRowsByNation ? (D.footlordRowsByNation().get(code) || []) : [];
+    const byCat = { GK: [], DEF: [], MIL: [], ATT: [] };
+    rows.forEach(row => {
+      const age = (Number(row.a) || 24) + Math.max(0, season - 2026);
+      if (age > 39) return;
+      const decline = age <= 26 ? 0 : age <= 30 ? (age - 26) * 0.8 : 3.2 + (age - 30) * 1.8;
+      const overall = clamp(Math.round((Number(row.o) || 55) - decline), 40, 94);
+      const cat = D.POS_CAT[row.p] || 'MIL';
+      (byCat[cat] || byCat.MIL).push({ row, age, overall });
+    });
+    const limits = { GK: 3, DEF: 12, MIL: 12, ATT: 10 };
+    Object.keys(byCat).forEach(cat => {
+      byCat[cat].sort((a, b) => b.overall - a.overall || a.age - b.age);
+      byCat[cat].slice(0, limits[cat]).forEach(item => {
+        const p = D.buildExternalPlayer(item.row);
+        p.id = 'nt-' + code + '-fl-' + item.row.id;
+        p.clubId = 'nt-' + code;
+        p.age = item.age;
+        p.overall = item.overall;
+        p.potential = Math.max(item.overall, Math.min(95, (Number(item.row.o) || item.overall) + (item.row.a <= 18 ? 12 : item.row.a <= 21 ? 8 : 4)));
+        p.foreignClub = '';
+        p.foreignLeague = '';
+        p.youth = item.age <= 19;
+        p.value = D.playerValue(p);
+        p.wage = D.playerWage(p);
+        if (!used.has(p.name)) {
+          used.add(p.name);
+          candidates.push(p);
+        }
+      });
+    });
+
+    /* Joueurs actuels des clubs (y compris les jeunes générés par EFM). */
+    state.players.forEach(p => {
+      if (p.nat !== code || p.academy || (p.age || 0) > 39) return;
+      if (String(p.clubId).indexOf('nt-') === 0) return;
+      const clone = Object.assign({}, p, {
+        id: 'nt-' + code + '-club-' + p.id,
+        clubId: 'nt-' + code,
+        foreignClub: '',
+        foreignLeague: ''
+      });
+      if (!used.has(clone.name)) {
+        used.add(clone.name);
+        candidates.push(clone);
+      }
+    });
+
+    /* Nouvelles générations : cohortes déterministes, sans stockage. */
+    const from = Math.max(2026, season - 20);
+    for (let cohort = from; cohort <= season; cohort += 1) {
+      const count = 2 + (Math.abs(nationalSeed(code, cohort, 99)) % 2);
+      for (let i = 0; i < count; i += 1) {
+        const p = nationalCohortPlayer(code, cohort, i, strength, season, used);
+        if (p) candidates.push(p);
+      }
+    }
+
+    const pool = candidates.slice().sort((a, b) => nationalScore(b) - nationalScore(a));
+    const picked = [];
+    const take = (cat, count) => {
+      let n = 0;
+      for (const p of pool) {
+        if (n >= count || picked.length >= NATIONAL_SQUAD_SIZE) break;
+        if (picked.indexOf(p) >= 0 || p.posCat !== cat) continue;
+        picked.push(p);
+        n += 1;
+      }
+    };
+    take('GK', 2);
+    take('DEF', 5);
+    take('MIL', 5);
+    take('ATT', 3);
+    for (const p of pool) {
+      if (picked.length >= NATIONAL_SQUAD_SIZE) break;
+      if (picked.indexOf(p) < 0) picked.push(p);
+    }
+    let serial = 0;
+    while (picked.length < NATIONAL_SQUAD_SIZE) {
+      const p = nationalCohortPlayer(code, season, 100 + serial, strength, season, used);
+      serial += 1;
+      if (!p) break;
+      picked.push(p);
+    }
+    const order = { GK: 0, DEF: 1, MIL: 2, ATT: 3 };
+    picked.sort((a, b) => (order[a.posCat] || 2) - (order[b.posCat] || 2) || b.overall - a.overall);
+    let gkShirt = 0;
+    picked.forEach(p => {
+      if (p.posCat === 'GK') { p.shirt = [1, 12, 23][gkShirt++] || 1; }
+    });
+    return picked;
+  }
+
+  function nationalSquadFor(state, code) {
+    if (nationalSquadSeason !== state.season) {
+      nationalSquadCache = new Map();
+      nationalSquadSeason = state.season;
+    }
+    if (nationalSquadCache.has(code)) return nationalSquadCache.get(code);
+    const squad = buildNationalSquad(state, code);
+    nationalSquadCache.set(code, squad);
+    return squad;
+  }
+
+  function withNationalSquads(state, codes, fn) {
+    const unique = Array.from(new Set((codes || []).filter(Boolean)));
+    const existing = new Set(state.players.map(p => p.id));
+    const added = [];
+    unique.forEach(code => {
+      nationalSquadFor(state, code).forEach(p => {
+        if (existing.has(p.id)) return;
+        existing.add(p.id);
+        added.push(p);
+        state.players.push(p);
+      });
+    });
+    try {
+      return fn();
+    } finally {
+      if (added.length) {
+        const remove = new Set(added);
+        state.players = state.players.filter(p => !remove.has(p));
+      }
+    }
+  }
+
   function ensureNations(state) {
     if (!window.EFM.nations) return state.nations || {};
     state.nations = state.nations || {};
-    const used = new Set(state.players.map(p => p.name));
-    window.EFM.nations.LIST.forEach((nation, index) => {
-      if (state.nations[nation.code]) return;
-      const club = {
-        id: 'nt-' + nation.code,
-        name: nation.name,
-        short: nation.code,
-        country: nation.name,
-        flag: '',
-        c1: '#0f172a',
-        c2: '#ffffff',
-        rating: nation.strength,
-        nat: nation.code
-      };
-      const squad = D.buildSquad(club, (2026 * 733 + index * 997) >>> 0, used);
-      state.players.push(...squad);
+    window.EFM.nations.LIST.forEach(nation => {
+      const existing = state.nations[nation.code];
+      if (existing) {
+        existing.players = [];
+        return;
+      }
       state.nations[nation.code] = {
         code: nation.code,
         name: nation.name,
         conf: nation.conf,
         strength: nation.strength,
-        clubId: club.id,
-        players: squad.map(p => p.id)
+        clubId: 'nt-' + nation.code,
+        players: []
       };
     });
+    state.nationalSquadVersion = 2;
     return state.nations;
   }
 
@@ -4017,6 +4261,15 @@
   function advanceTournament(state, comp) {
     const k = comp.knockout;
     const winners = k.ties.map(t => t.winner);
+    comp.history = comp.history || [];
+    comp.history.push({
+      stage: k.stage,
+      label: k.label,
+      ties: k.ties.map(t => ({
+        a: t.a, b: t.b, hg: t.hg, ag: t.ag,
+        winner: t.winner, pens: t.pens, events: t.events || []
+      }))
+    });
     if (k.stage === 'final') {
       comp.winner = winners[0];
       comp.stage = 'done';
@@ -4041,10 +4294,10 @@
     if (comp.stage === 'done') return { error: 'Le tournoi est terminé.' };
 
     if (comp.stage === 'groups') {
-      const day = comp.fixtures.map((groupDays, g) => groupDays[comp.matchday].map(pair => {
+      const day = withNationalSquads(state, comp.groups.flat(), () => comp.fixtures.map((groupDays, g) => groupDays[comp.matchday].map(pair => {
         const res = simulateMatch(state, 'nt-' + pair.home, 'nt-' + pair.away);
-        return { group: g, home: pair.home, away: pair.away, hg: res.hg, ag: res.ag };
-      })).flat();
+        return { group: g, home: pair.home, away: pair.away, hg: res.hg, ag: res.ag, events: res.events };
+      })).flat());
       comp.results[comp.matchday] = day;
       const played = comp.matchday + 1;
       comp.matchday += 1;
@@ -4054,14 +4307,17 @@
     }
 
     const k = comp.knockout;
-    k.ties.forEach(tie => {
-      const res = simulateMatch(state, 'nt-' + tie.a, 'nt-' + tie.b);
-      tie.hg = res.hg; tie.ag = res.ag;
-      if (tie.hg > tie.ag) tie.winner = tie.a;
-      else if (tie.ag > tie.hg) tie.winner = tie.b;
-      else { tie.winner = Math.random() < 0.5 ? tie.a : tie.b; tie.pens = true; }
+    const result = withNationalSquads(state, k.ties.flatMap(t => [t.a, t.b]), () => {
+      k.ties.forEach(tie => {
+        if (tie.winner) return;
+        const res = simulateMatch(state, 'nt-' + tie.a, 'nt-' + tie.b);
+        tie.hg = res.hg; tie.ag = res.ag; tie.events = res.events;
+        if (tie.hg > tie.ag) tie.winner = tie.a;
+        else if (tie.ag > tie.hg) tie.winner = tie.b;
+        else { tie.winner = Math.random() < 0.5 ? tie.a : tie.b; tie.pens = true; }
+      });
+      return { meta: { label: k.label }, ties: k.ties };
     });
-    const result = { meta: { label: k.label }, ties: k.ties };
     advanceTournament(state, comp);
     if (comp.edition && comp.edition <= state.season + 1) touchDate(state, comp.edition + '-06-09');
     state.updatedAt = Date.now();
@@ -4168,10 +4424,10 @@
     if (comp.stage === 'done') return { error: 'La compétition est terminée.' };
 
     if (comp.stage === 'groups') {
-      const day = comp.fixtures.map((groupDays, gi) => groupDays[comp.matchday].map(pair => {
+      const day = withNationalSquads(state, comp.groups.flat(), () => comp.fixtures.map((groupDays, gi) => groupDays[comp.matchday].map(pair => {
         const res = simulateMatch(state, 'nt-' + pair.home, 'nt-' + pair.away);
-        return { group: gi, home: pair.home, away: pair.away, hg: res.hg, ag: res.ag };
-      })).flat();
+        return { group: gi, home: pair.home, away: pair.away, hg: res.hg, ag: res.ag, events: res.events };
+      })).flat());
       comp.results[comp.matchday] = day;
       const played = comp.matchday + 1;
       comp.matchday += 1;
@@ -4182,16 +4438,19 @@
 
     const k = comp.knockout;
     if (!k) return { error: 'Phase finale indisponible.' };
-    k.ties.forEach(tie => {
-      if (tie.winner) return;
-      const res = simulateMatch(state, 'nt-' + tie.a, 'nt-' + tie.b);
-      tie.hg = res.hg;
-      tie.ag = res.ag;
-      if (tie.hg > tie.ag) tie.winner = tie.a;
-      else if (tie.ag > tie.hg) tie.winner = tie.b;
-      else { tie.winner = Math.random() < 0.5 ? tie.a : tie.b; tie.pens = true; }
+    const result = withNationalSquads(state, k.ties.flatMap(t => [t.a, t.b]), () => {
+      k.ties.forEach(tie => {
+        if (tie.winner) return;
+        const res = simulateMatch(state, 'nt-' + tie.a, 'nt-' + tie.b);
+        tie.hg = res.hg;
+        tie.ag = res.ag;
+        tie.events = res.events;
+        if (tie.hg > tie.ag) tie.winner = tie.a;
+        else if (tie.ag > tie.hg) tie.winner = tie.b;
+        else { tie.winner = Math.random() < 0.5 ? tie.a : tie.b; tie.pens = true; }
+      });
+      return { meta: { label: k.label }, ties: k.ties };
     });
-    const result = { meta: { label: k.label }, ties: k.ties };
     advanceTournament(state, comp);
     state.updatedAt = Date.now();
     return result;
@@ -5531,7 +5790,7 @@
   window.EFM.engine = {
     ROUNDS, roundsFor, roundsOf, SAVE_KEY, TRAINING_FOCUS, FACILITIES, splitInfo, leagueFormatOf,
     newGame, seasonLabel, objectiveFor, computeAwards, applyCallups, developPlayers, youthIntake, createAllCups, cupMetaFor, cupUserTieFor, simulateCups,
-    processRetirements, academyOverage, applyPromotionRelegation, divisionIds, divisionClubs, promotionTiers, playPromotionPlayoffRound, createUserPromotionPlayoff,
+    processRetirements, academyOverage, applyPromotionRelegation, divisionIds, divisionClubs, promotionTiers, playPromotionPlayoffRound, createUserPromotionPlayoff, nationalSquadFor,
     ensureCalendar, todayISO, fmtDateLong, fmtDateShort, parseISO, isoOf, addDays, daysBetween,
     leagueDue, nextStopDate, advanceTo,
     calendarEvents, nextEvent, mercatoInfo, isMercatoOpen, touchDate, createNations, ensureNations, createEuro, createWorldCup, euroGroupTable, wcGroupTable, euroMeta, worldCupMeta, playEuroRound, playWorldCupRound, createContinental, playAfconRound, playCopaRound, playAsianRound, afconGroupTable, copaGroupTable, asianGroupTable, afconMeta, copaMeta, asianMeta, createCup, cupCurrentMeta, cupUserTie, playCupRound, createEurope, createEuropa, europeTable, europeMeta, europeUserMatch, playEuropeRound, europaTable, europaMeta, europaUserMatch, playEuropaRound, superCupInfo, playSuperCup,

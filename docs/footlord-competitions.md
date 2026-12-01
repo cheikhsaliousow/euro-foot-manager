@@ -134,9 +134,29 @@ Les compétitions de nations utilisent maintenant les formats réels :
 | Coupe d’Asie | 24 | 6 × 4 | 2 premiers + 4 meilleurs troisièmes | 8es |
 | Coupe du monde | 48 | 12 × 4 | 2 premiers + 8 meilleurs troisièmes | 16es |
 
-Les sélections ajoutées pour compléter un tournoi utilisent leur **force
-nationale** pour la simulation, sans créer un effectif complet. Les 48
-sélections de base gardent leur effectif.
+Les sélections nationales ont maintenant un **effectif de 23 joueurs
+reconstruit à la demande** depuis la base des 45 622 joueurs :
+
+- les meilleurs joueurs de la nationalité sont sélectionnés ;
+- les joueurs vieillissent avec la saison (âge + décalage, déclin après 30 ans) ;
+- les joueurs actuels des clubs, y compris les jeunes générés par EFM, sont inclus ;
+- de nouvelles générations sont créées automatiquement pour chaque nation et chaque saison, sans être stockées ;
+- les compositions, buteurs et cartons utilisent donc de vrais noms ;
+- les effectifs sont mis en cache en mémoire pour la saison puis retirés de la sauvegarde après le match.
+
+La force nationale reste utilisée pour calibrer le résultat du match ; les
+23 joueurs servent surtout aux noms, aux compositions et aux buteurs.
+
+Test de fiabilité sur **15 saisons** :
+
+| Contrôle | Résultat |
+|---|---|
+| Saisons complètes simulées | 15 / 15 |
+| Effectifs nationaux | 23 / 23 à chaque saison |
+| Joueurs nationaux stockés dans la sauvegarde | 0 |
+| Nouveaux noms apparus | oui (nouvelles générations) |
+| Taille de sauvegarde | stable, environ 2,0 Mo |
+| Erreurs | aucune |
 
 ## 6. Retraites et nouveaux jeunes
 
@@ -191,9 +211,11 @@ Les noms des retraités ne sont pas réutilisés pour les nouveaux jeunes.
   complet sur cinq ans.
 - Les feuilles de match des autres pays gardent les buteurs et les cartons,
   mais pas les notes, la possession ou les tirs.
-- Les sélections ajoutées pour compléter la CAN, la Coupe d'Asie ou la Copa
-  utilisent leur force nationale pour la simulation, sans effectif détaillé.
-  Les 48 sélections de base gardent leur effectif.
+- Le résultat des sélections est calibré par leur force nationale ; les 23
+  joueurs servent aux compositions, buteurs et cartons, pas à recalculer la
+  force globale de la sélection.
+- Les nouvelles générations de sélections sont déterministes et recréées à
+  la demande ; elles ne sont pas stockées dans la sauvegarde.
 
 ## 9. Fichiers
 

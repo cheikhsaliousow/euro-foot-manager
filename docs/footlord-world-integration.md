@@ -178,6 +178,7 @@ Les temps incluent le rendu, pas seulement le calcul.
 | `js/data.js` | fusion des ligues, `findClub` O(1), effectifs à la demande |
 | `js/ui.js` | chargement différé, écran de démarrage, scouting |
 | `docs/footlord-market.md` | marché mondial 45 622 joueurs |
+| `docs/footlord-national-teams.md` | effectifs de sélections à la demande |
 | `js/engine.js` | calendriers, coupes, carrière |
 | `tests/footlord-db.html` | prototype IndexedDB (optionnel) |
 | `docs/footlord-45k-architecture.md` | architecture de la base joueurs |

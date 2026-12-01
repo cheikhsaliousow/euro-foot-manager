@@ -923,6 +923,79 @@ window.EFM = window.EFM || {};
     return raw.length ? raw : null;
   }
 
+  /* ── Index mondial par nationalité (sélections) ──────────── */
+  let _flRows = null;
+  let _flByNation = null;
+  const _flNamePools = new Map();
+
+  function footlordRows() {
+    if (_flRows) return _flRows;
+    const raw = window.FOOTLORD_ALL;
+    if (!raw || !raw.length) return [];
+    if (!Array.isArray(raw[0])) {
+      _flRows = raw;
+      raw.forEach(row => { if (!row._pn) row._pn = nationName(row.nat); });
+      return _flRows;
+    }
+    const teams = window.FOOTLORD_TEAMS || [];
+    const leagues = window.FOOTLORD_LEAGUES || [];
+    _flRows = raw.map(r => {
+      const league = leagues[r[7]] || [];
+      return {
+        id: r[0],
+        n: r[1],
+        a: r[2],
+        nat: r[3],
+        p: r[4],
+        o: r[5],
+        t: teams[r[6]] || '',
+        _ti: r[6],
+        l: league[1] || '',
+        lg: league[0] || '',
+        c: r[8],
+        h: r[9],
+        f: r[10],
+        _pn: nationName(r[3])
+      };
+    });
+    window.FOOTLORD_ALL = _flRows;
+    return _flRows;
+  }
+
+  function footlordRowsByNation() {
+    if (_flByNation) return _flByNation;
+    const map = new Map();
+    footlordRows().forEach(row => {
+      if (!row.nat) return;
+      if (!map.has(row.nat)) map.set(row.nat, []);
+      map.get(row.nat).push(row);
+    });
+    map.forEach(rows => {
+      rows.sort((a, b) => (b.o || 0) - (a.o || 0) || (a.a || 0) - (b.a || 0));
+    });
+    _flByNation = map;
+    return map;
+  }
+
+  function footlordNamePools(code) {
+    if (_flNamePools.has(code)) return _flNamePools.get(code);
+    const first = new Set();
+    const last = new Set();
+    const rows = footlordRowsByNation().get(code) || [];
+    rows.forEach(row => {
+      const parts = String(row.n || '').trim().split(/\s+/).filter(Boolean);
+      if (parts.length > 1) {
+        first.add(parts[0]);
+        last.add(parts.slice(1).join(' '));
+      } else if (parts.length === 1) {
+        last.add(parts[0]);
+      }
+    });
+    const pool = { first: Array.from(first), last: Array.from(last) };
+    _flNamePools.set(code, pool);
+    return pool;
+  }
+
   function splitFullName(fullName) {
     const parts = String(fullName || '').trim().split(/\s+/).filter(Boolean);
     if (parts.length <= 1) return { first: '', last: parts[0] || '' };
@@ -1160,7 +1233,7 @@ window.EFM = window.EFM || {};
   window.EFM.data = {
     CLUBS, CLUB_BY_ID, LEAGUES: LEAGUE_LIST, LEAGUE_BY_ID, setActiveLeague, setActiveClubs, activeLeagueOf, leagueClubs, findClub,
     NAMES, NAT_NAMES, nationName, FOREIGN_POOL, POSITIONS, POS_CAT, NAT_FLAGS, ROLE_NAMES, FORMATIONS,
-    makeRng, rnd, pick, generateWorld, buildSquad, buildPlayer, buildExternalPlayer, footlordSquadFor, ensureProfile, buildAttributes,
+    makeRng, rnd, pick, generateWorld, buildSquad, buildPlayer, buildExternalPlayer, footlordSquadFor, footlordRows, footlordRowsByNation, footlordNamePools, ensureProfile, buildAttributes,
     playerValue, playerWage, personalityLabel, growthLabel, ARCHETYPES, ROSTER_PLAN,
     money, moneyFull, posCategory, ovrClass
   };
