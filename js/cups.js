@@ -35,8 +35,85 @@
     }
   };
 
+  /* Coupes nationales des autres pays FootLord. Le nom reste générique
+     quand la fédération n'est pas connue, mais la compétition existe. */
+  const EXTRA_CUPS = {
+    'Algérie': "Coupe d'Algérie",
+    'Argentine': 'Copa Argentina',
+    'Australie': 'Australia Cup',
+    'Autriche': 'ÖFB-Cup',
+    'Azerbaïdjan': 'Azerbaijan Cup',
+    'Bolivie': 'Copa Bolivia',
+    'Bosnie-Herzégovine': 'Kup Bosne i Hercegovine',
+    'Brésil': 'Copa do Brasil',
+    'Bulgarie': 'Bulgarian Cup',
+    'Chili': 'Copa Chile',
+    'Chine': 'Chinese FA Cup',
+    'Colombie': 'Copa Colombia',
+    'Croatie': 'Hrvatski nogometni kup',
+    'Chypre': 'Cypriot Cup',
+    'Tchéquie': 'Czech Cup',
+    'Danemark': 'Danish Cup',
+    'Équateur': 'Copa Ecuador',
+    'Égypte': 'Egypt Cup',
+    'Finlande': 'Finnish Cup',
+    'Grèce': 'Greek Football Cup',
+    'Hongrie': 'Magyar Kupa',
+    'Islande': 'Icelandic Cup',
+    'Inde': 'Super Cup',
+    'Indonésie': 'Piala Indonesia',
+    'Iran': 'Hazfi Cup',
+    'Irlande': 'FAI Cup',
+    'Israël': 'Israel State Cup',
+    'Japon': "Emperor's Cup",
+    'Kazakhstan': 'Kazakhstan Cup',
+    'Malaisie': 'Malaysia FA Cup',
+    'Mexique': 'Copa MX',
+    'Maroc': 'Coupe du Trône',
+    'Nigeria': 'Nigerian FA Cup',
+    'Norvège': 'Norwegian Cup',
+    'Paraguay': 'Copa Paraguay',
+    'Pérou': 'Copa Perú',
+    'Qatar': 'Emir of Qatar Cup',
+    'Roumanie': 'Cupa României',
+    'Russie': 'Russian Cup',
+    'Saint-Marin': 'Coppa Titano',
+    'Arabie saoudite': 'King Cup',
+    'Écosse': 'Scottish Cup',
+    'Serbie': 'Serbian Cup',
+    'Slovaquie': 'Slovak Cup',
+    'Slovénie': 'Slovenian Cup',
+    'Afrique du Sud': 'Nedbank Cup',
+    'Corée du Sud': 'Korean FA Cup',
+    'Suède': 'Svenska Cupen',
+    'Suisse': 'Swiss Cup',
+    'Thaïlande': 'Thai FA Cup',
+    'Tunisie': 'Tunisian Cup',
+    'Ukraine': 'Ukrainian Cup',
+    'Émirats arabes unis': "UAE President's Cup",
+    'États-Unis': 'US Open Cup',
+    'Uruguay': 'Copa Uruguay',
+    'Venezuela': 'Copa Venezuela'
+  };
+
+  function slug(value) {
+    return String(value || '')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  }
+
   function forCountry(country) {
-    return Object.values(CUPS).find(cup => cup.country === country) || null;
+    const existing = Object.values(CUPS).find(cup => cup.country === country);
+    if (existing) return existing;
+    if (!country) return null;
+    return {
+      id: 'cup-' + slug(country),
+      name: EXTRA_CUPS[country] || ('Coupe nationale · ' + country),
+      country,
+      twoLegged: [],
+      finalMD: '05-20',
+      finalVenue: ''
+    };
   }
 
   function leagueCupForCountry(country) {

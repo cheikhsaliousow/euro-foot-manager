@@ -86,6 +86,9 @@ window.EFM = window.EFM || {};
       country: league.country,
       code: league.code,
       division: league.division,
+      continent: 'EU',
+      format: 'round_robin',
+      groupBase: '',
       size: clubs.length,
       clubs
     };
@@ -125,6 +128,9 @@ window.EFM = window.EFM || {};
       country: league.country,
       code: league.code || 'XX',
       division: Number(league.division) || 1,
+      continent: league.continent || 'EU',
+      format: league.format || 'round_robin',
+      groupBase: league.groupBase || '',
       size: clubs.length,
       clubs
     };

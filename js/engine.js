@@ -171,6 +171,9 @@
     state.cup = state.cups[userCupId(state)] || createCup(state);
     state.europe = createEurope(state);
     state.europa = createEuropa(state);
+    state.caf = createClubContinental(state, 'caf');
+    state.libertadores = createClubContinental(state, 'libertadores');
+    state.afc = createClubContinental(state, 'afc');
     state.nations = createNations(state);
     state.euro = createEuro(state);
     state.worldCup = createWorldCup(state);
@@ -1030,13 +1033,15 @@
       .map(key => ({ key, label: ZONE_META[key].label, color: ZONE_META[key].color, count: config[key].length }));
   }
 
-  function tableView(state) {
+  function tableView(state, fromRound, toRound) {
     const rows = D.CLUBS.map(club => ({
       club, mp: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, gd: 0, pts: 0, form: []
     }));
     const byId = {};
     rows.forEach(r => { byId[r.club.id] = r; });
-    const played = state.fixtures.filter(f => f.played).sort((a, b) => a.round - b.round || a.id - b.id);
+    const played = state.fixtures.filter(f => f.played
+      && (fromRound == null || f.round >= fromRound)
+      && (toRound == null || f.round <= toRound)).sort((a, b) => a.round - b.round || a.id - b.id);
     played.forEach(f => {
       const h = byId[f.home], a = byId[f.away];
       if (!h || !a) return;
@@ -1328,6 +1333,101 @@
     };
   }
 
+  function leagueFormatOf(state) {
+    const league = D.LEAGUE_BY_ID[state.leagueId];
+    return league ? (league.format || 'round_robin') : 'round_robin';
+  }
+
+  function splitInfo(state) {
+    if (leagueFormatOf(state).indexOf('apertura') !== 0) return null;
+    const rounds = roundsOf(state);
+    const half = Math.floor(rounds / 2);
+    return {
+      half,
+      apertura: tableView(state, 1, half),
+      clausura: tableView(state, half + 1, rounds)
+    };
+  }
+
+  function finishSplitSeason(state) {
+    const split = splitInfo(state);
+    if (!split || !split.apertura.length || !split.clausura.length) return;
+    const aperturaWinner = split.apertura[0].club.id;
+    const clausuraWinner = split.clausura[0].club.id;
+    const result = simulateMatch(state, aperturaWinner, clausuraWinner);
+    let winner = aperturaWinner;
+    let pens = false;
+    if (result.hg > result.ag) winner = aperturaWinner;
+    else if (result.ag > result.hg) winner = clausuraWinner;
+    else { winner = Math.random() < 0.5 ? aperturaWinner : clausuraWinner; pens = true; }
+    state.splitFinal = {
+      aperturaWinner, clausuraWinner, home: aperturaWinner, away: clausuraWinner,
+      hg: result.hg, ag: result.ag, winner, pens
+    };
+    const wc = D.findClub(winner);
+    addNews(state, 'Finale Apertura / Clausura', (wc ? wc.name : 'Le vainqueur') + ' remporte la finale du championnat.', winner === state.clubId ? 'good' : 'info');
+    if (winner === state.clubId) {
+      state.budget += 3000000;
+      addTx(state, 'Prime · Finale Apertura / Clausura', 3000000, 'trophy');
+      state.history.push({ season: state.season, cup: 'Finale Apertura / Clausura', pos: 1, prize: 3000000 });
+    }
+  }
+
+  function finishGroupPlayoff(state) {
+    const league = D.LEAGUE_BY_ID[state.leagueId];
+    if (!league || league.format !== 'group_stage' || !league.groupBase) return;
+    const table = tableView(state);
+    const teams = table.slice(0, 4).map(r => r.club.id);
+    D.LEAGUES.filter(l => l.groupBase === league.groupBase && l.id !== league.id).forEach(sibling => {
+      sibling.clubs.slice().sort((a, b) => b.rating - a.rating).slice(0, 4).forEach(club => {
+        if (teams.indexOf(club.id) < 0) teams.push(club.id);
+      });
+    });
+    if (teams.length < 4) return;
+    let pool = teams.slice(0, 16);
+    const rounds = [];
+    const playTies = (list, label) => {
+      const winners = [];
+      const ties = [];
+      for (let i = 0; i < list.length; i += 2) {
+        const home = list[i];
+        const away = list[i + 1];
+        if (away == null) { winners.push(home); continue; }
+        const res = simulateMatch(state, home, away);
+        let winner = home;
+        let pens = false;
+        if (res.hg > res.ag) winner = home;
+        else if (res.ag > res.hg) winner = away;
+        else { winner = Math.random() < 0.5 ? home : away; pens = true; }
+        ties.push({ home, away, hg: res.hg, ag: res.ag, winner, pens });
+        winners.push(winner);
+      }
+      rounds.push({ label, ties });
+      return winners;
+    };
+    const target = pool.length <= 8 ? 8 : 16;
+    const byes = Math.max(0, target - pool.length);
+    if (byes > 0) {
+      const seeds = pool.slice(0, byes);
+      const prelim = playTies(pool.slice(byes), 'Barrages');
+      pool = seeds.concat(prelim);
+    }
+    let stage = pool.length >= 16 ? '1/8 de finale' : 'Quarts de finale';
+    while (pool.length > 1) {
+      pool = playTies(pool, stage);
+      stage = stage === '1/8 de finale' ? 'Quarts de finale' : stage === 'Quarts de finale' ? 'Demi-finales' : 'Finale';
+    }
+    const winner = pool[0];
+    state.groupPlayoff = { base: league.groupBase, teams: teams.slice(0, 16), rounds, winner };
+    const wc = D.findClub(winner);
+    addNews(state, 'Barrages de groupe', (wc ? wc.name : 'Le vainqueur') + ' remporte les barrages du groupe ' + league.groupBase.toUpperCase() + '.', winner === state.clubId ? 'good' : 'info');
+    if (winner === state.clubId) {
+      state.budget += 2000000;
+      addTx(state, 'Prime · Barrages de groupe', 2000000, 'trophy');
+      state.history.push({ season: state.season, cup: 'Barrages de groupe', pos: 1, prize: 2000000 });
+    }
+  }
+
   function endSeason(state) {
     if (state.seasonOver) return;
     state.seasonOver = true;
@@ -1374,6 +1474,9 @@
         ' · Meilleur gardien : ' + (awards.keeper ? awards.keeper.name : '—') + '.',
       'info'
     );
+
+    finishSplitSeason(state);
+    finishGroupPlayoff(state);
   }
 
   const POS_ATTR_KEYS = {
@@ -1553,6 +1656,8 @@
 
   function newSeason(state, loanDecisions) {
     state.season += 1;
+    state.splitFinal = null;
+    state.groupPlayoff = null;
     state.previousStats = Object.assign({}, state.stats || {});
     const lastRow = userRow(state);
     state.previousPos = lastRow ? lastRow.pos : null;
@@ -1571,11 +1676,15 @@
     generateIncomingOffers(state);
     state.__lastOfferTick = state.date;
     processOffers(state);
+    finishBackgroundCups(state);
     state.cups = createAllCups(state);
     state.cup = state.cups[userCupId(state)] || createCup(state);
     state.afcon = createContinental(state, 'afcon');
     state.copa = createContinental(state, 'copa');
     state.asianCup = createContinental(state, 'asian');
+    state.caf = createClubContinental(state, 'caf');
+    state.libertadores = createClubContinental(state, 'libertadores');
+    state.afc = createClubContinental(state, 'afc');
     state.training.usedRound = -1;
     state.training.sessions = 0;
 
@@ -2451,6 +2560,9 @@
       if (!s.afcon) s.afcon = createContinental(s, 'afcon');
       if (!s.copa) s.copa = createContinental(s, 'copa');
       if (!s.asianCup) s.asianCup = createContinental(s, 'asian');
+      if (!s.caf) s.caf = createClubContinental(s, 'caf');
+      if (!s.libertadores) s.libertadores = createClubContinental(s, 'libertadores');
+      if (!s.afc) s.afc = createClubContinental(s, 'afc');
       repairNationFreeAgents(s);
       repairGenericNationalities(s);
       ensureCalendar(s);
@@ -2826,6 +2938,29 @@
     return playCupRoundFor(state, cup, false);
   }
 
+  function quickCupWinner(state, cup) {
+    const clubs = (cup.pool || []).map(id => D.findClub ? D.findClub(id) : null).filter(Boolean);
+    if (!clubs.length) return;
+    const weight = club => Math.pow(Math.max(30, club.rating || 50), 3);
+    const total = clubs.reduce((sum, club) => sum + weight(club), 0);
+    let roll = Math.random() * total;
+    let winner = clubs[clubs.length - 1];
+    for (const club of clubs) {
+      roll -= weight(club);
+      if (roll <= 0) { winner = club; break; }
+    }
+    cup.winner = winner.id;
+    cup.roundIndex = cup.totalRounds || cup.roundIndex || 0;
+  }
+
+  function finishBackgroundCups(state) {
+    if (!state.cups) return;
+    Object.keys(state.cups).forEach(id => {
+      const cup = state.cups[id];
+      if (cup && !cup.manual && !cup.winner) quickCupWinner(state, cup);
+    });
+  }
+
   function simulateCups(state) {
     if (!state.cups || state.__simulatingCups) return;
     state.__simulatingCups = true;
@@ -2833,7 +2968,11 @@
       Object.keys(state.cups).forEach(id => {
         const cup = state.cups[id];
         if (!cup || cup.winner) return;
-        if (cup.manual && !cup.userOut) return;
+        if (!cup.manual) {
+          if (state.seasonOver) quickCupWinner(state, cup);
+          return;
+        }
+        if (!cup.userOut) return;
         let guard = 0;
         while (guard++ < 12) {
           const meta = cupMetaFor(state, cup);
@@ -3633,6 +3772,167 @@
   function playEuropeRound(state) { return playCompRound(state, state.europe); }
   function playEuropaRound(state) { return playCompRound(state, state.europa); }
 
+  /* ── Coupes continentales de clubs (CAF, CONMEBOL, AFC) ─── */
+  const CLUB_CONTINENTALS = {
+    caf: { name: 'CAF Champions League', continent: 'AF', prize: 6000000, short: 'CAF' },
+    libertadores: { name: 'CONMEBOL Libertadores', continent: 'SA', prize: 8000000, short: 'CONMEBOL' },
+    afc: { name: 'AFC Champions League', continent: 'AS', prize: 6000000, short: 'AFC' }
+  };
+  const CLUB_KO_LABELS = { r16: '1/8 de finale', qf: 'Quarts de finale', sf: 'Demi-finales', final: 'Finale' };
+  const CLUB_KO_ORDER = ['r16', 'qf', 'sf', 'final'];
+
+  function continentalClubs(continent, size) {
+    const divisions = [1, 2, 3];
+    const picked = [];
+    const add = leagues => {
+      leagues.forEach(league => {
+        league.clubs.slice().sort((a, b) => b.rating - a.rating).forEach(club => {
+          if (picked.length < size && picked.indexOf(club.id) < 0) picked.push(club.id);
+        });
+      });
+    };
+    for (const division of divisions) {
+      add(D.LEAGUES.filter(l => l.continent === continent && l.division === division));
+      if (picked.length >= size) break;
+    }
+    if (picked.length < size) {
+      add(D.LEAGUES.filter(l => l.continent === continent && picked.length < size));
+    }
+    return picked.slice(0, size);
+  }
+
+  function createClubContinental(state, kind) {
+    const conf = CLUB_CONTINENTALS[kind];
+    const teams = continentalClubs(conf.continent, 16);
+    const ties = [];
+    for (let i = 0; i < 8 && i < teams.length; i += 1) {
+      ties.push({ a: teams[i], b: teams[teams.length - 1 - i] });
+    }
+    return {
+      kind,
+      name: conf.name,
+      continent: conf.continent,
+      teams,
+      stage: 'r16',
+      knockout: { stage: 'r16', label: CLUB_KO_LABELS.r16, ties },
+      userOut: teams.indexOf(state.clubId) < 0,
+      winner: null,
+      history: []
+    };
+  }
+
+  function clubContinentalMeta(state, comp) {
+    if (!comp || comp.stage === 'done') return null;
+    const cal = ensureCalendar(state).clubContinental || {};
+    const conf = cal[comp.kind] || {};
+    const key = { r16: 'r16b', qf: 'qfb', sf: 'sfb', final: 'final' }[comp.stage];
+    const date = key ? conf[key] : null;
+    return {
+      stage: comp.stage,
+      label: comp.knockout ? comp.knockout.label : CLUB_KO_LABELS[comp.stage],
+      date: date || null,
+      due: date ? todayISO(state) >= date : true
+    };
+  }
+
+  function playClubContinentalRound(state, kind, auto) {
+    const comp = state[kind];
+    if (!comp || comp.stage === 'done') return { error: 'Compétition terminée.' };
+    const meta = clubContinentalMeta(state, comp);
+    if (meta && !meta.due) return { error: 'Ce tour est prévu le ' + fmtDateLong(meta.date || todayISO(state)) + '.' };
+    const ties = comp.knockout.ties;
+    const twoLegged = comp.stage !== 'final';
+    ties.forEach(tie => {
+      if (tie.winner) return;
+      if (twoLegged) {
+        const first = simulateMatch(state, tie.b, tie.a);
+        const second = simulateMatch(state, tie.a, tie.b);
+        tie.legs = [
+          { home: tie.b, away: tie.a, hg: first.hg, ag: first.ag },
+          { home: tie.a, away: tie.b, hg: second.hg, ag: second.ag }
+        ];
+        tie.hg = first.ag + second.hg;
+        tie.ag = first.hg + second.ag;
+        if (tie.hg > tie.ag) tie.winner = tie.a;
+        else if (tie.ag > tie.hg) tie.winner = tie.b;
+        else { tie.winner = Math.random() < 0.5 ? tie.a : tie.b; tie.pens = true; }
+      } else {
+        const only = simulateMatch(state, tie.a, tie.b);
+        tie.legs = [{ home: tie.a, away: tie.b, hg: only.hg, ag: only.ag }];
+        tie.hg = only.hg; tie.ag = only.ag;
+        if (tie.hg > tie.ag) tie.winner = tie.a;
+        else if (tie.ag > tie.hg) tie.winner = tie.b;
+        else { tie.winner = Math.random() < 0.5 ? tie.a : tie.b; tie.pens = true; }
+      }
+    });
+    const userTie = ties.find(t => t.a === state.clubId || t.b === state.clubId) || null;
+    if (!auto && userTie && userTie.winner !== state.clubId) comp.userOut = true;
+    if (!auto && userTie && userTie.winner === state.clubId) addNews(state, comp.name, 'Votre équipe passe le tour.', 'good');
+    comp.history.push({
+      stage: comp.stage,
+      label: comp.knockout.label,
+      ties: ties.map(t => ({ a: t.a, b: t.b, hg: t.hg, ag: t.ag, winner: t.winner, pens: t.pens, legs: t.legs }))
+    });
+    const idx = CLUB_KO_ORDER.indexOf(comp.stage);
+    if (comp.stage === 'final') {
+      comp.winner = ties[0] ? ties[0].winner : null;
+      comp.stage = 'done';
+      const winnerClub = comp.winner ? D.findClub(comp.winner) : null;
+      addNews(state, comp.name + ' : vainqueur', (winnerClub ? winnerClub.name : 'Le vainqueur') + ' remporte la ' + comp.name + '.', comp.winner === state.clubId ? 'good' : 'info');
+      if (comp.winner === state.clubId) {
+        const prize = CLUB_CONTINENTALS[kind].prize;
+        state.budget += prize;
+        addTx(state, 'Prime · ' + comp.name, prize, 'trophy');
+        addNews(state, comp.name + ' remportée !', 'Votre club soulève le trophée continental.', 'good');
+        state.history.push({ season: state.season, cup: comp.name, pos: 1, prize });
+      }
+    } else {
+      const next = CLUB_KO_ORDER[idx + 1];
+      const winners = ties.map(t => t.winner);
+      const nextTies = [];
+      for (let i = 0; i < winners.length; i += 2) nextTies.push({ a: winners[i], b: winners[i + 1] });
+      comp.stage = next;
+      comp.knockout = { stage: next, label: CLUB_KO_LABELS[next], ties: nextTies };
+    }
+    const cal = ensureCalendar(state).clubContinental || {};
+    const conf = cal[kind] || {};
+    const key = { r16: 'r16b', qf: 'qfb', sf: 'sfb', final: 'final' }[comp.history[comp.history.length - 1].stage];
+    if (key && conf[key]) touchDate(state, conf[key]);
+    state.updatedAt = Date.now();
+    return { meta, comp, userTie };
+  }
+
+  function clubContinentalTable(state, kind) {
+    const comp = state[kind];
+    return comp ? compTable(state, comp) : [];
+  }
+  function clubContinentalMetaFor(state, kind) {
+    return clubContinentalMeta(state, state[kind]);
+  }
+  function clubContinentalUserTie(state, kind) {
+    const comp = state[kind];
+    if (!comp || !comp.knockout) return null;
+    return comp.knockout.ties.find(t => t.a === state.clubId || t.b === state.clubId) || null;
+  }
+  function playClubContinental(state, kind) {
+    return playClubContinentalRound(state, kind, false);
+  }
+
+  function simulateClubContinentals(state) {
+    Object.keys(CLUB_CONTINENTALS).forEach(kind => {
+      const comp = state[kind];
+      if (!comp || comp.stage === 'done') return;
+      const userIn = comp.teams.indexOf(state.clubId) >= 0 && !comp.userOut;
+      if (userIn) return;
+      let guard = 0;
+      while (guard++ < 6) {
+        const meta = clubContinentalMeta(state, comp);
+        if (!meta || !meta.due) break;
+        playClubContinentalRound(state, kind, true);
+      }
+    });
+  }
+
   /* ── Calendrier de la saison ────────────────────────────── */
   const MONTHS_FR = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
   const MONTHS_SHORT = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
@@ -3795,6 +4095,20 @@
       { open: next + '-01-01', close: winterClose, label: 'Mercato d\'hiver' }
     ];
 
+    const clubContinental = {};
+    const continentalDates = {
+      caf: ['02-18', '02-25', '03-11', '03-18', '04-08', '04-15', '05-30'],
+      libertadores: ['02-19', '02-26', '03-12', '03-19', '04-09', '04-16', '05-31'],
+      afc: ['02-17', '02-24', '03-10', '03-17', '04-07', '04-14', '05-29']
+    };
+    Object.keys(continentalDates).forEach(kind => {
+      const d = continentalDates[kind].map(md => seasonMD(year, md));
+      clubContinental[kind] = {
+        r16a: d[0], r16b: d[1], qfa: d[2], qfb: d[3],
+        sfa: d[4], sfb: d[5], final: d[6]
+      };
+    });
+
     return {
       season,
       start,
@@ -3803,6 +4117,7 @@
       cup,
       cupRounds,
       europe: { ucl: { md: uclMD, ko: uclKO }, uel: { md: uelMD, ko: uelKO } },
+      clubContinental,
       supercup: year + '-08-12',
       windows,
       breaks,
@@ -3811,7 +4126,7 @@
   }
 
   function ensureCalendar(state) {
-    if (!state.calendar || state.calendar.season !== state.season) {
+    if (!state.calendar || state.calendar.season !== state.season || !state.calendar.clubContinental) {
       state.calendar = buildSeasonCalendar(state, state.season, roundsOf(state));
     }
     return state.calendar;
@@ -3888,6 +4203,7 @@
 
     processOffers(state);
     if (!state.__simulatingCups) simulateCups(state);
+    simulateClubContinentals(state);
   }
 
   function calendarEvents(state) {
@@ -3950,6 +4266,32 @@
           date: ko[stage[0]],
           type: kind,
           label: name,
+          detail: stage[1],
+          played: comp.stage === 'done' && stage[0] === 'final',
+          mine,
+          note
+        });
+      });
+    });
+
+    Object.keys(CLUB_CONTINENTALS).forEach(kind => {
+      const comp = state[kind];
+      const dates = (cal.clubContinental || {})[kind];
+      if (!comp || !dates) return;
+      const inComp = comp.teams.indexOf(state.clubId) >= 0;
+      const note = !inComp ? 'Non qualifié' : comp.userOut ? 'Éliminé' : '';
+      const mine = inComp && !comp.userOut;
+      const stages = [
+        ['r16a', '1/8 de finale · aller'], ['r16b', '1/8 de finale · retour'],
+        ['qfa', 'Quarts · aller'], ['qfb', 'Quarts · retour'],
+        ['sfa', 'Demi-finales · aller'], ['sfb', 'Demi-finales · retour'],
+        ['final', 'Finale']
+      ];
+      stages.forEach(stage => {
+        events.push({
+          date: dates[stage[0]],
+          type: kind,
+          label: CLUB_CONTINENTALS[kind].name,
           detail: stage[1],
           played: comp.stage === 'done' && stage[0] === 'final',
           mine,
@@ -4045,6 +4387,15 @@
       }
     });
 
+    Object.keys(CLUB_CONTINENTALS).forEach(kind => {
+      const comp = state[kind];
+      const datesConf = (cal.clubContinental || {})[kind];
+      if (!comp || !datesConf || comp.stage === 'done' || comp.userOut) return;
+      if (comp.teams.indexOf(state.clubId) < 0) return;
+      const key = { r16: 'r16b', qf: 'qfb', sf: 'sfb', final: 'final' }[comp.stage];
+      if (key && datesConf[key]) dates.push(datesConf[key]);
+    });
+
     cal.windows.forEach(w => {
       dates.push(w.open);
       dates.push(w.close);
@@ -4069,11 +4420,12 @@
 
   /* ── Export ─────────────────────────────────────────────── */
   window.EFM.engine = {
-    ROUNDS, roundsFor, roundsOf, SAVE_KEY, TRAINING_FOCUS, FACILITIES,
+    ROUNDS, roundsFor, roundsOf, SAVE_KEY, TRAINING_FOCUS, FACILITIES, splitInfo, leagueFormatOf,
     newGame, seasonLabel, objectiveFor, computeAwards, applyCallups, developPlayers, youthIntake, createAllCups, cupMetaFor, cupUserTieFor, simulateCups,
     ensureCalendar, todayISO, fmtDateLong, fmtDateShort, parseISO, isoOf, addDays, daysBetween,
     leagueDue, nextStopDate, advanceTo,
     calendarEvents, nextEvent, mercatoInfo, isMercatoOpen, touchDate, createNations, ensureNations, createEuro, createWorldCup, euroGroupTable, wcGroupTable, euroMeta, worldCupMeta, playEuroRound, playWorldCupRound, createContinental, playAfconRound, playCopaRound, playAsianRound, afconGroupTable, copaGroupTable, asianGroupTable, afconMeta, copaMeta, asianMeta, createCup, cupCurrentMeta, cupUserTie, playCupRound, createEurope, createEuropa, europeTable, europeMeta, europeUserMatch, playEuropeRound, europaTable, europaMeta, europaUserMatch, playEuropaRound, superCupInfo, playSuperCup,
+    CLUB_CONTINENTALS, clubContinentalMetaFor, clubContinentalUserTie, playClubContinental,
     playerById, squadOf, academyPlayers, promoteAcademy, releaseAcademy, clubOf, lineupPlayers, autoLineup, formationOf,
     pickCaptain, autoBench, recordSubstitutes,
     generateSponsorOffers, generateClubSponsors, ensureSponsorState, sponsorSlots, sponsorSlot, sponsorMatchIncome, syncSponsorMail, rejectSponsorOffer, markMailRead, markMailUnread, markAllMailRead, deleteMail, unreadMailCount, signSponsor, setTicketPrice, projectedAttendance, projectedGate, INDIVIDUAL_FOCUS,

@@ -150,11 +150,15 @@ Les temps incluent le rendu, pas seulement le calcul.
 
 ## 7. Limites
 
-- Les barrages/Apertura/Clausura de FootLord ne sont pas reproduits : les
-  groupes sont joués comme des championnats normaux.
-- Les coupes nationales restent celles des 10 pays historiques.
-- Les compétitions continentales de clubs (CAF, Copa Libertadores, AFC) ne sont
-  pas encore ajoutées.
+- Les Apertura/Clausura ont maintenant deux tableaux et une finale ; le
+  classement général n’est pas remis à zéro au milieu de saison.
+- Les groupes ont des barrages de fin de saison, mais sans montée/descente
+  réelle.
+- Les 66 pays ont une coupe nationale ; la coupe du joueur est jouable, les
+  autres sont simulées en fin de saison.
+- CAF Champions League, CONMEBOL Libertadores et AFC Champions League sont
+  ajoutées (16 clubs, élimination directe).
+- Pas encore de CONCACAF Champions Cup.
 - Les 19 clubs fallback gardent des joueurs générés.
 - Les anciennes carrières gardent leurs effectifs ; les nouvelles utilisent la
   base réelle.
@@ -171,3 +175,4 @@ Les temps incluent le rendu, pas seulement le calcul.
 | `tests/footlord-db.html` | prototype IndexedDB (optionnel) |
 | `docs/footlord-45k-architecture.md` | architecture de la base joueurs |
 | `docs/footlord-academy-infrastructure.md` | académie, développement et infrastructures |
+| `docs/footlord-competitions.md` | Apertura/Clausura, groupes, coupes et continents |
