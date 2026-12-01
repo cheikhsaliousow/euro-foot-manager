@@ -38,7 +38,12 @@ Pour les niveaux à ligue unique :
 - le vainqueur prend la 3e place de montée ;
 - les 3 derniers du niveau supérieur descendent.
 
-Le barrage est simulé en fin de saison et affiché dans le Classement.
+Le club du joueur joue son barrage **match par match** :
+
+- le match est proposé dans le Classement et sur l’écran d’accueil ;
+- demi-finale puis finale, avec le résultat affiché ;
+- la saison suivante est bloquée tant que le barrage n’est pas joué ;
+- les autres matchs du tableau sont simulés automatiquement.
 
 ## 2. Apertura / Clausura
 
@@ -66,7 +71,10 @@ ne pas charger les effectifs des autres pays.
 
 Chaque coupe conserve son **historique complet tour par tour** sous forme
 compacte. L’écran Coupes affiche, pour la coupe sélectionnée, les résultats de
-chaque tour (y compris les autres pays) et le vainqueur.
+chaque tour, les **buteurs** et les **cartons** (minutes, buteurs, jaunes et
+rouges), y compris pour les autres pays. Les feuilles de match détaillées des
+autres pays restent volontairement compactes pour ne pas alourdir la
+sauvegarde.
 
 ## 4. Compétitions continentales de clubs
 
@@ -93,6 +101,12 @@ AFC      : Arabie saoudite 4, Japon 4, Qatar 3, Émirats 3,
            Malaisie 2, Indonésie 2, Chine 1, Inde 1
 CONCACAF : Mexique 16, États-Unis 16
 ```
+
+Ces places sont **dynamiques** : à la fin de chaque saison, chaque pays reçoit
+des points de coefficient (1 pour la participation, puis 2/3/4/5 selon le tour
+atteint, 6 pour le vainqueur), avec une décroissance de 25 % par saison. Les
+32 places sont ensuite redistribuées au prorata des coefficients, avec au
+moins une place par pays. Les places initiales ci-dessus servent de base.
 
 Déroulement :
 
@@ -136,26 +150,28 @@ Les noms des retraités ne sont pas réutilisés pour les nouveaux jeunes.
 
 | Cas | Résultat |
 |---|---:|
-| Saison complète EN2 (46 journées, 68 coupes, 4 continentales) | **1,85 s** desktop |
+| Saison complète EN2 (46 journées, 68 coupes, 4 continentales) | **2,3 s** desktop |
 | Nouvelle saison après montée/descente | **0,80 s** |
 | Nouvelle carrière mobile avec 68 coupes | **0,71 s** après le clic |
 | Démarrage mobile à chaud | **1,62 s** |
 | Sauvegarde DZ1 avec 68 coupes | **2,05 Mo** |
-| Sauvegarde après 3 saisons | environ **2,5 Mo** |
+| Sauvegarde EN2 avec buteurs et cartons | **2,95 Mo** |
 | Coupes simulées | 68 / 68 avec vainqueur |
 | Compétitions continentales | 4 × 32 clubs |
+| Marché mondial | **45 622 joueurs** |
+| Premier chargement du marché mondial (téléphone) | **3,8 s** |
 
 ## 7. Limites restantes
 
 - Les barrages de groupe désignent un vainqueur et servent de trophée, mais
   la promotion du groupe est déjà assurée par le vainqueur du groupe.
-- Les barrages de promotion sont simulés automatiquement en fin de saison ;
-  ils ne sont pas encore joués match par match par le joueur.
-- Les places continentales par pays sont fixes pour l’instant ; elles ne
-  varient pas encore selon les résultats de la saison précédente.
-- Les coupes conservent leur historique tour par tour, mais les feuilles de
-  match détaillées (buteurs, cartons) ne sont pas enregistrées pour les
-  autres pays.
+- Les autres matchs des barrages de promotion sont simulés automatiquement ;
+  seuls les matchs du club du joueur sont joués.
+- Les coefficients continentaux sont simplifiés (participation + tours
+  atteints + vainqueur) et ne reproduisent pas encore le coefficient UEFA
+  complet sur cinq ans.
+- Les feuilles de match des autres pays gardent les buteurs et les cartons,
+  mais pas les notes, la possession ou les tirs.
 
 ## 8. Fichiers
 

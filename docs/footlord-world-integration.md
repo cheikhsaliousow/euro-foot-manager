@@ -154,11 +154,15 @@ Les temps incluent le rendu, pas seulement le calcul.
   points au début du Clausura.
 - La montée/descente est réelle dans toute la pyramide, y compris les niveaux
   en groupes (un promu par groupe).
-- Les barrages de promotion décernent la 3e place de montée.
+- Les barrages de promotion décernent la 3e place de montée ; le club du
+  joueur joue ses matchs de barrage.
 - Les 66 pays ont une coupe nationale ; la coupe du joueur est jouable, les
-  autres jouent réellement leurs tours en arrière-plan avec leur historique.
+  autres jouent réellement leurs tours en arrière-plan avec buteurs et
+  cartons.
 - CAF, CONMEBOL Libertadores, AFC et CONCACAF sont des compétitions à
-  32 clubs avec phase de groupes puis élimination directe, qualifies par pays.
+  32 clubs avec phase de groupes puis élimination directe, qualifiées par
+  pays avec des places recalculées chaque saison.
+- Le marché mondial propose les 45 622 joueurs FootLord.
 - Les retraites suivent le modèle FootLord et les clubs renouvellent leurs
   effectifs avec de jeunes joueurs.
 - Les 19 clubs fallback gardent des joueurs générés.
@@ -173,6 +177,7 @@ Les temps incluent le rendu, pas seulement le calcul.
 | `js/data-footlord-all.js` | 45 622 joueurs, format compact (2,7 Mo) |
 | `js/data.js` | fusion des ligues, `findClub` O(1), effectifs à la demande |
 | `js/ui.js` | chargement différé, écran de démarrage, scouting |
+| `docs/footlord-market.md` | marché mondial 45 622 joueurs |
 | `js/engine.js` | calendriers, coupes, carrière |
 | `tests/footlord-db.html` | prototype IndexedDB (optionnel) |
 | `docs/footlord-45k-architecture.md` | architecture de la base joueurs |

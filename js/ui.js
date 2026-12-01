@@ -295,6 +295,14 @@ let matchLiveHalfTimer = null;
     const fx = E.nextFixture(state);
     if (!fx) {
       if (state.seasonOver) {
+        if (state.promotionPending) {
+          return '<div class="panel p-6 text-center">' +
+            '<div class="w-12 h-12 mx-auto rounded-2xl bg-amber-50 text-amber-600 grid place-items-center"><i data-lucide="trophy" class="w-6 h-6"></i></div>' +
+            '<h3 class="mt-3 text-[16px] font-semibold">Barrages de promotion</h3>' +
+            '<p class="mt-1 text-[11px] text-slate-600">Votre club doit disputer les barrages pour valider sa montée. Jouez votre match avant de lancer la saison suivante.</p>' +
+            '<button type="button" data-action="play-promotion-playoff" class="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 px-4 py-2.5 text-[11px] font-semibold text-white"><i data-lucide="play" class="w-3.5 h-3.5"></i> Jouer le barrage</button>' +
+            '</div>';
+        }
         const row = E.userRow(state);
         const table = E.tableView(state);
         const change = state.divisionChange;
@@ -1002,7 +1010,11 @@ let matchLiveHalfTimer = null;
     const promoList = state.promotionPlayoffs ? Object.keys(state.promotionPlayoffs).map(id => state.promotionPlayoffs[id]) : [];
     const promo = promoList.find(p => p.seeds.indexOf(state.clubId) >= 0) || promoList.find(p => p.leagueId === state.leagueId) || null;
     const promotionPlayoff = promo
-      ? '<div class="panel mb-3"><div class="panel-head"><div><p class="panel-title">Barrages de promotion · ' + esc(promo.leagueName) + '</p><p class="panel-sub">' + promo.seeds.length + ' équipes · vainqueur : ' + esc((clubOf(promo.winner) || {}).name) + (promo.toLeagueName ? ' · promu en ' + esc(promo.toLeagueName) : '') + '</p></div><span class="chip-stat bg-emerald-50 text-emerald-700">' + (promo.winner === state.clubId ? 'Promu' : 'Terminé') + '</span></div><div class="px-4 py-2">' + promo.rounds.map(r => '<div class="mini-row"><span class="mini-row__tag">' + esc(r.label) + '</span><div class="min-w-0 flex-1">' + r.ties.map(t => '<p class="mini-row__main">' + esc((clubOf(t.home) || {}).short) + ' ' + t.hg + '-' + t.ag + ' ' + esc((clubOf(t.away) || {}).short) + (t.pens ? ' (tab)' : '') + '</p>').join('') + '</div></div>').join('') + '</div></div>'
+      ? '<div class="panel mb-3"><div class="panel-head"><div><p class="panel-title">Barrages de promotion · ' + esc(promo.leagueName) + '</p><p class="panel-sub">' + (promo.pending ? 'Votre club doit jouer son barrage' : 'vainqueur : ' + esc((clubOf(promo.winner) || {}).name) + (promo.toLeagueName ? ' · promu en ' + esc(promo.toLeagueName) : '')) + '</p></div>' +
+        (promo.pending
+          ? '<button type="button" data-action="play-promotion-playoff" class="rounded-lg bg-slate-900 px-3 py-2 text-[10px] font-bold text-white hover:bg-slate-800">Jouer le barrage</button>'
+          : '<span class="chip-stat bg-emerald-50 text-emerald-700">' + (promo.winner === state.clubId ? 'Promu' : 'Terminé') + '</span>') +
+        '</div><div class="px-4 py-2">' + promo.rounds.map(r => '<div class="mini-row"><span class="mini-row__tag">' + esc(r.label) + '</span><div class="min-w-0 flex-1">' + r.ties.map(t => '<p class="mini-row__main">' + esc((clubOf(t.home) || {}).short) + ' ' + (t.hg != null ? t.hg + '-' + t.ag : 'vs') + ' ' + esc((clubOf(t.away) || {}).short) + (t.pens ? ' (tab)' : '') + (t.pending ? ' · à jouer' : '') + '</p>').join('') + '</div></div>').join('') + '</div></div>'
       : '';
     const rows = table.map(r => {
       const me = r.club.id === state.clubId;
@@ -1047,6 +1059,9 @@ let matchLiveHalfTimer = null;
   let marketName = '';
   let marketClub = 'all';
   let marketSort = 'ovr';
+  let marketSource = 'local';
+  let worldRows = [];
+  let worldLoading = false;
   const SCOUT_DATA_SRC = 'js/data-footlord-all.js?v=20261208';
   let scoutRows = [];
   let scoutPage = 0;
@@ -1298,6 +1313,7 @@ let matchLiveHalfTimer = null;
     const leagues = [];
     const leagueSeen = new Set();
     const nationSeen = new Set();
+    const natCodes = new Set();
     const byOvr = rows.slice().sort((a, b) => b.o - a.o);
     for (const row of rows) {
       row._pn = D.nationName(row.nat);
@@ -1307,6 +1323,7 @@ let matchLiveHalfTimer = null;
         leagues.push({ code: row.lg, name: row.l });
       }
       nationSeen.add(row._pn);
+      if (row.nat) natCodes.add(row.nat);
     }
     for (const row of byOvr) {
       if (!byRole.has(row.p)) byRole.set(row.p, []);
@@ -1318,7 +1335,7 @@ let matchLiveHalfTimer = null;
     }
     leagues.sort((a, b) => a.name.localeCompare(b.name, 'fr'));
     const nations = Array.from(nationSeen).sort((a, b) => a.localeCompare(b, 'fr'));
-    return { byRole, byLeague, byNation, byOvr, leagues, nations, total: rows.length };
+    return { byRole, byLeague, byNation, byOvr, leagues, nations, natCodes: Array.from(natCodes), total: rows.length };
   }
 
   function scoutPageSize() {
@@ -1493,8 +1510,7 @@ let matchLiveHalfTimer = null;
     return null;
   }
 
-  function openScoutOffer(index) {
-    const row = scoutRows[index];
+  function openExternalOffer(row, kind) {
     if (!row) return;
     let p = basePlayerFor(row);
     if (p && p.clubId === state.clubId) {
@@ -1505,22 +1521,152 @@ let matchLiveHalfTimer = null;
       p = E.playerById(state, '__scout__-fl-' + row.id);
       if (!p) {
         p = D.buildExternalPlayer(row);
+        if (kind === 'free') { p.clubId = '__free__'; p.foreignClub = ''; p.foreignLeague = ''; }
         state.players.push(p);
       }
     }
+    const actualKind = kind || (p.clubId === '__free__' ? 'free' : 'transfer');
     if (!state.market.some(m => m.pid === p.id)) {
-      const price = p.clubId === '__free__' ? 0 : Math.max(10000, Math.round(E.transferValueFor(p) * 1.2 / 10000) * 10000);
+      let price = 0;
+      if (actualKind === 'loan') price = Math.max(10000, Math.round(E.transferValueFor(p) * 0.04 / 10000) * 10000);
+      else if (actualKind !== 'free') price = Math.max(10000, Math.round(E.transferValueFor(p) * 1.2 / 10000) * 10000);
       state.market.push({
         pid: p.id,
         clubId: p.clubId,
-        kind: p.clubId === '__free__' ? 'free' : 'transfer',
+        kind: actualKind,
         price,
+        wageShare: actualKind === 'loan' ? 75 : 100,
         listed: false,
         foreign: !clubOf(p.clubId)
       });
     }
-    hideModal('scout-modal');
     openOffer(p.id);
+  }
+
+  function openScoutOffer(index) {
+    const row = scoutRows[index];
+    if (!row) return;
+    hideModal('scout-modal');
+    openExternalOffer(row, row.t ? 'transfer' : 'free');
+  }
+
+  /* ── Marché mondial FootLord (45 622 joueurs) ──────────── */
+  function worldRowBonus(row) {
+    return row.a <= 18 ? 12 : row.a <= 21 ? 8 : row.a <= 24 ? 4 : row.a <= 27 ? 2 : 0;
+  }
+
+  function worldRowPotential(row) {
+    return Math.min(95, row.o + worldRowBonus(row));
+  }
+
+  function worldRowKind(row) {
+    if (Number(row.id) % 97 === 0) return 'free';
+    if (row.a <= 23 && Number(row.id) % 5 === 0) return 'loan';
+    return 'transfer';
+  }
+
+  function worldRowValue(row) {
+    return D.playerValue({
+      overall: row.o,
+      age: row.a,
+      potential: worldRowPotential(row),
+      contract: row.c || 2
+    });
+  }
+
+  function worldAgeMatch(age) {
+    if (marketAge === 'all') return true;
+    if (marketAge === 'u21') return age <= 20;
+    if (marketAge === '21-24') return age >= 21 && age <= 24;
+    if (marketAge === '25-28') return age >= 25 && age <= 28;
+    if (marketAge === '29-32') return age >= 29 && age <= 32;
+    return age >= 33;
+  }
+
+  function worldMarketList() {
+    if (!scoutIndex) return [];
+    const minOvr = marketOvr !== 'all' ? Number(marketOvr) || 0 : 0;
+    const minPot = marketPot !== 'all' ? Number(marketPot) || 0 : 0;
+    const q = marketName.trim() ? scoutNorm(marketName) : '';
+    const owned = new Set();
+    state.players.forEach(p => {
+      if (p.clubId !== state.clubId) return;
+      const marker = String(p.id || '').split('-fl-')[1];
+      if (marker) owned.add(marker);
+    });
+    const out = [];
+    for (const row of scoutIndex.byOvr) {
+      if (row.o < minOvr) break;
+      if (owned.has(String(row.id))) continue;
+      if (marketPos !== 'all' && row.p !== marketPos) continue;
+      if (!worldAgeMatch(row.a)) continue;
+      if (marketNat !== 'all' && row.nat !== marketNat) continue;
+      if (q && row._sn.indexOf(q) < 0) continue;
+      const kind = worldRowKind(row);
+      if (marketFilter !== 'all' && kind !== marketFilter) continue;
+      const po = worldRowPotential(row);
+      if (minPot && po < minPot) continue;
+      if (marketContract === 'expiring' && kind === 'free') { /* garder */ }
+      else if (marketContract === 'expiring' && (row.c || 2) > 1) continue;
+      if (marketContract === 'long' && (row.c || 2) < 3) continue;
+      out.push({ row, kind, po });
+    }
+    const sort = marketSort;
+    if (sort === 'price-asc' || sort === 'price-desc' || sort === 'value-asc') {
+      out.forEach(item => { item.value = worldRowValue(item.row); });
+    }
+    if (sort === 'potential') out.sort((a, b) => b.po - a.po || b.row.o - a.row.o);
+    else if (sort === 'price-asc' || sort === 'value-asc') out.sort((a, b) => a.value - b.value || b.row.o - a.row.o);
+    else if (sort === 'price-desc') out.sort((a, b) => b.value - a.value || b.row.o - a.row.o);
+    else if (sort === 'age-asc') out.sort((a, b) => a.row.a - b.row.a || b.row.o - a.row.o);
+    else out.sort((a, b) => b.row.o - a.row.o || b.po - a.po);
+    return out;
+  }
+
+  function loadWorldMarket() {
+    if (worldLoading || scoutIndex) return;
+    worldLoading = true;
+    ensureScoutDB()
+      .then(() => { worldLoading = false; renderCurrent(); })
+      .catch(() => { worldLoading = false; renderCurrent(); });
+  }
+
+  function openWorldOffer(index) {
+    const item = worldRows[index];
+    if (!item) return;
+    openExternalOffer(item.row, item.kind);
+  }
+
+  function marketCard(m, mercato, worldIndex) {
+    const p = m.player;
+    const kind = m.kind || 'transfer';
+    const from = p.clubId === '__free__' ? null : clubOf(p.clubId);
+    const fromName = p.foreignClub || (from ? from.name : '') || (m.row && m.row.t) || '';
+    const demand = E.wageDemandFor(state, p);
+    const kindBadge = '<span class="chip-stat ' + (kind === 'loan' ? 'bg-blue-50 text-blue-700' : kind === 'free' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600') + '">' + (kind === 'loan' ? 'Prêt' : kind === 'free' ? 'Libre' : 'Transfert') + '</span>' +
+      (m.listed ? '<span class="chip-stat bg-amber-50 text-amber-700">Listé</span>' : '');
+    const open = kind === 'free' || mercato.open;
+    const priceLabel = kind === 'free' ? 'Sans indemnité' : kind === 'loan' ? 'Prêt · ' + money(m.price) : money(m.price);
+    const contractLabel = kind === 'free' ? 'libre de tout contrat' : p.contract + ' an' + (p.contract > 1 ? 's' : '') + ' de contrat';
+    const action = worldIndex != null
+      ? 'data-action="world-offer" data-index="' + worldIndex + '"'
+      : 'data-action="open-offer" data-pid="' + p.id + '"';
+    return '<div class="panel p-3">' +
+      '<div class="flex items-start gap-2.5">' + ovrBadge(p.overall) +
+        '<div class="min-w-0 flex-1"><p class="text-[11.5px] font-semibold text-slate-900 truncate">' + esc(p.name) + '</p><p class="text-[8.5px] text-slate-500">' + natLabel(p.nat) + ' · ' + p.age + ' ans · ' + D.ROLE_NAMES[p.pos] + ' · ' + contractLabel + '</p></div>' +
+        posBadge(p.pos) +
+      '</div>' +
+      '<div class="mt-2 flex items-center gap-1.5 text-[8.5px] text-slate-500">' + (from ? crest(from, 'xs') + '<span class="truncate">' + esc(from.name) + '</span>' : fromName ? '<span class="truncate">' + esc(fromName) + '</span>' : '<span class="chip-stat bg-emerald-50 text-emerald-700">Agent libre</span>') + '<span class="ml-auto">' + kindBadge + '</span></div>' +
+      '<div class="mt-2.5 flex items-end justify-between gap-2"><div>' +
+        '<p class="text-[8px] uppercase tracking-wider text-slate-400 font-semibold">' + (kind === 'loan' ? 'Indemnité' : kind === 'free' ? 'Contrat' : 'Prix') + '</p>' +
+        '<p class="text-[12px] font-bold text-slate-900 tabular-nums">' + priceLabel + '</p>' +
+        '<p class="text-[8.5px] text-slate-500 mt-0.5">Salaire : ' + money(demand) + ' / sem</p>' +
+        (!open ? '<p class="text-[8px] font-semibold text-rose-500 mt-0.5">Mercato fermé</p>' : '') +
+      '</div>' +
+      '<button type="button" ' + action + ' class="rounded-lg px-3 py-2 text-[10px] font-bold transition ' + (open ? 'bg-slate-900 hover:bg-slate-800 text-white' : 'bg-slate-100 text-slate-400 hover:bg-slate-200') + '" ' + (open ? '' : 'disabled') + '>' +
+        (kind === 'loan' ? 'Négocier' : kind === 'free' ? 'Signer' : 'Négocier') +
+      '</button></div>' +
+    '</div>';
   }
 
   function openOffer(pid) {
@@ -1708,8 +1854,163 @@ let matchLiveHalfTimer = null;
     refreshIcons();
   }
 
+  function transferBanner(mercato) {
+    return '<div class="panel mb-4 p-4"><div class="flex flex-wrap items-center gap-3">' +
+      '<div class="w-9 h-9 rounded-xl grid place-items-center ' + (mercato.open ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-600') + '"><i data-lucide="' + (mercato.open ? 'unlock' : 'lock') + '" class="w-4 h-4"></i></div>' +
+      '<div class="min-w-0 flex-1"><p class="text-[12px] font-semibold text-slate-900">' + (mercato.open ? 'Mercato ouvert' : 'Mercato fermé') + '</p><p class="text-[10px] text-slate-600">' + (mercato.open ? 'Fermeture le ' + E.fmtDateLong(mercato.closeDate) + ' · encore ' + mercato.days + ' jour' + (mercato.days > 1 ? 's' : '') : 'Ouverture le ' + E.fmtDateLong(mercato.openDate) + ' · dans ' + mercato.days + ' jour' + (mercato.days > 1 ? 's' : '') + ' · les agents libres restent signables.') + '</p></div>' +
+      '<button type="button" data-action="nav" data-view="calendrier" class="text-[10px] font-semibold text-slate-500 hover:text-slate-900">Voir le calendrier</button>' +
+      '</div></div>';
+  }
+
+  function transferOffersPanel() {
+    const incomingOffers = (state.offers || []).filter(o => o.status === 'pending').sort((a, b) => a.date.localeCompare(b.date));
+    const todayIso = E.todayISO(state);
+    return '<div class="panel mb-3"><div class="panel-head"><div><p class="panel-title">Offres reçues</p><p class="panel-sub">' +
+        (incomingOffers.length
+          ? incomingOffers.filter(o => o.date <= todayIso).length + ' active(s) · ' + incomingOffers.filter(o => o.date > todayIso).length + ' à venir'
+          : 'Aucune offre pour le moment') +
+        '</p></div><span class="chip-stat ' + (incomingOffers.length ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600') + '">' + incomingOffers.length + '</span></div><div class="p-2">' +
+        (incomingOffers.length ? incomingOffers.slice(0, 6).map(o => {
+          const p = E.playerById(state, o.pid);
+          const buyer = clubOf(o.clubId);
+          const active = o.date <= todayIso && o.expire >= todayIso;
+          const when = o.date > todayIso ? 'Prévue le ' + E.fmtDateShort(o.date) : active ? 'Expire le ' + E.fmtDateShort(o.expire) : 'Expirée';
+          return '<div class="flex items-center gap-2 py-1.5 border-b border-slate-100 last:border-0">' +
+            '<span class="w-1.5 h-6 rounded-full ' + (active ? 'bg-emerald-500' : 'bg-amber-400') + '"></span>' +
+            (p ? ovrBadge(p.overall) + '<div class="min-w-0 flex-1"><p class="text-[10.5px] font-semibold text-slate-800 truncate">' + esc(p.name) + '</p><p class="text-[8.5px] text-slate-500">' + esc(buyer ? buyer.name : 'Club') + ' · ' + when + '</p></div>' : '<div class="min-w-0 flex-1 text-[10px] text-slate-500">Joueur introuvable</div>') +
+            '<span class="text-[10.5px] font-bold text-slate-900 tabular-nums">' + money(o.fee) + '</span>' +
+            '<button type="button" data-action="open-incoming-offer" data-id="' + o.id + '" class="rounded-lg bg-slate-900 hover:bg-slate-800 px-2.5 py-1.5 text-[8.5px] font-bold text-white">Voir</button>' +
+          '</div>';
+        }).join('') : '<p class="p-2 text-[10px] text-slate-500">Les clubs peuvent faire des offres pour vos joueurs pendant le mercato.</p>') +
+        '</div></div>';
+  }
+
+  function transferSourceTabs(localCount) {
+    const worldCount = scoutIndex ? scoutIndex.total : 45622;
+    return '<div class="euro-tabs mb-3">' +
+      '<button type="button" data-action="market-source" data-source="local" class="euro-tab ' + (marketSource === 'local' ? 'is-on' : '') + '">Marché local · ' + localCount + '</button>' +
+      '<button type="button" data-action="market-source" data-source="world" class="euro-tab ' + (marketSource === 'world' ? 'is-on' : '') + '">Marché mondial · ' + worldCount.toLocaleString('fr-FR') + '</button>' +
+      '</div>';
+  }
+
+  function transferSellPanel(squad, starters, mercato) {
+    const sellRows = squad.map(p => '<tr class="row-btn" data-action="open-player" data-pid="' + p.id + '" data-context="squad">' +
+      '<td><div class="flex items-center gap-2"><span class="w-5 text-[9px] font-bold text-slate-400 text-right">' + p.shirt + '</span><span class="text-[10.5px] font-semibold text-slate-900">' + esc(p.name) + '</span>' + (p.loanFrom ? ' <span class="sel-tag">Prêt</span>' : '') + '</div></td>' +
+      '<td>' + posBadge(p.pos) + '</td><td class="ctr">' + ovrBadge(p.overall) + '</td>' +
+      '<td class="num">' + p.age + '</td><td class="num">' + money(p.value) + '</td>' +
+      '<td class="num">' + money(p.wage) + '</td><td class="num">' + p.contract + ' an' + (p.contract > 1 ? 's' : '') + '</td>' +
+      '<td class="ctr">' + (starters.has(p.id) ? '<span class="text-[8px] font-bold text-emerald-700">XI</span>' : '<span class="text-[8px] text-slate-400">Banc</span>') + '</td>' +
+      '<td class="ctr"><button type="button" data-action="open-sale" data-pid="' + p.id + '" class="efm-outline px-2 py-1 text-[8px] ' + (mercato.open ? '' : 'opacity-50 cursor-not-allowed') + '" ' + (mercato.open ? '' : 'disabled') + '>Vendre</button></td></tr>').join('');
+    return '<div class="panel mt-5 overflow-hidden"><div class="panel-head"><div><p class="panel-title">Vendre un joueur</p><p class="panel-sub">Les clubs font des offres · valeur et contrat pris en compte</p></div><span class="ml-auto text-[9px] text-slate-400">Minimum 17 joueurs</span></div>' +
+      '<div class="overflow-x-auto"><table class="data-table min-w-[760px]"><thead><tr><th>Joueur</th><th>Poste</th><th class="ctr">Note</th><th class="num">Âge</th><th class="num">Valeur</th><th class="num">Salaire</th><th class="num">Contrat</th><th class="ctr">Statut</th><th class="ctr">Action</th></tr></thead><tbody>' + sellRows + '</tbody></table></div></div>';
+  }
+
+  function worldFilterOptions() {
+    const posOptions = [
+      ['all', 'Tous les postes'], ['GK', 'Gardien'], ['DC', 'Défenseur central'],
+      ['DD', 'Latéral droit'], ['DG', 'Latéral gauche'], ['MDF', 'Milieu défensif'],
+      ['MC', 'Milieu central'], ['MOC', 'Meneur de jeu'], ['AD', 'Ailier droit'],
+      ['AG', 'Ailier gauche'], ['BU', 'Buteur']
+    ];
+    const ageOptions = [
+      ['all', 'Tous les âges'], ['u21', '20 ans et moins'], ['21-24', '21-24 ans'],
+      ['25-28', '25-28 ans'], ['29-32', '29-32 ans'], ['33+', '33 ans et plus']
+    ];
+    const ovrOptions = [
+      ['all', 'Toutes les notes'], ['80', '80 et +'], ['75', '75 et +'],
+      ['70', '70 et +'], ['65', '65 et +'], ['60', '60 et +']
+    ];
+    const potOptions = [
+      ['all', 'Tous les potentiels'], ['90', '90 et +'], ['85', '85 et +'],
+      ['80', '80 et +'], ['75', '75 et +']
+    ];
+    const contractOptions = [
+      ['all', 'Tous les contrats'], ['expiring', 'Fin de contrat (≤ 1 an)'], ['long', '3 ans et plus']
+    ];
+    const natOptions = [['all', 'Toutes nationalités']].concat(
+      ((scoutIndex && scoutIndex.natCodes) || []).slice().sort()
+        .map(code => [code, D.NAT_NAMES[code] || code])
+    );
+    return { posOptions, ageOptions, ovrOptions, potOptions, contractOptions, natOptions };
+  }
+
+  function renderWorldMarket(mercato) {
+    const squad = E.squadOf(state).slice().sort((a, b) => b.value - a.value);
+    const starters = new Set(state.lineup.filter(Boolean));
+    if (!scoutIndex) {
+      loadWorldMarket();
+      return transferBanner(mercato) + transferSourceTabs(E.marketList(state).length) +
+        '<div class="panel p-6 text-center"><div class="w-12 h-12 mx-auto rounded-2xl bg-emerald-50 text-emerald-700 grid place-items-center"><i data-lucide="globe-2" class="w-6 h-6"></i></div>' +
+        '<p class="text-[13px] font-semibold mt-3">Chargement du marché mondial…</p>' +
+        '<p class="text-[10px] text-slate-500 mt-1">45 622 joueurs FootLord. La première ouverture peut prendre quelques secondes.</p></div>';
+    }
+    const list = worldMarketList();
+    const pageCount = Math.max(1, Math.ceil(list.length / MARKET_PER_PAGE));
+    if (marketPage > pageCount - 1) marketPage = pageCount - 1;
+    if (marketPage < 0) marketPage = 0;
+    const pageItems = list.slice(marketPage * MARKET_PER_PAGE, (marketPage + 1) * MARKET_PER_PAGE);
+    worldRows = pageItems.map(item => {
+      const p = D.buildExternalPlayer(item.row);
+      if (item.kind === 'free') { p.clubId = '__free__'; p.foreignClub = ''; p.foreignLeague = ''; }
+      const price = item.kind === 'free' ? 0
+        : item.kind === 'loan' ? Math.max(10000, Math.round(E.transferValueFor(p) * 0.04 / 10000) * 10000)
+        : Math.max(10000, Math.round(E.transferValueFor(p) * 1.2 / 10000) * 10000);
+      return { row: item.row, player: p, kind: item.kind, price, listed: false };
+    });
+    const counts = { transfer: 0, loan: 0, free: 0 };
+    for (const row of scoutIndex.byOvr) counts[worldRowKind(row)] += 1;
+    const tabs = [['all', 'Tous', scoutIndex.total], ['transfer', 'Transferts', counts.transfer], ['loan', 'Prêts', counts.loan], ['free', 'Agents libres', counts.free]];
+    const filterBar = '<div class="euro-tabs mb-3">' + tabs.map(t =>
+      '<button type="button" data-action="market-filter" data-tab="' + t[0] + '" class="euro-tab ' + (marketFilter === t[0] ? 'is-on' : '') + '">' + t[1] + ' · ' + t[2].toLocaleString('fr-FR') + '</button>'
+    ).join('') + '</div>';
+    const opts = worldFilterOptions();
+    const selectField = (key, value, options, label) =>
+      '<div class="block"><span class="block text-[8px] uppercase tracking-wider text-slate-400 font-semibold mb-1">' + label + '</span>' +
+        dropdownHTML({ param: key, value: value, options: options, compact: true }) +
+      '</div>';
+    const activeFilters = [marketPos, marketAge, marketOvr, marketPot, marketContract, marketNat].filter(v => v !== 'all').length
+      + (marketName.trim() ? 1 : 0);
+    const filterPanel = '<div class="panel p-3 mb-3">' +
+      '<div class="grid grid-cols-2 md:grid-cols-3 gap-2.5">' +
+        '<div class="block"><span class="block text-[8px] uppercase tracking-wider text-slate-400 font-semibold mb-1">Nom</span>' +
+          '<input type="search" data-market-param="name" value="' + esc(marketName) + '" placeholder="Rechercher un joueur…" class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] text-slate-800 outline-none focus:border-slate-400">' +
+        '</div>' +
+        selectField('pos', marketPos, opts.posOptions, 'Poste') +
+        selectField('age', marketAge, opts.ageOptions, 'Âge') +
+        selectField('ovr', marketOvr, opts.ovrOptions, 'Note minimum') +
+        selectField('pot', marketPot, opts.potOptions, 'Potentiel minimum') +
+        selectField('contract', marketContract, opts.contractOptions, 'Contrat') +
+        selectField('nat', marketNat, opts.natOptions, 'Nationalité') +
+        selectField('sort', marketSort, [['ovr', 'Note'], ['potential', 'Potentiel'], ['price-asc', 'Prix croissant'], ['price-desc', 'Prix décroissant'], ['age-asc', 'Âge croissant'], ['value-asc', 'Valeur croissante']], 'Trier par') +
+      '</div>' +
+      '<div class="flex flex-wrap items-center gap-2 mt-2.5">' +
+        '<span class="text-[9.5px] font-semibold text-slate-600">' + list.length.toLocaleString('fr-FR') + ' résultat' + (list.length > 1 ? 's' : '') + '</span>' +
+        '<span class="text-[9px] text-slate-400">sur ' + scoutIndex.total.toLocaleString('fr-FR') + ' joueurs FootLord</span>' +
+        (activeFilters ? '<span class="chip-stat bg-emerald-50 text-emerald-700">' + activeFilters + ' filtre' + (activeFilters > 1 ? 's' : '') + ' actif' + (activeFilters > 1 ? 's' : '') + '</span>' : '') +
+        (activeFilters ? '<button type="button" data-action="market-reset-filters" class="ml-auto text-[9.5px] font-semibold text-slate-500 hover:text-slate-900">Réinitialiser les filtres</button>' : '') +
+      '</div>' +
+    '</div>';
+    const pager = pageCount > 1
+      ? '<div class="flex items-center justify-between gap-2 mb-3">' +
+          '<p class="text-[9.5px] text-slate-500">' + list.length.toLocaleString('fr-FR') + ' joueurs · page ' + (marketPage + 1) + ' / ' + pageCount + '</p>' +
+          '<div class="flex items-center gap-1.5">' +
+            '<button type="button" data-action="market-page" data-page="' + (marketPage - 1) + '" class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[9.5px] font-semibold text-slate-700 hover:bg-slate-50 ' + (marketPage === 0 ? 'opacity-40 cursor-not-allowed' : '') + '" ' + (marketPage === 0 ? 'disabled' : '') + '><i data-lucide="chevron-left" class="w-3 h-3"></i> Précédent</button>' +
+            '<button type="button" data-action="market-page" data-page="' + (marketPage + 1) + '" class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[9.5px] font-semibold text-slate-700 hover:bg-slate-50 ' + (marketPage >= pageCount - 1 ? 'opacity-40 cursor-not-allowed' : '') + '" ' + (marketPage >= pageCount - 1 ? 'disabled' : '') + '>Suivant <i data-lucide="chevron-right" class="w-3 h-3"></i></button>' +
+          '</div>' +
+        '</div>'
+      : '';
+    const cards = worldRows.map((m, i) => marketCard(m, mercato, i)).join('');
+    return transferBanner(mercato) + transferSourceTabs(E.marketList(state).length) + filterBar + filterPanel + pager +
+      '<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">' + (cards || '<p class="text-[11px] text-slate-500">Aucun joueur ne correspond à ces filtres.</p>') + '</div>' +
+      transferSellPanel(squad, starters, mercato);
+  }
+
   function renderTransferts() {
     const mercato = E.mercatoInfo(state);
+    if (marketSource === 'world') {
+      $('#view-transferts').innerHTML = renderWorldMarket(mercato);
+      return;
+    }
     const all = E.marketList(state).sort((a, b) => b.player.overall - a.player.overall);
     const counts = {
       transfer: all.filter(m => (m.kind || 'transfer') === 'transfer').length,
@@ -1921,6 +2222,7 @@ let matchLiveHalfTimer = null;
 
     $('#view-transferts').innerHTML = mercatoBanner +
       offersPanel +
+      transferSourceTabs(all.length) +
       '<div class="page-bar"><div class="flex flex-wrap items-center gap-2">' +
         '<span class="chip-stat bg-emerald-50 text-emerald-800"><i data-lucide="wallet" class="w-3.5 h-3.5"></i> Transferts : ' + money(state.budget) + '</span>' +
         '<span class="chip-stat bg-slate-100 text-slate-600">Salaires : ' + money(wageBill) + ' / ' + money(wageBudget) + ' / sem</span>' +
@@ -2408,8 +2710,18 @@ let matchLiveHalfTimer = null;
     const meta = E.cupMetaFor(state, cup);
     const winnerClub = cup.winner ? clubOf(cup.winner) : null;
     const asResult = (r) => Array.isArray(r)
-      ? { home: r[0], away: r[1], hg: r[2], ag: r[3], winner: r[4], pens: !!r[5] }
+      ? { home: r[0], away: r[1], hg: r[2], ag: r[3], winner: r[4], pens: !!r[5], events: r[6] || [] }
       : r;
+    const eventLine = (events) => {
+      if (!events || !events.length) return '';
+      return events.slice(0, 6).map(e => {
+        const min = Array.isArray(e) ? e[3] : e.min;
+        const type = Array.isArray(e) ? e[1] : e.type;
+        const name = Array.isArray(e) ? e[2] : e.playerName;
+        const icon = type === 'goal' ? '⚽' : type === 'red' ? '🟥' : '🟨';
+        return min + "'" + icon + ' ' + name;
+      }).join(' · ');
+    };
     const status = cup.winner
       ? (cup.winner === state.clubId ? 'Vainqueur' : 'Terminée')
       : (isMine && cup.userOut ? 'Éliminé' : isMine ? 'En course' : 'Simulée');
@@ -2447,11 +2759,12 @@ let matchLiveHalfTimer = null;
         const h = clubOf(r.home);
         const a = clubOf(r.away);
         const mine = isMine && (r.home === state.clubId || r.away === state.clubId);
-        return '<div class="cup-fixture' + (mine ? ' is-me' : '') + '">' +
+        const ev = eventLine(r.events);
+        return '<div><div class="cup-fixture' + (mine ? ' is-me' : '') + '">' +
           '<span class="cup-fixture__team cup-fixture__team--home">' + esc(h ? h.name : '?') + '</span>' +
           '<span class="cup-fixture__vs">' + r.hg + ' - ' + r.ag + (r.pens ? ' (tab)' : '') + '</span>' +
           '<span class="cup-fixture__team">' + esc(a ? a.name : '?') + '</span>' +
-        '</div>';
+        '</div>' + (ev ? '<p class="text-[8px] text-slate-400 px-1 pb-1 leading-tight">' + esc(ev) + '</p>' : '') + '</div>';
       }).join('')
       : '');
 
@@ -2464,7 +2777,8 @@ let matchLiveHalfTimer = null;
             const mine = asResult(raw);
             const homeClub = clubOf(mine.home);
             const awayClub = clubOf(mine.away);
-            detail = esc((homeClub ? homeClub.name : '') + ' ' + mine.hg + ' - ' + mine.ag + ' ' + (awayClub ? awayClub.name : '')) + (mine.pens ? ' (tab)' : '');
+            const ev = eventLine(mine.events);
+            detail = esc((homeClub ? homeClub.name : '') + ' ' + mine.hg + ' - ' + mine.ag + ' ' + (awayClub ? awayClub.name : '')) + (mine.pens ? ' (tab)' : '') + (ev ? ' · ' + esc(ev) : '');
           } else {
             detail = 'Exempté';
           }
@@ -2475,6 +2789,9 @@ let matchLiveHalfTimer = null;
             const a = clubOf(r.away);
             return esc((h ? h.short : '?') + ' ' + r.hg + '-' + r.ag + ' ' + (a ? a.short : '?')) + (r.pens ? ' (tab)' : '');
           }).join(' · ') + (round.results.length > 4 ? ' · +' + (round.results.length - 4) : '');
+          const first = round.results[0] ? asResult(round.results[0]) : null;
+          const ev = first ? eventLine(first.events) : '';
+          if (ev) detail += '<br><span class="text-[8px] text-slate-400">' + esc(ev) + '</span>';
         }
         return '<div class="mini-row"><span class="mini-row__tag">' + esc(round.label.slice(0, 9)) + '</span><div class="min-w-0 flex-1"><p class="mini-row__main">' + esc(round.label) + '</p><p class="mini-row__sub">' + detail + '</p></div></div>';
       }).join('')
@@ -2762,6 +3079,10 @@ let matchLiveHalfTimer = null;
     const formatLine = comp.groups && comp.groups.length
       ? comp.teams.length + ' clubs · 8 groupes de 4 · les 2 premiers en 1/8 de finale'
       : comp.teams.length + ' clubs · phase finale à élimination directe';
+    const slotMap = (state.continentalSlots && state.continentalSlots[comp.continent]) || null;
+    const slotText = slotMap
+      ? Object.keys(slotMap).sort((a, b) => slotMap[b] - slotMap[a] || a.localeCompare(b)).map(country => esc(country) + ' ' + slotMap[country]).join(' · ')
+      : '';
     const tieText = tie
       ? (tie.a === state.clubId ? 'vs ' + ((clubOf(tie.b) || {}).name || '') : '@ ' + ((clubOf(tie.a) || {}).name || ''))
       : '';
@@ -2777,7 +3098,8 @@ let matchLiveHalfTimer = null;
         (canPlay ? '<div class="mt-3"><button type="button" data-action="play-monde" data-kind="' + mondeTab + '" class="rounded-lg bg-slate-900 px-4 py-2.5 text-[11px] font-bold text-white hover:bg-slate-800">' + buttonLabel + '</button></div>' : '') +
       '</div></div></div></div>' +
       body +
-      '<div class="panel mt-4 p-4 text-[9.5px] text-slate-500">Les meilleurs clubs du continent sont qualifiés. Phase de groupes puis élimination directe (aller-retour, finale sèche). Prime : ' + money(defs[mondeTab].prize) + ' pour le vainqueur.</div>';
+      '<div class="panel mt-4 p-4 text-[9.5px] text-slate-500">Les meilleurs clubs du continent sont qualifiés. Phase de groupes puis élimination directe (aller-retour, finale sèche). Prime : ' + money(defs[mondeTab].prize) + ' pour le vainqueur.' +
+        (slotText ? '<p class="mt-2 text-[9px] text-slate-400">Places par pays (recalculées chaque saison) : ' + slotText + '</p>' : '') + '</div>';
   }
 
   function playMondeAction(kind) {
@@ -4582,6 +4904,12 @@ let matchLiveHalfTimer = null;
           case 'formation-close': hideModal('formation-modal'); return;
           case 'continue-time': continueTime(); return;
           case 'stop-time': stopAdvance(); return;
+          case 'market-source':
+            marketSource = actionEl.dataset.source === 'world' ? 'world' : 'local';
+            marketPage = 0;
+            if (marketSource === 'world') loadWorldMarket();
+            renderCurrent(); return;
+          case 'world-offer': openWorldOffer(Number(actionEl.dataset.index)); return;
           case 'market-filter': marketFilter = actionEl.dataset.tab; marketPage = 0; renderCurrent(); return;
           case 'market-page': marketPage = Number(actionEl.dataset.page) || 0; renderCurrent(); return;
           case 'open-scout': openScout(); return;
@@ -4769,7 +5097,16 @@ let matchLiveHalfTimer = null;
             else { save(); renderCurrent(); toast('Travaux terminés (' + money(res.cost) + ').'); }
             return;
           }
+          case 'play-promotion-playoff': {
+            const out = E.playPromotionPlayoffRound(state);
+            if (out.error) { toast(out.error, 'warn'); return; }
+            E.save(state);
+            if (out.tie) openTieResult('Barrages de promotion', out.stage === 'final' ? 'Finale' : 'Demi-finale', out.tie, true);
+            renderCurrent();
+            return;
+          }
           case 'new-season':
+            if (state.promotionPending) { toast('Jouez d\'abord les barrages de promotion.', 'warn'); renderCurrent(); return; }
             if (openLoanOptions()) return;
             E.newSeason(state); E.save(state); renderCurrent(); toast('Nouvelle saison lancée !'); return;
           case 'loan-options-close': hideModal('loan-options-modal'); return;
