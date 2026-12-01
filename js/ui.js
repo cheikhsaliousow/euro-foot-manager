@@ -4190,8 +4190,10 @@ let matchLiveHalfTimer = null;
     openingMatch = true;
     try {
       if (!window.FOOTLORD_ALL) {
-        toast('Chargement des sélections…');
-        try { await ensureScoutRows(); } catch (e) { /* noms générés en secours */ }
+        toast('Chargement des sélections en arrière-plan…');
+        /* Ne jamais bloquer le coup d'envoi sur le gros fichier de noms.
+           Les noms déjà générés restent utilisables pour ce match. */
+        ensureScoutRows().catch(() => {});
       }
       matchSnapshot = JSON.parse(JSON.stringify(state));
       const res = E.playRound(state);
