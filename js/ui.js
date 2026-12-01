@@ -419,21 +419,6 @@ let matchLiveHalfTimer = null;
     const squad = E.squadOf(state);
     const todayIso = E.todayISO(state);
     const dueHome = E.dueMatchInfo(state);
-    const friendlyList = (state.friendlies || []).filter(f => !f.played);
-    const eventIsDue = (e) => {
-      if (!dueHome) return false;
-      if (dueHome.kind === 'friendly' && e.type === 'friendly') return e.friendlyId === dueHome.friendlyId;
-      if (dueHome.kind === 'league' && e.type === 'league') return e.round === (state.round || 0) + 1;
-      if (dueHome.kind === 'cup' && e.type === 'cup') return e.date === dueHome.date;
-      if (dueHome.kind === 'ucl' && e.type === 'ucl') return e.date === dueHome.date;
-      if (dueHome.kind === 'uel' && e.type === 'uel') return e.date === dueHome.date;
-      if (dueHome.kind === 'continental' && e.type === dueHome.compKind) return e.date === dueHome.date;
-      return false;
-    };
-    const nextEvents = E.calendarEvents(state)
-      .filter(e => !e.played && e.mine !== false && e.type !== 'mercato' && e.type !== 'break' && e.type !== 'offer'
-        && (e.date >= todayIso || eventIsDue(e)))
-      .slice(0, 7);
 
     const hero =
       '<div class="hero p-4 md:p-5 mb-4 fade-up">' +
@@ -484,61 +469,16 @@ let matchLiveHalfTimer = null;
         '<button type="button" data-action="nav" data-view="carriere" class="qa"><i data-lucide="briefcase-business" class="w-3.5 h-3.5"></i>Carrière</button>' +
       '</div>';
 
-    /* ── Panneau unique : amicaux + prochains matchs + calendrier ── */
-    const scheduleRows = nextEvents.map(e => {
-      const isLeague = e.type === 'league';
-      const isFriendly = e.type === 'friendly';
-      let opponent = null;
-      let venue = '';
-      if (isLeague || isFriendly) {
-        const fx = isLeague
-          ? state.fixtures.find(f => f.round === e.round && (f.home === state.clubId || f.away === state.clubId))
-          : (state.friendlies || []).find(f => f.id === e.friendlyId);
-        if (fx) {
-          const home = fx.home === state.clubId;
-          opponent = clubOf(home ? fx.away : fx.home);
-          venue = home ? 'Domicile' : 'Extérieur';
-        }
-      }
-      const main = isLeague || isFriendly
-        ? e.detail
-        : (e.detail ? e.detail : e.label);
-      const sub = isLeague ? 'Championnat · Journée ' + e.round
-        : isFriendly ? 'Match amical · Préparation'
-        : e.label;
-      const due = eventIsDue(e);
-      const friendly = !due && isFriendly && !e.played
-        ? '<button type="button" data-action="reroll-friendly" data-id="' + e.friendlyId + '" class="text-[7.5px] font-semibold text-slate-400 hover:text-slate-700">Changer</button>'
-        : '';
-      return '<div class="flex items-center gap-2.5 py-2 border-b border-slate-100 last:border-0">' +
-        '<div class="w-[52px] shrink-0 text-center">' +
-          '<span class="block text-[7px] font-bold uppercase tracking-wider ' + (isFriendly ? 'text-amber-600' : 'text-slate-400') + '">' + (isLeague ? 'J' + e.round : calTypeLabel(e.type)) + '</span>' +
-          '<span class="block text-[9.5px] font-bold text-slate-800 tabular-nums">' + E.fmtDateShort(e.date) + '</span>' +
-        '</div>' +
-        (opponent ? crest(opponent, 'xs') : '<span class="w-6 h-6 rounded-md bg-slate-100 grid place-items-center shrink-0"><i data-lucide="calendar-days" class="w-3 h-3 text-slate-400"></i></span>') +
-        '<div class="min-w-0 flex-1">' +
-          '<p class="text-[10.5px] font-semibold text-slate-900 truncate">' + esc(main) + '</p>' +
-          '<p class="text-[8px] text-slate-400 truncate">' + esc(sub) + (venue ? ' · ' + venue : '') + '</p>' +
-        '</div>' +
-        (due
-          ? '<button type="button" data-action="play-due-match" class="shrink-0 rounded-lg bg-slate-900 hover:bg-slate-800 px-2.5 py-1.5 text-[8.5px] font-bold text-white">' + esc(dueHome.short) + '</button>'
-          : friendly) +
-      '</div>';
-    }).join('');
-
-    const schedulePanel =
-      '<div class="panel mb-4">' +
-        '<div class="panel-head"><div><p class="panel-title">Calendrier</p><p class="panel-sub">Amicaux, championnat, coupes et Europe</p></div>' +
-          '<div class="ml-auto flex items-center gap-1.5">' +
-            (friendlyList.length ? '<span class="chip-stat bg-amber-50 text-amber-700">' + friendlyList.length + ' ' + (friendlyList.length > 1 ? 'amicaux' : 'amical') + '</span>' : '') +
-            '<button type="button" data-action="nav" data-view="calendrier" class="chip-stat bg-slate-900 text-white hover:bg-slate-800">Tout voir</button>' +
+    /* ── Barre de calendrier cliquable (ouvre le calendrier complet) ── */
+    const homeRibbon =
+      '<div class="panel mb-4 cursor-pointer select-none hover:bg-slate-50 transition" data-action="nav" data-view="calendrier" role="button" tabindex="0" aria-label="Ouvrir le calendrier complet">' +
+        '<div class="px-4 py-3">' +
+          '<div class="flex items-center justify-between gap-2">' +
+            '<p class="text-[9px] font-bold uppercase tracking-[.16em] text-slate-500">Calendrier</p>' +
+            '<span class="flex items-center gap-1 text-[9px] font-semibold text-slate-600"><span id="home-ribbon-date">' + E.fmtDateLong(todayIso) + '</span><i data-lucide="chevron-right" class="w-3 h-3"></i></span>' +
           '</div>' +
-        '</div>' +
-        '<div class="px-4 pt-1 pb-2">' +
-          '<div class="flex items-center justify-between gap-2"><p class="text-[8px] font-bold uppercase tracking-[.14em] text-slate-400">Aujourd\'hui</p><p id="home-ribbon-date" class="text-[9px] font-semibold text-slate-600">' + E.fmtDateLong(todayIso) + '</p></div>' +
           '<div id="home-ribbon" class="ribbon-track mt-2">' + ribbonHTML(todayIso) + '</div>' +
         '</div>' +
-        '<div class="px-4 pb-2">' + (scheduleRows || '<p class="py-3 text-[10px] text-slate-500">Aucune échéance à venir.</p>') + '</div>' +
       '</div>';
 
     const resultsPanel =
@@ -548,7 +488,6 @@ let matchLiveHalfTimer = null;
     const left =
       '<div class="md:col-span-2 space-y-4">' +
         nextMatchCard() +
-        schedulePanel +
         resultsPanel +
       '</div>';
 
@@ -589,7 +528,7 @@ let matchLiveHalfTimer = null;
         '</div></div>' +
       '</div>';
 
-    $('#view-accueil').innerHTML = hero + dueBanner + actions + '<div class="grid grid-cols-1 md:grid-cols-3 gap-4">' + left + right + '</div>';
+    $('#view-accueil').innerHTML = hero + dueBanner + homeRibbon + actions + '<div class="grid grid-cols-1 md:grid-cols-3 gap-4">' + left + right + '</div>';
   }
 
   let advancing = false;
@@ -4333,7 +4272,7 @@ let matchLiveHalfTimer = null;
         '</div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Match</p><p class="panel-sub">Options de simulation</p></div></div><div class="p-4"><div class="flex items-start justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-900">Remplacements automatiques</p><p class="text-[9px] text-slate-500 mt-0.5">Le staff remplace les joueurs fatigués à la mi-temps et à la 70e minute.</p></div><button type="button" data-action="toggle-auto-subs" class="rounded-full px-3 py-1.5 text-[9.5px] font-bold ' + (state.settings && state.settings.autoSubs ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500') + '">' + (state.settings && state.settings.autoSubs ? 'Activé' : 'Désactivé') + '</button></div></div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Nouvelle carrière</p><p class="panel-sub">Cette action efface la partie en cours</p></div></div><div class="p-4"><p class="text-[10px] text-slate-500">Commencez avec un autre club ou un autre manager. La sauvegarde actuelle sera supprimée définitivement.</p><button type="button" data-action="reset-game" class="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-2 text-[10.5px] font-bold text-white"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Recommencer une carrière</button></div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261282</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261283</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
       '</div>';
   }
 

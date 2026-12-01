@@ -113,17 +113,16 @@ Repris dans EFM :
 - remboursement anticipé avec confirmation ;
 - prêt soldé automatiquement à l’échéance.
 
-## 7. Panneau d’accueil unique
+## 7. Panneau d’accueil
 
 Les panneaux **Matchs amicaux**, **Prochains matchs** et **Calendrier**
-sont fusionnés en un seul panneau :
+sont regroupés dans une seule barre :
 
-- bande de dates animée en haut ;
-- liste unique : amicaux, championnat, coupes, Europe ;
-- badge de compétition, écusson, domicile/extérieur ;
-- bouton **Jouer** sur l’échéance due ;
-- bouton **Changer** sur un amical ;
-- accès direct à l’espace **Carrière**.
+- la barre de dates animée **Calendrier** reste en haut de l’accueil ;
+- un appui sur la barre ouvre le calendrier complet ;
+- le bouton d’action (**Continuer / Jouer**) fait avancer la barre ;
+- les amicaux, coupes et Europe y apparaissent comme échéances ;
+- aucun doublon de liste sur l’accueil.
 
 ## 8. Fichiers
 
