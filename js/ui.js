@@ -27,6 +27,7 @@ let matchLiveHalfTimer = null;
   let mailQuery = '';
   let mailMobileOpen = false;
   let clubTab = 'club';
+  let transferHistorySeason = null;
   let clubStructureCat = 'academy';
   let staffTab = 'coach';
   let loanDraft = null;
@@ -4233,6 +4234,29 @@ let matchLiveHalfTimer = null;
     const bestXI = E.teamOfSeason(state);
     const recordTile = (label, value, sub) =>
       '<div class="rounded-lg bg-slate-50 p-2.5"><p class="text-[7.5px] font-bold uppercase tracking-wider text-slate-400">' + label + '</p><p class="text-[12px] font-bold text-slate-900 mt-0.5 leading-tight">' + value + '</p><p class="text-[8px] text-slate-400 mt-0.5">' + sub + '</p></div>';
+    const transferSeasons = E.transferHistorySeasons(state);
+    if (transferSeasons.indexOf(transferHistorySeason) < 0) transferHistorySeason = transferSeasons[0];
+    const transferRows = E.transferHistoryOf(state, transferHistorySeason);
+    const transferRow = e => {
+      const label = E.TRANSFER_KIND_LABELS[e.kind] || 'Transfert';
+      const feeLabel = e.kind === 'free' ? 'Gratuit' : e.kind === 'loan' && !e.fee ? 'Prêt' : money(e.fee);
+      return '<div class="flex items-center gap-2 py-1.5 border-b border-slate-100 last:border-0">' + posBadge(e.pos) +
+        '<div class="min-w-0 flex-1"><p class="text-[10px] font-semibold text-slate-900 truncate">' + esc(e.name) + '</p>' +
+        '<p class="text-[8px] text-slate-400">' + esc(e.otherName || '—') + ' · ' + label + (e.overall ? ' · ' + e.overall + ' OVR' : '') + '</p></div>' +
+        '<span class="text-[9px] font-bold tabular-nums ' + (e.dir === 'in' ? 'text-rose-600' : 'text-emerald-600') + '">' + (e.dir === 'in' ? '−' : '+') + feeLabel + '</span></div>';
+    };
+    const transferList = dir => {
+      const rows = transferRows.filter(e => e.dir === dir);
+      return rows.length ? rows.map(transferRow).join('') : '<p class="py-2 text-[9.5px] text-slate-400">Aucun mouvement.</p>';
+    };
+    const transfersPanel =
+      '<div class="panel"><div class="panel-head"><div><p class="panel-title">Transferts</p><p class="panel-sub">Arrivées et départs</p></div>' +
+        '<select id="transfer-season" class="ml-auto rounded-lg border border-slate-200 bg-white px-2 py-1 text-[9px] text-slate-600">' +
+          transferSeasons.map(s => '<option value="' + s + '"' + (s === transferHistorySeason ? ' selected' : '') + '>Saison ' + s + '/' + (s + 1) + '</option>').join('') +
+        '</select></div>' +
+        '<div class="px-4 py-2"><p class="text-[8px] font-bold uppercase tracking-wider text-emerald-700">Arrivées · ' + transferRows.filter(e => e.dir === 'in').length + '</p>' + transferList('in') + '</div>' +
+        '<div class="px-4 py-2 border-t border-slate-100"><p class="text-[8px] font-bold uppercase tracking-wider text-rose-600">Départs · ' + transferRows.filter(e => e.dir === 'out').length + '</p>' + transferList('out') + '</div>' +
+        '<div class="px-4 pb-3 text-[8.5px] text-slate-400">Transferts et prêts de votre club, saison par saison.</div></div>';
     const historyBody =
       '<div class="grid grid-cols-1 xl:grid-cols-3 gap-4">' +
         '<div class="xl:col-span-2 space-y-4">' +
@@ -4256,14 +4280,17 @@ let matchLiveHalfTimer = null;
               }).join('') : '<p class="py-3 text-[10px] text-slate-500">Pas encore assez de matchs pour élire un onze.</p>') +
             '</div></div>' +
         '</div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Hall of Fame</p><p class="panel-sub">Légendes du club</p></div><span class="chip-stat bg-amber-50 text-amber-700">' + legends.length + '</span></div>' +
-          '<div class="px-4 py-1">' +
-            (legends.length ? legends.map((l, i) => '<div class="flex items-center gap-2 py-2 border-b border-slate-100 last:border-0">' +
-              '<span class="w-5 text-[9px] font-bold text-slate-400 text-right">' + (i + 1) + '</span>' + posBadge(l.pos) +
-              '<div class="min-w-0 flex-1"><p class="text-[10px] font-semibold text-slate-900 truncate">' + esc(l.name) + '</p><p class="text-[8px] text-slate-400">' + l.apps + ' matchs · ' + l.goals + ' buts · note ' + l.rating + '</p></div>' +
-              '<i data-lucide="star" class="w-3 h-3 text-amber-400"></i></div>').join('')
-              : '<p class="py-3 text-[10px] text-slate-500">Les légendes apparaissent à la fin de chaque saison.</p>') +
-          '</div></div>' +
+        '<div class="space-y-4">' +
+          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Hall of Fame</p><p class="panel-sub">Légendes du club</p></div><span class="chip-stat bg-amber-50 text-amber-700">' + legends.length + '</span></div>' +
+            '<div class="px-4 py-1">' +
+              (legends.length ? legends.map((l, i) => '<div class="flex items-center gap-2 py-2 border-b border-slate-100 last:border-0">' +
+                '<span class="w-5 text-[9px] font-bold text-slate-400 text-right">' + (i + 1) + '</span>' + posBadge(l.pos) +
+                '<div class="min-w-0 flex-1"><p class="text-[10px] font-semibold text-slate-900 truncate">' + esc(l.name) + '</p><p class="text-[8px] text-slate-400">' + l.apps + ' matchs · ' + l.goals + ' buts · note ' + l.rating + '</p></div>' +
+                '<i data-lucide="star" class="w-3 h-3 text-amber-400"></i></div>').join('')
+                : '<p class="py-3 text-[10px] text-slate-500">Les légendes apparaissent à la fin de chaque saison.</p>') +
+            '</div></div>' +
+          transfersPanel +
+        '</div>' +
       '</div>';
     const body = clubTab === 'infrastructures' ? structuresBody
       : clubTab === 'academie' ? academyPanel
@@ -5361,7 +5388,7 @@ let matchLiveHalfTimer = null;
         '</div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Match</p><p class="panel-sub">Options de simulation</p></div></div><div class="p-4"><div class="flex items-start justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-900">Remplacements automatiques</p><p class="text-[9px] text-slate-500 mt-0.5">Le staff remplace les joueurs fatigués à la mi-temps et à la 70e minute.</p></div><button type="button" data-action="toggle-auto-subs" class="rounded-full px-3 py-1.5 text-[9.5px] font-bold ' + (state.settings && state.settings.autoSubs ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500') + '">' + (state.settings && state.settings.autoSubs ? 'Activé' : 'Désactivé') + '</button></div></div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Nouvelle carrière</p><p class="panel-sub">Cette action efface la partie en cours</p></div></div><div class="p-4"><p class="text-[10px] text-slate-500">Commencez avec un autre club ou un autre manager. La sauvegarde actuelle sera supprimée définitivement.</p><button type="button" data-action="reset-game" class="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-2 text-[10.5px] font-bold text-white"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Recommencer une carrière</button></div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261302</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261303</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
       '</div>';
   }
 
@@ -7284,6 +7311,10 @@ let matchLiveHalfTimer = null;
     document.addEventListener('change', (e) => {
       if (e.target && e.target.id === 'cup-select') {
         cupTab = e.target.value;
+        renderCurrent();
+      }
+      if (e.target && e.target.id === 'transfer-season') {
+        transferHistorySeason = Number(e.target.value) || state.season;
         renderCurrent();
       }
     });

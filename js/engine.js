@@ -2104,6 +2104,11 @@
     addNews(state, 'Départ de ' + p.name,
       'Le joueur rejoint ' + (buyer ? buyer.name : 'un autre club') + ' pour ' + D.money(fee) + '.', 'info');
     socialTransferPost(state, p, fee, 'out');
+    logTransfer(state, {
+      dir: 'out', kind: 'transfer', fee, pid: p.id, name: p.name, pos: p.pos,
+      age: p.age, overall: p.overall, otherId: offer.clubId,
+      otherName: buyer ? buyer.name : 'Club inconnu'
+    });
     state.offers = state.offers.filter(o => o.id !== id);
     if (state.saleOffers) delete state.saleOffers[p.id];
     state.market = (state.market || []).filter(m => m.pid !== p.id);
@@ -2143,6 +2148,11 @@
     addNews(state, 'Prêt conclu : ' + p.name,
       (buyer ? buyer.name : 'Un club') + ' accueille le joueur en prêt. Salaire pris en charge à ' + p.loanShare + ' %' +
       (p.loanClause === 1 ? ', option d\'achat ' + D.money(p.loanOptionFee) : p.loanClause === 2 ? ', obligation d\'achat ' + D.money(p.loanOptionFee) : '') + '.', 'good');
+    logTransfer(state, {
+      dir: 'out', kind: 'loan', fee: 0, pid: p.id, name: p.name, pos: p.pos,
+      age: p.age, overall: p.overall, otherId: offer.clubId,
+      otherName: buyer ? buyer.name : 'Club inconnu'
+    });
     state.updatedAt = Date.now();
     return { ok: true, player: p, offer };
   }
@@ -4636,6 +4646,47 @@
     };
   }
 
+  /* ── Historique des transferts (FootLord team_transfers) ─── */
+  const TRANSFER_KIND_LABELS = { transfer: 'Transfert', loan: 'Prêt', free: 'Agent libre', youth: 'Formation' };
+
+  function ensureTransferHistory(state) {
+    if (!Array.isArray(state.transferHistory)) state.transferHistory = [];
+    return state.transferHistory;
+  }
+
+  function logTransfer(state, entry) {
+    const list = ensureTransferHistory(state);
+    const row = {
+      id: 'tr-' + (Number(state.season) || 2026) + '-' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 1000),
+      season: Number(entry.season || state.season) || 2026,
+      date: entry.date || todayISO(state),
+      dir: entry.dir === 'out' ? 'out' : 'in',
+      kind: entry.kind || 'transfer',
+      fee: Math.max(0, Math.round(Number(entry.fee) || 0)),
+      pid: entry.pid != null ? entry.pid : null,
+      name: entry.name || '',
+      pos: entry.pos || '',
+      age: Number(entry.age) || 0,
+      overall: Number(entry.overall) || 0,
+      otherId: entry.otherId || '',
+      otherName: entry.otherName || ''
+    };
+    list.unshift(row);
+    if (list.length > 400) list.length = 400;
+    return row;
+  }
+
+  function transferHistorySeasons(state) {
+    const seasons = new Set([Number(state.season) || 2026]);
+    ensureTransferHistory(state).forEach(e => seasons.add(Number(e.season) || 0));
+    return Array.from(seasons).filter(Boolean).sort((a, b) => b - a);
+  }
+
+  function transferHistoryOf(state, season) {
+    const target = Number(season) || Number(state.season) || 2026;
+    return ensureTransferHistory(state).filter(e => Number(e.season) === target);
+  }
+
   function makeTransferOffer(state, pid, offer) {
     const entry = marketEntryFor(state, pid);
     const p = playerById(state, pid);
@@ -4673,6 +4724,8 @@
       return { status: 'rejected', message: p.name + ' souhaite rejoindre un club plus ambitieux.' };
     }
 
+    const fromId = p.clubId;
+    const fromClub = D.findClub ? D.findClub(fromId) : null;
     state.budget -= fee + bonus + agent;
     delete p.marketOnly;
     p.clubId = state.clubId;
@@ -4694,6 +4747,11 @@
       D.ROLE_NAMES[p.pos] + ' de ' + p.age + ' ans (' + p.overall + ' OVR) signe ' + years + ' ans pour ' + D.money(fee) +
       (bonus ? ' + ' + D.money(bonus) + ' de prime' : '') + '. Salaire : ' + D.money(wage) + ' / semaine.', 'good');
     socialTransferPost(state, p, fee, 'in');
+    logTransfer(state, {
+      dir: 'in', kind: 'transfer', fee, pid: p.id, name: p.name, pos: p.pos,
+      age: p.age, overall: p.overall, otherId: fromId,
+      otherName: fromClub ? fromClub.name : 'Club inconnu'
+    });
     state.lineup = autoLineup(state);
     state.updatedAt = Date.now();
     return { status: 'accepted', fee, wage, years, bonus, agent, player: p };
@@ -4743,6 +4801,8 @@
     const upfront = clause === 2 ? Math.round(fee * 1.20) : clause === 1 ? Math.round(fee * 1.10) : fee;
     if (upfront > state.budget) return { error: 'Budget insuffisant pour l\'indemnité de prêt avec clause.' };
 
+    const fromId = p.clubId;
+    const fromClub = D.findClub ? D.findClub(fromId) : null;
     state.budget -= upfront;
     p.loanFrom = p.clubId;
     p.loanShare = share;
@@ -4760,6 +4820,11 @@
     addNews(state, 'Prêt conclu : ' + p.name,
       'Le joueur arrive en prêt jusqu\'à la fin de la saison. Indemnité : ' + D.money(upfront) + ', salaire pris en charge à ' + share + ' %' +
       (clause === 1 ? ', option d\'achat à ' + D.money(optionFee) : clause === 2 ? ', obligation d\'achat à ' + D.money(optionFee) : '') + '.', 'good');
+    logTransfer(state, {
+      dir: 'in', kind: 'loan', fee: upfront, pid: p.id, name: p.name, pos: p.pos,
+      age: p.age, overall: p.overall, otherId: fromId,
+      otherName: fromClub ? fromClub.name : 'Club inconnu'
+    });
     state.lineup = autoLineup(state);
     state.updatedAt = Date.now();
     return { status: 'accepted', fee: upfront, share, clause, optionFee: clause > 0 ? optionFee : 0, player: p };
@@ -4784,6 +4849,8 @@
     const playerDecision = playerWageDecision(state, p, wage, bonus, years, offer.role);
     if (playerDecision.status !== 'ok') return playerDecision;
 
+    const fromId = p.clubId;
+    const fromClub = fromId && fromId !== '__free__' && D.findClub ? D.findClub(fromId) : null;
     state.budget -= bonus + agent;
     p.clubId = state.clubId;
     p.contract = years;
@@ -4800,6 +4867,11 @@
     addTx(state, 'Agent libre · ' + p.name, -(bonus + agent), 'user-plus');
     addNews(state, 'Signature : ' + p.name,
       'Le joueur libre s\'engage ' + years + ' ans. Prime à la signature : ' + D.money(bonus) + ', salaire : ' + D.money(wage) + ' / semaine.', 'good');
+    logTransfer(state, {
+      dir: 'in', kind: 'free', fee: 0, pid: p.id, name: p.name, pos: p.pos,
+      age: p.age, overall: p.overall, otherId: fromId,
+      otherName: fromClub ? fromClub.name : 'Agent libre'
+    });
     state.lineup = autoLineup(state);
     state.updatedAt = Date.now();
     return { status: 'accepted', wage, years, bonus, agent, player: p };
@@ -4852,8 +4924,14 @@
 
     delete state.saleOffers[pid];
     addTx(state, 'Vente · ' + p.name, offer.fee, 'user-minus');
+    const buyerClub = D.findClub(offer.clubId) || null;
     addNews(state, 'Départ de ' + p.name,
-      'Le joueur rejoint ' + ((D.findClub(offer.clubId) || {}).name || 'un autre club') + ' pour ' + D.money(offer.fee) + '.', 'info');
+      'Le joueur rejoint ' + ((buyerClub || {}).name || 'un autre club') + ' pour ' + D.money(offer.fee) + '.', 'info');
+    logTransfer(state, {
+      dir: 'out', kind: 'transfer', fee: offer.fee, pid: p.id, name: p.name, pos: p.pos,
+      age: p.age, overall: p.overall, otherId: offer.clubId,
+      otherName: buyerClub ? buyerClub.name : 'Club inconnu'
+    });
     state.updatedAt = Date.now();
     return { ok: true, player: p, fee: offer.fee, clubId: offer.clubId };
   }
@@ -9459,6 +9537,7 @@
     transferValueFor, wageDemandFor, wageBill, ensureWageBudget, loanCount, stadiumCapacity, facilityEffect,
     makeTransferOffer, makeLoanOffer, signFreeAgent, renewContract, generateSaleOffers, acceptSaleOffer, processLoans, pendingLoanOptions,
     submitFeeOffer, transferAskPrice, negotiationFor,
+    TRANSFER_KIND_LABELS, ensureTransferHistory, logTransfer, transferHistorySeasons, transferHistoryOf,
     doTraining, facilityCost, upgradeFacility,
     addNews, unreadCount, markNewsRead,
     ensureManagerCareer, managerConfidence, managerContractInfo, managerObjectiveScore,
