@@ -110,7 +110,10 @@ Pendant le mercato, les clubs IA :
 - utilisent le prêt pour les jeunes/remplaçants ;
 - doivent avoir le budget pour les frais **et** un an de salaire.
 
-Le joueur reçoit des offres pour ses propres joueurs, avec une date d’expiration.
+Le joueur reçoit des offres pour ses propres joueurs. Une offre **n’est jamais
+annoncée à l’avance** : elle apparaît le jour où le calendrier l’atteint, avec
+une date d’expiration. Le calendrier affiche seulement le mot **OFFRE** ; le
+club acheteur, le joueur et le montant ne se découvrent qu’en ouvrant l’offre.
 
 ## 8. Ce qui a été repris dans EFM
 
@@ -255,11 +258,23 @@ EFM conserve ses offres entrantes pour les joueurs du club. Elles sont
 générées pendant le mercato, avec une date d’expiration, et les clubs
 acheteurs doivent être d’un niveau cohérent.
 
+Comme dans FootLord :
+
+- une offre est créée **à la date où elle arrive**, jamais avec une date
+  future ;
+- le calendrier et la frise du home n’affichent que **OFFRE**, sans nom de
+  joueur ni montant ;
+- les détails (club, joueur, indemnité) sont dans l’onglet **Transferts**,
+  au moment où le joueur ouvre l’offre ;
+- une offre expire après **7 jours** (ou à la fermeture du mercato) ;
+- à l’arrivée, une actualité générique signale l’offre sans la révéler.
+
 ### Cadence des offres IA
 
 Les offres n’arrivent plus uniquement à l’ouverture du mercato. Tous les 5
 jours, il y a 65 % de chances qu’un club fasse une offre, dans la limite de
-5 offres en attente. C’est plus vivant, sans noyer le joueur.
+5 offres en attente. C’est plus vivant, sans noyer le joueur. Chaque offre
+créée est datée du jour courant : elle n’existe pas avant.
 
 ## 9. Tests avant implémentation
 

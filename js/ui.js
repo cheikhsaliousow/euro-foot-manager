@@ -525,6 +525,9 @@ let matchLiveHalfTimer = null;
       detail = detail.replace('Phase de ligue · ', '').replace('Phase de ligue', 'Ligue');
       if (/aller/i.test(detail)) { venue = 'ALLER'; venueTone = 'home'; }
       else if (/retour/i.test(detail)) { venue = 'RETOUR'; venueTone = 'away'; }
+    } else if (main.type === 'offer') {
+      /* Juste « OFFRE » : les détails se découvrent en ouvrant l'offre. */
+      detail = '';
     } else if (main.type === 'mercato') {
       detail = detail.indexOf('Ouverture') === 0 ? 'Ouverture' : detail.indexOf('Fermeture') === 0 ? 'Fermeture' : detail;
     } else if (main.type === 'break') {
@@ -1872,11 +1875,11 @@ let matchLiveHalfTimer = null;
   }
 
   function transferOffersPanel() {
-    const incomingOffers = (state.offers || []).filter(o => o.status === 'pending').sort((a, b) => a.date.localeCompare(b.date));
+    const incomingOffers = (state.offers || []).filter(o => o.status === 'pending' && o.date <= E.todayISO(state)).sort((a, b) => a.date.localeCompare(b.date));
     const todayIso = E.todayISO(state);
     return '<div class="panel mb-3"><div class="panel-head"><div><p class="panel-title">Offres reçues</p><p class="panel-sub">' +
         (incomingOffers.length
-          ? incomingOffers.filter(o => o.date <= todayIso).length + ' active(s) · ' + incomingOffers.filter(o => o.date > todayIso).length + ' à venir'
+          ? incomingOffers.length + ' offre' + (incomingOffers.length > 1 ? 's' : '') + ' à analyser'
           : 'Aucune offre pour le moment') +
         '</p></div><span class="chip-stat ' + (incomingOffers.length ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600') + '">' + incomingOffers.length + '</span></div><div class="p-2">' +
         (incomingOffers.length ? incomingOffers.slice(0, 6).map(o => {
@@ -2090,11 +2093,11 @@ let matchLiveHalfTimer = null;
       '<button type="button" data-action="nav" data-view="calendrier" class="text-[10px] font-semibold text-slate-500 hover:text-slate-900">Voir le calendrier</button>' +
       '</div></div>';
 
-    const incomingOffers = (state.offers || []).filter(o => o.status === 'pending').sort((a, b) => a.date.localeCompare(b.date));
+    const incomingOffers = (state.offers || []).filter(o => o.status === 'pending' && o.date <= E.todayISO(state)).sort((a, b) => a.date.localeCompare(b.date));
     const todayIso = E.todayISO(state);
     const offersPanel = '<div class="panel mb-3"><div class="panel-head"><div><p class="panel-title">Offres reçues</p><p class="panel-sub">' +
         (incomingOffers.length
-          ? incomingOffers.filter(o => o.date <= todayIso).length + ' active(s) · ' + incomingOffers.filter(o => o.date > todayIso).length + ' à venir'
+          ? incomingOffers.length + ' offre' + (incomingOffers.length > 1 ? 's' : '') + ' à analyser'
           : 'Aucune offre pour le moment') +
         '</p></div><span class="chip-stat ' + (incomingOffers.length ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600') + '">' + incomingOffers.length + '</span></div><div class="p-2">' +
         (incomingOffers.length ? incomingOffers.slice(0, 6).map(o => {
@@ -3881,9 +3884,9 @@ let matchLiveHalfTimer = null;
       '<div class="ml-body">' +
         '<div class="ml-pane" data-pane="feed">' +
           '<div class="ml-feed-legend">' +
-            '<span class="ml-feed-legend__team"><i style="background:' + (oppTeam.c1 || '#94a3b8') + '"></i>' + esc(oppTeam.short) + '</span>' +
+            '<span class="ml-feed-legend__team"><i style="background:' + (home.c1 || '#0f172a') + '"></i>' + esc(home.short) + '</span>' +
             '<b>Fil du match</b>' +
-            '<span class="ml-feed-legend__team ml-feed-legend__team--user"><i style="background:' + (userTeam.c1 || '#0f172a') + '"></i>' + esc(userTeam.short) + '</span>' +
+            '<span class="ml-feed-legend__team ml-feed-legend__team--user"><i style="background:' + (away.c1 || '#94a3b8') + '"></i>' + esc(away.short) + '</span>' +
           '</div>' +
           '<div class="ml-feed" id="ml-feed"></div>' +
         '</div>' +
@@ -4012,15 +4015,17 @@ let matchLiveHalfTimer = null;
           '<span class="ml-fe__neutral"><em>' + e.min + "'</em> <b>" + badge[0] + '</b> ' + eventText(e) + '</span>' +
         '</div>';
       }
-      const isUser = e.side === userSide;
+      /* Même sens que le score et les compositions : l'équipe à domicile
+         est toujours à gauche, l'équipe à l'extérieur toujours à droite. */
+      const isHome = e.side === 'home';
       const card = '<div class="ml-fe__card ml-fe__card--' + badge[1] + '">' +
         '<span class="ml-fe__badge">' + badge[0] + '</span>' +
         '<span class="ml-fe__txt">' + eventText(e) + '</span>' +
       '</div>';
-      return '<div class="ml-fe ' + (isUser ? 'ml-fe--user' : 'ml-fe--opp') + '">' +
-        '<div class="ml-fe__side ml-fe__side--left">' + (isUser ? '' : card) + '</div>' +
+      return '<div class="ml-fe ' + (isHome ? 'ml-fe--home' : 'ml-fe--away') + '">' +
+        '<div class="ml-fe__side ml-fe__side--left">' + (isHome ? card : '') + '</div>' +
         '<div class="ml-fe__min">' + e.min + "'</div>" +
-        '<div class="ml-fe__side ml-fe__side--right">' + (isUser ? card : '') + '</div>' +
+        '<div class="ml-fe__side ml-fe__side--right">' + (isHome ? '' : card) + '</div>' +
       '</div>';
     };
 

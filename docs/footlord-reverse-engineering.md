@@ -604,6 +604,11 @@ C'est ce qui donne l'impression d'un marché vivant.
 - Pré-match : rapport adversaire, cotes, composition, simulation/live.
 - Match live : terrain 2D/3D, commentaires, stats, notes, remplacements,
   vitesse.
+  - Le fil du match garde **le même sens que le score** : équipe à domicile
+    à gauche, équipe à l’extérieur à droite.
+  - Chaque action est alignée du côté de son équipe ; la minute reste au
+    centre, collée à la carte de l’action.
+  - Le bandeau du fil reprend les deux mêmes équipes, dans le même ordre.
 - Négociation : jauge de tension, contre-offres, promesse de rôle, durée.
 - Finance : matrice revenus/dépenses, sponsors, billets, structures.
 - Accessibilité : bridge lecteur d'écran, skip des pubs pour lecteurs d'écran.

@@ -190,7 +190,6 @@
     state.copa = createContinental(state, 'copa');
     state.asianCup = createContinental(state, 'asian');
     state.calendar = buildSeasonCalendar(state, state.season, state.rounds);
-    generateIncomingOffers(state);
     state.__lastOfferTick = state.date;
     processOffers(state);
 
@@ -1157,12 +1156,24 @@
     return { label: info.label, open: info.openDate, close: info.closeDate };
   }
 
-  function ensureIncomingOffers(state) {
+  function normalizeIncomingOfferDates(state) {
     if (!Array.isArray(state.offers)) state.offers = [];
-    if (state.offers.some(o => o.status === 'pending')) return;
+    const today = todayISO(state);
     const win = incomingWindow(state);
-    if (!win.open || !win.close) return;
-    generateIncomingOffers(state, win);
+    state.offers.forEach(o => {
+      if (o.status !== 'pending') return;
+      /* Les anciennes sauvegardes pouvaient programmer une offre plusieurs
+         jours à l'avance. FootLord ne révèle une offre qu'à son arrivée :
+         on la fait donc arriver aujourd'hui, sans l'annoncer avant. */
+      if (!o.date || o.date > today) o.date = today;
+      let expire = addDays(today, 7);
+      if (win && win.close && expire > win.close) expire = win.close;
+      if (!o.expire || o.expire < today || o.expire > expire) o.expire = expire;
+    });
+  }
+
+  function ensureIncomingOffers(state) {
+    normalizeIncomingOfferDates(state);
   }
 
   function generateIncomingOffers(state, window, maxCount) {
@@ -1171,9 +1182,7 @@
     if (!win || !win.open || !win.close) return [];
     const today = todayISO(state);
     if (today > win.close) return [];
-    const start = maxISO(today, win.open);
-    if (start > win.close) return [];
-    const span = Math.max(1, daysBetween(start, win.close));
+    if (today < win.open) return [];
     const seed = ((state.season || 2026) * 7919 + Number(String(win.open).replace(/-/g, ''))) >>> 0;
     const rng = D.makeRng(seed);
     const alreadyOffered = new Set((state.offers || []).filter(o => o.status === 'pending').map(o => o.pid));
@@ -1196,10 +1205,10 @@
       const eligible = clubs.filter(c => c.rating >= Math.max(58, p.overall - 6) && c.rating <= 92);
       if (!eligible.length) return;
       const buyer = eligible[Math.floor(rng() * eligible.length)];
-      const maxOffset = Math.max(1, Math.min(12, span - 2));
-      const offset = 1 + Math.floor(rng() * maxOffset);
-      const date = addDays(start, Math.min(offset, Math.max(0, span - 1)));
-      const expireRaw = addDays(date, 2 + Math.floor(rng() * 3));
+      /* L'offre arrive aujourd'hui : elle n'existe pas avant que le
+         calendrier n'atteigne cette date. */
+      const date = today;
+      const expireRaw = addDays(today, 7);
       const expire = expireRaw > win.close ? win.close : expireRaw;
       const fee = Math.max(10000, Math.round(transferValueFor(p) * (0.8 + rng() * 0.6) / 10000) * 10000);
       created.push({
@@ -1224,25 +1233,30 @@
   function processOffers(state) {
     if (!Array.isArray(state.offers)) { state.offers = []; return; }
     const today = todayISO(state);
+    let arrived = 0;
+    let expired = 0;
     state.offers.forEach(o => {
       if (o.status !== 'pending') return;
-      const p = playerById(state, o.pid);
-      const c = D.findClub ? D.findClub(o.clubId) : null;
       if (!o.notified && o.date <= today) {
         o.notified = true;
-        if (p) {
-          addNews(state, 'Offre reçue pour ' + p.name,
-            (c ? c.name : 'Un club') + ' propose ' + D.money(o.fee) + '. Réponse attendue avant le ' + fmtDateShort(o.expire) + '.', 'info');
-        }
+        arrived += 1;
       }
       if (o.expire < today) {
         o.status = 'expired';
-        if (p) {
-          addNews(state, 'Offre expirée pour ' + p.name,
-            'L\'offre de ' + (c ? c.name : 'un club') + ' n\'a pas été acceptée à temps.', 'info');
-        }
+        expired += 1;
       }
     });
+    /* Comme FootLord : le calendrier signale seulement qu'une offre est
+       arrivée. Les détails (club, joueur, montant) se découvrent en ouvrant
+       l'offre dans l'onglet Transferts. */
+    if (arrived > 0) {
+      addNews(state, arrived > 1 ? arrived + ' offres de transfert reçues' : 'Offre de transfert reçue',
+        'Un club s\'intéresse à l\'un de vos joueurs. Ouvrez l\'onglet Transferts pour découvrir l\'offre.', 'info');
+    }
+    if (expired > 0) {
+      addNews(state, expired > 1 ? expired + ' offres de transfert expirées' : 'Offre de transfert expirée',
+        'Vous n\'avez pas répondu à temps. L\'offre est retirée.', 'info');
+    }
     state.offers = state.offers.filter(o => o.status === 'pending' || daysBetween(o.date, today) < 30);
   }
 
@@ -2343,7 +2357,6 @@
     state.date = state.season + '-07-01';
     state.calendar = buildSeasonCalendar(state, state.season, roundsOf(state));
     state.offers = [];
-    generateIncomingOffers(state);
     state.__lastOfferTick = state.date;
     processOffers(state);
     finishBackgroundCups(state);
@@ -5939,15 +5952,15 @@
       mine: !!state.supercup && (state.supercup.home === state.clubId || state.supercup.away === state.clubId)
     });
 
-    (state.offers || []).filter(o => o.status === 'pending').forEach(o => {
-      const p = playerById(state, o.pid);
-      const c = D.findClub ? D.findClub(o.clubId) : null;
-      if (!p) return;
+    /* Une offre ne se voit dans le calendrier qu'une fois arrivée. Avant sa
+       date, elle n'existe pas pour le joueur : aucun nom ni montant n'est
+       annoncé à l'avance. */
+    (state.offers || []).filter(o => o.status === 'pending' && o.date <= today).forEach(o => {
       events.push({
         date: o.date,
         type: 'offer',
-        label: 'Offre de ' + (c ? c.name : 'un club'),
-        detail: p.name + ' · ' + D.money(o.fee),
+        label: 'Offre',
+        detail: '',
         offerId: o.id,
         played: false,
         mine: true
