@@ -68,25 +68,22 @@ Le bouton **Continuer** ouvre `SimulationDialog` :
 - bouton **Arrêter** ;
 - la simulation s’arrête à la cible (match, fenêtre de transfert, offre).
 
-### EFM avant
+### EFM : animation conservée
 
-L’ancien `continueTime` animait la date sur l’accueil avec un jour toutes les
-**900 ms**, sans écran de simulation. Pour 30 jours, cela faisait 27 secondes
-d’attente sans retour visuel clair.
+La fenêtre de simulation de FootLord a été reproduite puis écartée : le
+rendu EFM préféré reste l’animation directe de la bande de dates.
 
-### EFM maintenant
+Le bouton **Continuer** :
 
-Nouvelle fenêtre `#sim-modal` :
+- fait défiler les jours sur la bande de l’accueil ;
+- met à jour la date affichée à chaque jour ;
+- un jour toutes les **900 ms** ;
+- transforme le bouton en **Stop** pendant l’avancement ;
+- permet d’arrêter et de sauvegarder la date atteinte ;
+- saute directement à la cible si elle est à un jour ou moins.
 
-- titre « Avancement du calendrier » ;
-- date du jour simulé ;
-- bande de jours avec repères **J1**, **COUPE**, **MERCATO**, **FIN** ;
-- jour courant surligné, jours passés atténués ;
-- barre de progression ;
-- bouton **Arrêter** ;
-- un jour toutes les **100 ms** ;
-- durée minimale de **1,25 s** pour que le trajet reste visible ;
-- arrêt immédiat possible, puis sauvegarde à la date atteinte.
+Les ouvertures et fermetures du mercato restent des arrêts du calendrier,
+comme dans FootLord.
 
 ## 3. Tests téléphone
 
@@ -96,10 +93,9 @@ Sur le TECNO KE5, écran 800 × 360 :
 |---|---|
 | Accueil | 6 cartes « Prochains matchs » |
 | Calendrier | modes Liste / Mois, résultats et à venir |
-| Simulation | 5 jours affichés, du 22 au 26 août |
-| Repères | J1, COUPE sur le dernier jour |
-| Arrêt | arrêt au 24 août, modal fermée, date sauvegardée |
-| Fin | arrivée au 26 août, modal fermée |
+| Avancement | bande de dates animée, un jour toutes les 900 ms |
+| Stop | bouton Stop visible pendant l’avancement |
+| Cible | arrêt à la prochaine échéance (match ou mercato) |
 | Sauvegarde | restaurée à l’octet près après tests |
 
 ## 4. Fichiers

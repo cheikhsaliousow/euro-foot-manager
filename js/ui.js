@@ -17,6 +17,8 @@ let matchLiveHalfTimer = null;
   let matchLiveActive = false;
   let matchLiveFinished = false;
   let matchSnapshot = null;
+  let postMatchData = null;
+  let postMatchTab = 'summary';
   let squadFilter = 'all';
   let mailSelected = null;
   let mailFilter = 'all';
@@ -622,6 +624,15 @@ let matchLiveHalfTimer = null;
     refreshIcons();
   }
 
+  function paintAdvance(iso) {
+    const ribbon = document.getElementById('home-ribbon');
+    if (ribbon) ribbon.innerHTML = ribbonHTML(iso, iso);
+    const label = document.getElementById('home-ribbon-date');
+    if (label) label.textContent = E.fmtDateLong(iso);
+    const gameDate = document.getElementById('gameDate');
+    if (gameDate) gameDate.textContent = E.fmtDateLong(iso);
+  }
+
   function stopAdvance() {
     if (!advancing) return;
     if (advanceTimer) clearInterval(advanceTimer);
@@ -800,7 +811,25 @@ let matchLiveHalfTimer = null;
     advanceIso = start;
     advanceTarget = target;
     setAdvanceButton(true);
-    openSimulation(start, target);
+    paintAdvance(start);
+
+    advanceTimer = setInterval(() => {
+      const next = E.addDays(advanceIso, 1);
+      if (!next || next > target) {
+        clearInterval(advanceTimer);
+        advanceTimer = null;
+        advancing = false;
+        advanceTarget = null;
+        advanceDays = null;
+        E.advanceTo(state, target);
+        E.save(state);
+        renderCurrent();
+        toast('Nous sommes le ' + E.fmtDateLong(target) + '.', 'success');
+        return;
+      }
+      advanceIso = next;
+      paintAdvance(next);
+    }, 900);
   }
 
   function heroStat(label, value, sub) {
@@ -5221,6 +5250,26 @@ let matchLiveHalfTimer = null;
       if (finished) return;
       finished = true;
       matchLiveFinished = true;
+      postMatchData = {
+        result,
+        fixture: res.fixture,
+        home,
+        away,
+        userSide,
+        userHome,
+        score: { home: sh, away: sa },
+        stats: {
+          possH,
+          shotsH,
+          shotsA,
+          onTargetH,
+          onTargetA,
+          xgH: Math.round(xgH * 100) / 100,
+          xgA: Math.round(xgA * 100) / 100,
+          cornersH,
+          cornersA
+        }
+      };
       stopTimer();
       if (matchLiveHalfTimer) {
         clearTimeout(matchLiveHalfTimer);
@@ -5234,6 +5283,7 @@ let matchLiveHalfTimer = null;
       applyUntil(clockAt(fullAbs).order);
       sh = hg;
       sa = ag;
+      if (postMatchData) postMatchData.score = { home: sh, away: sa };
       scoreH.textContent = String(sh);
       scoreA.textContent = String(sa);
       clockEl.textContent = clockAt(fullAbs).label;
@@ -5386,6 +5436,98 @@ let matchLiveHalfTimer = null;
     }, 350);
   }
 
+
+  /* ── Après-match ────────────────────────────────────────── */
+  function openPostMatch() {
+    const d = postMatchData;
+    if (!d) { renderCurrent(); return; }
+    const ratings = d.result.ratings || {};
+    let best = null;
+    [['home', d.home], ['away', d.away]].forEach(pair => {
+      const side = pair[0];
+      const lineup = side === 'home' ? d.result.homeLineup : d.result.awayLineup;
+      (lineup || []).forEach(p => {
+        const rating = Number((ratings[side] || {})[p.id]);
+        if (!best || (isFinite(rating) ? rating : 0) > best.rating) {
+          best = { player: p, side, team: pair[1], rating: isFinite(rating) ? rating : 6 };
+        }
+      });
+    });
+    if (!best) {
+      const fallback = (d.result.homeLineup && d.result.homeLineup[0]) || null;
+      if (fallback) best = { player: fallback, side: 'home', team: d.home, rating: 6 };
+    }
+    let goals = 0;
+    let assists = 0;
+    if (best) {
+      (d.result.events || []).forEach(e => {
+        if (e.playerId === best.player.id) goals += 1;
+        if (e.assistName === best.player.name) assists += 1;
+      });
+    }
+
+    const userHome = d.userHome;
+    const userGoals = userHome ? d.score.home : d.score.away;
+    const oppGoals = userHome ? d.score.away : d.score.home;
+    const verdict = userGoals > oppGoals ? 'Victoire' : userGoals < oppGoals ? 'Défaite' : 'Match nul';
+    const verdictClass = userGoals > oppGoals ? ' is-win' : userGoals < oppGoals ? ' is-loss' : '';
+
+    const mvpCard = best
+      ? '<div class="post-mvp"><span class="post-mvp__rating">' + (Math.round(clamp(best.rating, 3, 10) * 10) / 10).toFixed(1) + '</span><div class="min-w-0 flex-1"><p class="post-mvp__name">' + esc(best.player.name) + '</p><p class="post-mvp__meta">' + esc(best.team ? best.team.name : '') + ' · ' + esc(D.ROLE_NAMES[best.player.pos] || best.player.pos) + ' · Homme du match</p><div class="post-mvp__pills">' + (goals ? '<span class="post-mvp__pill">' + goals + ' but' + (goals > 1 ? 's' : '') + '</span>' : '') + (assists ? '<span class="post-mvp__pill">' + assists + ' passe' + (assists > 1 ? 's' : '') + ' décisive' + (assists > 1 ? 's' : '') + '</span>' : '') + '<span class="post-mvp__pill">Note ' + (Math.round(clamp(best.rating, 3, 10) * 10) / 10).toFixed(1) + '</span></div></div></div>'
+      : '<p class="post-empty">Aucun homme du match disponible.</p>';
+
+    const s = d.stats || {};
+    const statRow = (label, h, a, suffix) => '<div class="post-stat"><b>' + h + (suffix || '') + '</b><span class="post-stat__label">' + label + '</span><b>' + a + (suffix || '') + '</b></div>';
+    const summaryPane = mvpCard + '<div class="post-stats">' +
+      statRow('Possession', s.possH + '%', (100 - s.possH) + '%') +
+      statRow('Tirs', s.shotsH, s.shotsA) +
+      statRow('Tirs cadrés', s.onTargetH, s.onTargetA) +
+      statRow('xG', Number(s.xgH || 0).toFixed(2), Number(s.xgA || 0).toFixed(2)) +
+      statRow('Corners', s.cornersH, s.cornersA) +
+      '</div>';
+
+    const roundNo = d.fixture.round;
+    const resultsRows = state.fixtures.filter(f => f.round === roundNo).map(f => {
+      const h = clubOf(f.home);
+      const a = clubOf(f.away);
+      const isUser = f.home === state.clubId || f.away === state.clubId;
+      return '<div class="post-row' + (isUser ? ' is-user' : '') + '">' +
+        '<span class="post-row__team post-row__team--h"><span>' + esc(h ? h.name : '?') + '</span>' + (h ? crest(h, 'xs') : '') + '</span>' +
+        '<span class="post-row__score">' + (f.played ? f.hg + ' - ' + f.ag : '—') + '</span>' +
+        '<span class="post-row__team post-row__team--a">' + (a ? crest(a, 'xs') : '') + '<span>' + esc(a ? a.name : '?') + '</span></span>' +
+      '</div>';
+    }).join('');
+
+    const standings = E.tableView(state);
+    const standingsRows = standings.map(r =>
+      '<tr class="' + (r.club.id === state.clubId ? 'is-user' : '') + '"><td>' + r.pos + '</td><td>' + esc(r.club.name) + '</td><td>' + r.mp + '</td><td>' + (r.gd > 0 ? '+' : '') + r.gd + '</td><td>' + r.pts + '</td></tr>'
+    ).join('');
+
+    const panes = {
+      summary: summaryPane,
+      results: '<div class="post-results">' + (resultsRows || '<p class="post-empty">Aucun résultat.</p>') + '</div>',
+      standings: '<table class="post-table"><thead><tr><th>#</th><th>Club</th><th>J</th><th>Diff</th><th>Pts</th></tr></thead><tbody>' + standingsRows + '</tbody></table>'
+    };
+    const tab = panes[postMatchTab] ? postMatchTab : 'summary';
+
+    $('#post-match-card').innerHTML =
+      '<div class="post-head"><p class="post-comp">' + esc(leagueNameOf(state)) + ' · Journée ' + roundNo + '</p>' +
+        '<div class="post-score"><div class="post-team">' + crest(d.home, 'sm') + '<b>' + esc(d.home.name) + '</b></div>' +
+          '<div class="post-digits">' + d.score.home + '<i>-</i>' + d.score.away + '</div>' +
+          '<div class="post-team post-team--away">' + crest(d.away, 'sm') + '<b>' + esc(d.away.name) + '</b></div></div>' +
+        '<span class="post-verdict' + verdictClass + '">' + verdict + '</span>' +
+      '</div>' +
+      '<div class="post-tabs">' +
+        '<button type="button" class="post-tab ' + (tab === 'summary' ? 'is-on' : '') + '" data-action="post-tab" data-tab="summary">Résumé</button>' +
+        '<button type="button" class="post-tab ' + (tab === 'results' ? 'is-on' : '') + '" data-action="post-tab" data-tab="results">Résultats</button>' +
+        '<button type="button" class="post-tab ' + (tab === 'standings' ? 'is-on' : '') + '" data-action="post-tab" data-tab="standings">Classement</button>' +
+      '</div>' +
+      '<div class="post-body">' + panes[tab] + '</div>' +
+      '<div class="post-foot"><button type="button" class="post-continue" data-action="post-close">Continuer</button></div>';
+
+    showModal('post-match-modal');
+    refreshIcons();
+  }
 
   /* ── Nouvelles ──────────────────────────────────────────── */
   function openNews() {
@@ -6129,6 +6271,17 @@ let matchLiveHalfTimer = null;
               window.scrollTo(0, 0);
             }
             return;
+          case 'post-tab':
+            postMatchTab = actionEl.dataset.tab || 'summary';
+            openPostMatch();
+            return;
+          case 'post-close':
+            hideModal('post-match-modal');
+            postMatchData = null;
+            postMatchTab = 'summary';
+            showView('accueil');
+            renderHeader();
+            return;
           case 'match-close':
             if (matchLiveActive && !matchLiveFinished) {
               toast('Le match est en cours. Utilisez Pause ou Passer au résultat.', 'warn');
@@ -6140,7 +6293,8 @@ let matchLiveHalfTimer = null;
             if (matchLiveTimer) { clearInterval(matchLiveTimer); matchLiveTimer = null; }
             if (matchLiveHalfTimer) { clearTimeout(matchLiveHalfTimer); matchLiveHalfTimer = null; }
             hideModal('match-modal');
-            renderCurrent();
+            if (postMatchData) openPostMatch();
+            else renderCurrent();
             return;
         }
       }
