@@ -133,7 +133,7 @@
       offers: [],
       settings: { autoSubs: false },
       training: { focus: 'attaque', intensity: 'normal', usedRound: -1, sessions: 0, plans: {} },
-      facilities: { stade: 1, entrainement: 1, formation: 1 },
+      facilities: { stade: 1, entrainement: 1, formation: 1, medical: 1 },
       market: [],
       news: [],
       transactions: [],
@@ -196,7 +196,30 @@
 
   /* ── Accès aux données ──────────────────────────────────── */
   function playerById(state, id) { return state.players.find(p => p.id === id) || null; }
-  function squadOf(state, clubId) { return state.players.filter(p => p.clubId === (clubId || state.clubId)); }
+  function squadOf(state, clubId) {
+    return state.players.filter(p => p.clubId === (clubId || state.clubId) && !p.academy);
+  }
+  function academyPlayers(state, clubId) {
+    return state.players.filter(p => p.clubId === (clubId || state.clubId) && p.academy);
+  }
+  function promoteAcademy(state, pid) {
+    const p = playerById(state, pid);
+    if (!p || !p.academy) return { error: 'Joueur introuvable dans le centre de formation.' };
+    if (squadOf(state).length >= 25) return { error: 'Effectif complet : libérez une place avant de promouvoir un jeune.' };
+    p.academy = false;
+    p.youth = (p.age || 18) <= 19;
+    p.contract = Math.max(2, p.contract || 0);
+    addNews(state, 'Jeune promu', p.name + ' rejoint l\'équipe première. Il a signé un contrat de ' + p.contract + ' saisons.', 'good');
+    return { ok: true, player: p };
+  }
+  function releaseAcademy(state, pid) {
+    const p = playerById(state, pid);
+    if (!p || !p.academy) return { error: 'Joueur introuvable dans le centre de formation.' };
+    const index = state.players.indexOf(p);
+    if (index >= 0) state.players.splice(index, 1);
+    addNews(state, 'Jeune libéré', p.name + ' quitte le centre de formation. Il est libre de signer ailleurs.', 'info');
+    return { ok: true, player: p };
+  }
   function clubOf(state) { return (D.findClub ? D.findClub(state.clubId) : D.CLUB_BY_ID[state.clubId]); }
 
   function addNews(state, title, body, tone) {
@@ -250,7 +273,7 @@
     const slots = formationOf(state).slots;
     return slots.map((slot, i) => {
       const p = playerById(state, state.lineup[i]);
-      return p && p.clubId === state.clubId ? p : null;
+      return p && p.clubId === state.clubId && !p.academy ? p : null;
     });
   }
 
@@ -645,6 +668,12 @@
     return { ok: true, price: next, attendance: projectedAttendance(state), gate: projectedGate(state) };
   }
 
+  function stadiumCapacity(state, club) {
+    const level = Math.max(1, Number(state.facilities && state.facilities.stade) || 1);
+    const base = Number(club && club.stadium) || 15000;
+    return Math.round(base * (1 + 0.06 * (level - 1)));
+  }
+
   function projectedAttendance(state) {
     const club = clubOf(state);
     if (!club) return 0;
@@ -652,7 +681,8 @@
     const price = state.ticketPrice || base;
     const ratio = price / base;
     const demand = clamp(1.18 - (ratio - 1) * 0.75, 0.42, 1.18);
-    return Math.round(club.stadium * 0.78 * (1 + 0.08 * (state.facilities.stade - 1)) * demand);
+    const capacity = stadiumCapacity(state, club);
+    return Math.min(capacity, Math.round(capacity * 0.78 * demand));
   }
 
   function projectedGate(state) {
@@ -1200,7 +1230,8 @@
         p.fitness = clamp(p.fitness - (6 + Math.floor(Math.random() * 9)), 30, 100);
         p.goals += goalsByPlayer[p.id] || 0;
         p.morale = clamp(p.morale + (win ? 3 : draw ? 0 : -4), 20, 99);
-        if (Math.random() < 0.055) {
+        const medicalLevel = Math.max(1, Number(state.facilities && state.facilities.medical) || 1);
+        if (Math.random() < 0.055 * (1 - 0.05 * (medicalLevel - 1))) {
           p.injury = 1 + Math.floor(Math.random() * 3);
           result.events.push({ min: 15 + Math.floor(Math.random() * 70), side: userSide, type: 'injury', playerId: p.id, playerName: p.name });
         }
@@ -1208,12 +1239,16 @@
     }
 
     // Récupération des remplaçants
+    const medicalLevel = Math.max(1, Number(state.facilities && state.facilities.medical) || 1);
     squadOf(state).forEach(p => {
       if (!lineup.some(l => l.id === p.id)) {
-        p.fitness = clamp(p.fitness + 7, 30, 100);
+        p.fitness = clamp(p.fitness + 7 + Math.floor((medicalLevel - 1) / 2), 30, 100);
         p.form = clamp(p.form + 1, 20, 96);
       }
-      if (p.injury > 0) p.injury = Math.max(0, p.injury - 1);
+      if (p.injury > 0) {
+        const extra = medicalLevel >= 3 && Math.random() < 0.12 * (medicalLevel - 1) ? 1 : 0;
+        p.injury = Math.max(0, p.injury - 1 - extra);
+      }
     });
 
     (result.events || []).sort((a, b) => a.min - b.min);
@@ -1380,12 +1415,18 @@
         else base = -1.4;
 
         const minutes = Math.min(1, apps / 26);
-        const training = (facilities.entrainement || 1) / 5;
-        let delta = base * (0.45 + minutes * 0.95) * (0.7 + prof * 0.6) * (0.85 + training * 0.3) * rate;
+        const trainingLevel = Math.max(1, Number(facilities.entrainement) || 1);
+        const formationLevel = Math.max(1, Number(facilities.formation) || 1);
+        const isUserPlayer = p.clubId === state.clubId;
+        const trainingMult = isUserPlayer ? 1 + 0.10 * (trainingLevel - 1) : 1;
+        const academyMult = isUserPlayer && p.academy ? 1 + 0.08 * (formationLevel - 1) : 1;
+        const youthFormation = isUserPlayer && age <= 21 ? 1 + 0.04 * (formationLevel - 1) : 1;
+        let delta = base * (0.45 + minutes * 0.95) * (0.7 + prof * 0.6) * trainingMult * academyMult * youthFormation * rate;
         if (gap <= 0 && delta > 0) delta = 0;
         if (delta > 0) delta = Math.min(delta, gap);
         let change = delta >= 0 ? Math.floor(delta + Math.random()) : Math.ceil(delta - Math.random());
-        change = clamp(change, -3, 3);
+        const maxChange = p.academy || age <= 21 ? 4 : 3;
+        change = clamp(change, -3, maxChange);
         if (change > 0 && gap < 1) change = 0;
 
         if (change !== 0) {
@@ -1398,7 +1439,7 @@
           }
         }
 
-        if (age <= 23 && facilities.formation > 1 && p.potential < 95 && Math.random() < 0.18) {
+        if (age <= 23 && p.potential < 95 && Math.random() < 0.08 + (isUserPlayer ? 0.05 * (formationLevel - 1) : 0)) {
           p.potential = Math.min(95, p.potential + 1);
         }
 
@@ -1437,16 +1478,17 @@
   function youthIntake(state) {
     const used = new Set(state.players.map(p => p.name));
     const promoted = [];
+    const academyNews = [];
+    const formationLevel = Math.max(1, Number(state.facilities && state.facilities.formation) || 1);
     D.CLUBS.forEach((club, ci) => {
-      const existing = state.players.filter(p => p.clubId === club.id).length;
       const isUser = club.id === state.clubId;
-      const room = Math.max(0, 25 - existing);
-      if (!room) return;
+      const firstTeam = state.players.filter(p => p.clubId === club.id && !p.academy).length;
+      const room = Math.max(0, 25 - firstTeam);
       /* Les clubs actifs doivent conserver un effectif jouable :
          les fins de contrat ne doivent pas faire tomber un club sous 18 joueurs. */
       const minimum = 18;
-      const needed = Math.max(0, minimum - existing);
-      const count = Math.min(room, Math.max(isUser ? 2 : 1, needed));
+      const needed = Math.max(0, minimum - firstTeam);
+      const count = Math.min(room, Math.max(isUser ? 0 : 1, needed));
       for (let i = 0; i < count; i += 1) {
         const r = D.makeRng((state.season * 7919 + ci * 131 + i * 17) >>> 0);
         const pos = youthPosition(state, club.id);
@@ -1462,6 +1504,34 @@
         state.players.push(player);
         if (isUser) promoted.push(player);
       }
+
+      if (!isUser) return;
+      const academyCount = state.players.filter(p => p.clubId === club.id && p.academy).length;
+      const slots = Math.max(0, 8 - academyCount);
+      const candidates = Math.min(slots, 3 + Math.floor((formationLevel - 1) / 2));
+      for (let i = 0; i < candidates; i += 1) {
+        const r = D.makeRng((state.season * 104729 + ci * 211 + i * 37 + 5) >>> 0);
+        const pos = youthPosition(state, club.id);
+        const overall = clamp(club.rating - D.rnd(r, 6, 14) + (formationLevel - 1) * 0.8, 42, 68);
+        const potential = clamp(overall + D.rnd(r, 10 + formationLevel * 2, 20 + formationLevel * 3), overall, 94);
+        const index = 5000 + state.season * 120 + ci * 6 + i;
+        const player = D.buildPlayer(r, club, index, pos, overall, used, {
+          age: D.rnd(r, 15, 18),
+          potential,
+          youth: true,
+          foreignChance: 0.08 + formationLevel * 0.02
+        });
+        player.academy = true;
+        state.players.push(player);
+        academyNews.push(player);
+      }
+      const academy = state.players
+        .filter(p => p.clubId === club.id && p.academy)
+        .sort((a, b) => (b.potential || 0) - (a.potential || 0));
+      academy.slice(8).forEach(p => {
+        const index = state.players.indexOf(p);
+        if (index >= 0) state.players.splice(index, 1);
+      });
     });
     if (promoted.length) {
       addNews(
@@ -1469,6 +1539,14 @@
         'Centre de formation : ' + promoted.length + ' jeune' + (promoted.length > 1 ? 's' : '') + ' promu' + (promoted.length > 1 ? 's' : ''),
         promoted.slice(0, 8).map(p => p.name + ' (' + p.pos + ', ' + p.overall + ' OVR, potentiel élevé)').join(' · ') + (promoted.length > 8 ? ' · +' + (promoted.length - 8) + ' autres' : '') + '.',
         'good'
+      );
+    }
+    if (academyNews.length) {
+      addNews(
+        state,
+        'Centre de formation : ' + academyNews.length + ' nouvelle' + (academyNews.length > 1 ? 's' : '') + ' recrue' + (academyNews.length > 1 ? 's' : ''),
+        academyNews.slice(0, 8).map(p => p.name + ' (' + p.pos + ', ' + p.age + ' ans, ' + p.overall + ' OVR, potentiel ' + p.potential + ')').join(' · ') + '. Ils sont à promouvoir ou à libérer dans Mon club.',
+        'info'
       );
     }
   }
@@ -2192,9 +2270,11 @@
     if (state.training.usedRound === state.round) return { error: 'Une seule séance par journée. Jouez le match pour débloquer la suivante.' };
     const focus = TRAINING_FOCUS[state.training.focus] || TRAINING_FOCUS.attaque;
     const intensity = state.training.intensity || 'normal';
-    const facilityBonus = state.facilities.entrainement - 1;
-    const gain = (intensity === 'intense' ? 2 : 1) + (facilityBonus >= 3 ? 1 : 0);
-    const improveChance = Math.min(0.92, 0.55 + facilityBonus * 0.06 + (state.facilities.formation - 1) * 0.02);
+    const trainingLevel = Math.max(1, Number(state.facilities.entrainement) || 1);
+    const formationLevel = Math.max(1, Number(state.facilities.formation) || 1);
+    const facilityBonus = trainingLevel - 1;
+    const gain = (intensity === 'intense' ? 2 : 1) + (facilityBonus >= 4 ? 1 : 0);
+    const improveChance = Math.min(0.95, 0.5 + facilityBonus * 0.07 + (formationLevel - 1) * 0.03);
     const fatigue = intensity === 'intense' ? 10 : intensity === 'leger' ? 4 : 7;
     const squad = squadOf(state).filter(p => p.injury === 0);
     if (!squad.length) return { error: 'Aucun joueur disponible à l\'entraînement.' };
@@ -2236,37 +2316,82 @@
       p.fitness = clamp(p.fitness - 2, 30, 100);
     });
 
+    let academyImproved = 0;
+    academyPlayers(state).forEach(p => {
+      if (p.injury > 0) return;
+      const keys = (typeof POS_ATTR_KEYS !== 'undefined' && POS_ATTR_KEYS[p.pos]) || ['pass', 'physical'];
+      const attr = keys[Math.floor(Math.random() * keys.length)];
+      if (p.attrs && p.attrs[attr] != null) p.attrs[attr] = clamp(p.attrs[attr] + 1, 20, 95);
+      if (p.overall < p.potential && Math.random() < 0.16 + (formationLevel - 1) * 0.05) {
+        p.overall = clamp(p.overall + 1, 40, 92);
+        academyImproved++;
+      }
+    });
+
     state.morale = clamp(state.morale + (intensity === 'intense' ? -1 : 2), 15, 99);
     state.training.usedRound = state.round;
     state.training.sessions++;
     addNews(state, 'Séance d\'entraînement : ' + focus.label,
-      'Intensité ' + intensity + '. ' + improved + ' joueur(s) ont progressé. Surveillez la fraîcheur physique avant le match.', 'info');
+      'Intensité ' + intensity + '. ' + improved + ' joueur(s) ont progressé.' +
+      (academyImproved ? ' ' + academyImproved + ' jeune(s) du centre de formation ont aussi progressé.' : '') +
+      ' Surveillez la fraîcheur physique avant le match.', 'info');
     state.updatedAt = Date.now();
-    return { ok: true, improved, players: pool };
+    return { ok: true, improved, academyImproved, players: pool };
   }
 
   /* ── Infrastructures ────────────────────────────────────── */
   const FACILITIES = {
-    stade: { label: 'Stade', icon: 'landmark', base: 2500000, desc: 'Agrandit l\'affluence et augmente la billetterie.' },
-    entrainement: { label: 'Centre d\'entraînement', icon: 'dumbbell', base: 1500000, desc: 'Accélère la progression des joueurs.' },
-    formation: { label: 'Centre de formation', icon: 'graduation-cap', base: 1000000, desc: 'Améliore le potentiel de vos jeunes.' }
+    stade: {
+      label: 'Stade', icon: 'landmark', base: 2500000, max: 6,
+      desc: 'Agrandit la capacité et augmente la billetterie.'
+    },
+    entrainement: {
+      label: 'Centre d\'entraînement', icon: 'dumbbell', base: 1500000, max: 6,
+      desc: 'Accélère la progression à l\'entraînement et en fin de saison.'
+    },
+    formation: {
+      label: 'Centre de formation', icon: 'graduation-cap', base: 1200000, max: 6,
+      desc: 'Améliore la qualité des jeunes et leur développement.'
+    },
+    medical: {
+      label: 'Centre médical', icon: 'heart-pulse', base: 1000000, max: 4,
+      desc: 'Réduit les blessures et accélère la récupération.'
+    }
   };
   function facilityCost(state, key) {
     const f = FACILITIES[key];
-    return f.base * state.facilities[key];
+    if (!f) return 0;
+    return f.base * Math.max(1, Number(state.facilities[key]) || 1);
+  }
+  function facilityEffect(state, key) {
+    const level = Math.max(1, Number(state.facilities && state.facilities[key]) || 1);
+    const steps = level - 1;
+    if (steps <= 0) {
+      if (key === 'stade') return 'Capacité de base';
+      if (key === 'entrainement') return 'Progression standard';
+      if (key === 'formation') return 'Qualité standard';
+      if (key === 'medical') return 'Risque normal';
+    }
+    if (key === 'stade') return '+' + (steps * 6) + '% de capacité';
+    if (key === 'entrainement') return '+' + (steps * 10) + '% de progression';
+    if (key === 'formation') return '+' + (steps * 8) + '% de qualité des jeunes';
+    if (key === 'medical') return '-' + (steps * 5) + '% de risque de blessure';
+    return '';
   }
   function upgradeFacility(state, key) {
-    if (!FACILITIES[key]) return { error: 'Installation inconnue.' };
-    const lvl = state.facilities[key];
-    if (lvl >= 5) return { error: 'Niveau maximal atteint.' };
+    const f = FACILITIES[key];
+    if (!f) return { error: 'Installation inconnue.' };
+    if (!state.facilities[key]) state.facilities[key] = 1;
+    const lvl = Math.max(1, Number(state.facilities[key]) || 1);
+    if (lvl >= f.max) return { error: 'Niveau maximal atteint.' };
     const cost = facilityCost(state, key);
     if (state.budget < cost) return { error: 'Budget insuffisant (' + D.money(cost) + ' nécessaires).' };
     state.budget -= cost;
     state.facilities[key] = lvl + 1;
-    addTx(state, 'Travaux · ' + FACILITIES[key].label + ' niv. ' + (lvl + 1), -cost, FACILITIES[key].icon);
-    addNews(state, FACILITIES[key].label + ' amélioré', 'Vos installations passent au niveau ' + (lvl + 1) + '. Un investissement sur le long terme.', 'good');
+    addTx(state, 'Travaux · ' + f.label + ' niv. ' + (lvl + 1), -cost, f.icon);
+    addNews(state, f.label + ' amélioré', 'Vos installations passent au niveau ' + (lvl + 1) + '. ' + facilityEffect(state, key) + '.', 'good');
     state.updatedAt = Date.now();
-    return { ok: true, cost };
+    return { ok: true, cost, level: lvl + 1 };
   }
 
   /* ── Sauvegarde ─────────────────────────────────────────── */
@@ -2346,6 +2471,11 @@
       ensureWageBudget(s);
       if (!s.training) s.training = { focus: 'attaque', intensity: 'normal', usedRound: -1, sessions: 0, plans: {} };
       if (!s.training.plans) s.training.plans = {};
+      if (!s.facilities) s.facilities = { stade: 1, entrainement: 1, formation: 1, medical: 1 };
+      ['stade', 'entrainement', 'formation', 'medical'].forEach(key => {
+        const max = (FACILITIES[key] && FACILITIES[key].max) || 6;
+        s.facilities[key] = clamp(Number(s.facilities[key]) || 1, 1, max);
+      });
       if (!s.settings) s.settings = { autoSubs: false };
       if (typeof s.settings.autoSubs !== 'boolean') s.settings.autoSubs = false;
       if (!s.managerNat) s.managerNat = 'FR';
@@ -3944,7 +4074,7 @@
     ensureCalendar, todayISO, fmtDateLong, fmtDateShort, parseISO, isoOf, addDays, daysBetween,
     leagueDue, nextStopDate, advanceTo,
     calendarEvents, nextEvent, mercatoInfo, isMercatoOpen, touchDate, createNations, ensureNations, createEuro, createWorldCup, euroGroupTable, wcGroupTable, euroMeta, worldCupMeta, playEuroRound, playWorldCupRound, createContinental, playAfconRound, playCopaRound, playAsianRound, afconGroupTable, copaGroupTable, asianGroupTable, afconMeta, copaMeta, asianMeta, createCup, cupCurrentMeta, cupUserTie, playCupRound, createEurope, createEuropa, europeTable, europeMeta, europeUserMatch, playEuropeRound, europaTable, europaMeta, europaUserMatch, playEuropaRound, superCupInfo, playSuperCup,
-    playerById, squadOf, clubOf, lineupPlayers, autoLineup, formationOf,
+    playerById, squadOf, academyPlayers, promoteAcademy, releaseAcademy, clubOf, lineupPlayers, autoLineup, formationOf,
     pickCaptain, autoBench, recordSubstitutes,
     generateSponsorOffers, generateClubSponsors, ensureSponsorState, sponsorSlots, sponsorSlot, sponsorMatchIncome, syncSponsorMail, rejectSponsorOffer, markMailRead, markMailUnread, markAllMailRead, deleteMail, unreadMailCount, signSponsor, setTicketPrice, projectedAttendance, projectedGate, INDIVIDUAL_FOCUS,
     generateIncomingOffers, processOffers, ensureIncomingOffers, acceptIncomingOffer, rejectIncomingOffer,
@@ -3952,7 +4082,7 @@
     playRound, forfeitRound, simulateMatch, newSeason,
     leagueZone, leagueLegend,
     marketList, generateMarket, marketEntryFor,
-    transferValueFor, wageDemandFor, wageBill, ensureWageBudget, loanCount,
+    transferValueFor, wageDemandFor, wageBill, ensureWageBudget, loanCount, stadiumCapacity, facilityEffect,
     makeTransferOffer, makeLoanOffer, signFreeAgent, generateSaleOffers, acceptSaleOffer, processLoans, pendingLoanOptions,
     doTraining, facilityCost, upgradeFacility,
     addNews, unreadCount, markNewsRead,

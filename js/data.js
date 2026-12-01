@@ -105,6 +105,7 @@ window.EFM = window.EFM || {};
         city: league.country,
         country: league.country,
         flag,
+        nat: league.nat || undefined,
         c1: c.c1 || '#1e293b',
         c2: c.c2 || '#f8fafc',
         rating: strength,

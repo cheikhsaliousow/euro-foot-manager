@@ -389,7 +389,7 @@ let matchLiveHalfTimer = null;
           '<div class="hero-id">' +
             '<p class="hero-eyebrow">Saison ' + E.seasonLabel(state) + ' · ' + (state.seasonOver ? 'Terminée' : 'Journée ' + Math.min(state.round + 1, E.roundsOf(state)) + ' / ' + E.roundsOf(state)) + '</p>' +
             '<h3 class="hero-name">' + esc(club.name) + '</h3>' +
-            '<p class="hero-meta">' + esc(club.stadiumName) + ' · ' + club.stadium.toLocaleString('fr-FR') + ' places · ' + esc(leagueNameOf(state)) + '</p>' +
+            '<p class="hero-meta">' + esc(club.stadiumName) + ' · ' + E.stadiumCapacity(state, club).toLocaleString('fr-FR') + ' places · ' + esc(leagueNameOf(state)) + '</p>' +
             '<div class="hero-chips">' +
               '<span class="hero-chip"><i data-lucide="user-round" class="w-3 h-3"></i>' + esc(state.manager) + '</span>' +
               '<span class="hero-chip hero-chip--accent"><i data-lucide="target" class="w-3 h-3"></i>Objectif : ' + objective.label + '</span>' +
@@ -1012,7 +1012,7 @@ let matchLiveHalfTimer = null;
   let marketName = '';
   let marketClub = 'all';
   let marketSort = 'ovr';
-  const SCOUT_DATA_SRC = 'js/data-footlord-all.js?v=20261203';
+  const SCOUT_DATA_SRC = 'js/data-footlord-all.js?v=20261208';
   let scoutRows = [];
   let scoutPage = 0;
   let scoutLoading = false;
@@ -1244,6 +1244,18 @@ let matchLiveHalfTimer = null;
     return window.FOOTLORD_ALL;
   }
 
+  function mergeFootlordNames() {
+    const pools = window.FOOTLORD_NAMES;
+    if (!pools) return;
+    Object.keys(pools).forEach(code => {
+      if (D.NAMES[code]) return;
+      const pool = pools[code];
+      if (pool && pool.f && pool.f.length && pool.l && pool.l.length) {
+        D.NAMES[code] = { first: pool.f, last: pool.l };
+      }
+    });
+  }
+
   function buildScoutIndex(rows) {
     const byRole = new Map();
     const byLeague = new Map();
@@ -1279,7 +1291,11 @@ let matchLiveHalfTimer = null;
   }
 
   async function ensureScoutRows() {
-    if (window.FOOTLORD_ALL && window.FOOTLORD_ALL.length) return scoutDataRows();
+    if (window.FOOTLORD_ALL && window.FOOTLORD_ALL.length) {
+      const rows = scoutDataRows();
+      mergeFootlordNames();
+      return rows;
+    }
     await loadScriptOnce(SCOUT_DATA_SRC);
     if (!window.FOOTLORD_ALL || !window.FOOTLORD_ALL.length) {
       const stale = document.querySelector('script[data-efm-src="' + SCOUT_DATA_SRC + '"]');
@@ -1287,7 +1303,9 @@ let matchLiveHalfTimer = null;
       scoutScriptPromise = null;
       throw new Error('Fichier joueurs introuvable.');
     }
-    return scoutDataRows();
+    const rows = scoutDataRows();
+    mergeFootlordNames();
+    return rows;
   }
 
   async function ensureScoutDB() {
@@ -2252,8 +2270,8 @@ let matchLiveHalfTimer = null;
           individualPanel +
         '</div>' +
         '<div class="space-y-4">' +
-          '<div class="panel p-4"><div class="flex items-center gap-2"><i data-lucide="lightbulb" class="w-4 h-4 text-amber-500"></i><p class="text-[10px] font-semibold text-slate-800">Conseil du préparateur</p></div><p class="text-[9.5px] text-slate-500 mt-1.5 leading-relaxed">Faites tourner votre effectif : un joueur à moins de 60 % de condition perd en efficacité le jour du match. Le centre d\'entraînement (niveau ' + state.facilities.entrainement + ') améliore les gains.</p></div>' +
-          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Progression</p></div></div><div class="p-4 space-y-3">' + statLine('Séances effectuées', state.training.sessions, 'bar--emerald') + statLine('Niveau du centre', state.facilities.entrainement + ' / 5', 'bar--amber') + '<p class="text-[9px] text-slate-500">Bilan du groupe : ' + Math.round(squad.reduce((a, p) => a + p.overall, 0) / Math.max(1, squad.length)) + ' OVR moyen · ' + Math.round(squad.reduce((a, p) => a + p.fitness, 0) / Math.max(1, squad.length)) + ' % de condition.</p></div></div>' +
+          '<div class="panel p-4"><div class="flex items-center gap-2"><i data-lucide="lightbulb" class="w-4 h-4 text-amber-500"></i><p class="text-[10px] font-semibold text-slate-800">Conseil du préparateur</p></div><p class="text-[9.5px] text-slate-500 mt-1.5 leading-relaxed">Faites tourner votre effectif : un joueur à moins de 60 % de condition perd en efficacité le jour du match. Le centre d\'entraînement (niveau ' + state.facilities.entrainement + ' / ' + E.FACILITIES.entrainement.max + ') améliore les gains. Les jeunes du centre de formation s\'entraînent automatiquement avec la qualité du centre (' + state.facilities.formation + ' / ' + E.FACILITIES.formation.max + ').</p></div>' +
+          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Progression</p></div></div><div class="p-4 space-y-3">' + statLine('Séances effectuées', state.training.sessions, 'bar--emerald') + statLine('Niveau du centre', state.facilities.entrainement + ' / ' + E.FACILITIES.entrainement.max, 'bar--amber') + '<p class="text-[9px] text-slate-500">Bilan du groupe : ' + Math.round(squad.reduce((a, p) => a + p.overall, 0) / Math.max(1, squad.length)) + ' OVR moyen · ' + Math.round(squad.reduce((a, p) => a + p.fitness, 0) / Math.max(1, squad.length)) + ' % de condition.</p></div></div>' +
         '</div>' +
       '</div>';
   }
@@ -2267,9 +2285,27 @@ let matchLiveHalfTimer = null;
       const f = E.FACILITIES[key];
       const lvl = state.facilities[key];
       const cost = E.facilityCost(state, key);
-      const max = lvl >= 5;
-      return '<div class="panel p-4"><div class="flex items-start gap-3"><span class="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 grid place-items-center"><i data-lucide="' + f.icon + '" class="w-4 h-4"></i></span><div class="min-w-0 flex-1"><div class="flex items-center justify-between gap-2"><p class="text-[11.5px] font-semibold text-slate-900">' + f.label + '</p><span class="text-[9px] font-bold text-slate-500">Niv. ' + lvl + ' / 5</span></div><p class="text-[9px] text-slate-500 mt-1">' + f.desc + '</p><div class="mt-2">' + bar(lvl * 20, 'bar--emerald') + '</div><div class="mt-2.5 flex items-center justify-between"><span class="text-[9.5px] text-slate-500">' + (max ? 'Niveau maximal' : 'Prochain niveau : ' + money(cost)) + '</span><button type="button" data-action="upgrade" data-facility="' + key + '" class="rounded-lg px-2.5 py-1.5 text-[9.5px] font-bold transition ' + (max ? 'bg-slate-100 text-slate-400' : state.budget >= cost ? 'bg-slate-900 hover:bg-slate-800 text-white' : 'bg-slate-100 text-slate-400') + '" ' + (max ? 'disabled' : '') + '>' + (max ? 'Max' : 'Améliorer') + '</button></div></div></div></div>';
+      const max = lvl >= f.max;
+      return '<div class="panel p-4"><div class="flex items-start gap-3"><span class="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 grid place-items-center"><i data-lucide="' + f.icon + '" class="w-4 h-4"></i></span><div class="min-w-0 flex-1"><div class="flex items-center justify-between gap-2"><p class="text-[11.5px] font-semibold text-slate-900">' + f.label + '</p><span class="text-[9px] font-bold text-slate-500">Niv. ' + lvl + ' / ' + f.max + '</span></div><p class="text-[9px] text-slate-500 mt-1">' + f.desc + '</p><p class="text-[9px] font-semibold text-emerald-700 mt-1">' + E.facilityEffect(state, key) + '</p><div class="mt-2">' + bar(Math.round(lvl / f.max * 100), 'bar--emerald') + '</div><div class="mt-2.5 flex items-center justify-between"><span class="text-[9.5px] text-slate-500">' + (max ? 'Niveau maximal' : 'Prochain niveau : ' + money(cost)) + '</span><button type="button" data-action="upgrade" data-facility="' + key + '" class="rounded-lg px-2.5 py-1.5 text-[9.5px] font-bold transition ' + (max ? 'bg-slate-100 text-slate-400' : state.budget >= cost ? 'bg-slate-900 hover:bg-slate-800 text-white' : 'bg-slate-100 text-slate-400') + '" ' + (max ? 'disabled' : '') + '>' + (max ? 'Max' : 'Améliorer') + '</button></div></div></div></div>';
     }).join('');
+
+    const stadiumCap = E.stadiumCapacity(state, club);
+    const academy = E.academyPlayers(state).slice().sort((a, b) => (b.potential || 0) - (a.potential || 0));
+    const academyRows = academy.map(p =>
+      '<div class="flex items-center gap-2 py-2 border-b border-slate-100 last:border-0">' +
+        ovrBadge(p.overall) + posBadge(p.pos) +
+        '<span class="min-w-0 flex-1"><span class="block text-[10.5px] font-semibold text-slate-900 truncate">' + esc(p.name) + '</span>' +
+        '<span class="block text-[8.5px] text-slate-500">' + p.age + ' ans · potentiel ' + (p.potential || p.overall) + ' · ' + D.ROLE_NAMES[p.pos] + '</span></span>' +
+        '<button type="button" data-action="promote-academy" data-pid="' + p.id + '" class="rounded-lg bg-slate-900 px-2.5 py-1.5 text-[8.5px] font-bold text-white">Promouvoir</button>' +
+        '<button type="button" data-action="release-academy" data-pid="' + p.id + '" class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-[8.5px] font-semibold text-slate-600">Libérer</button>' +
+      '</div>'
+    ).join('');
+    const academyPanel =
+      '<div class="panel"><div class="panel-head"><div><p class="panel-title">Centre de formation</p><p class="panel-sub">' +
+        academy.length + ' jeune' + (academy.length > 1 ? 's' : '') + ' · qualité ' + state.facilities.formation + ' / ' + E.FACILITIES.formation.max +
+      '</p></div><span class="ml-auto chip-stat bg-emerald-50 text-emerald-700">' + E.facilityEffect(state, 'formation') + '</span></div>' +
+      '<div class="px-4 py-1">' + (academyRows || '<p class="py-3 text-[10px] text-slate-500">Aucun jeune pour l\'instant. Le centre recrute à chaque nouvelle saison.</p>') + '</div>' +
+      '<div class="px-4 pb-3 text-[8.5px] text-slate-400">Les jeunes ne comptent pas dans les 25 places de l\'effectif. Promouvez-les ou libérez-les avant la prochaine saison.</div></div>';
 
     const history = state.history.length ? state.history.slice().reverse().map(h => '<div class="flex items-center gap-2 py-2 border-b border-slate-100 last:border-0"><span class="text-[10px] font-bold text-slate-400 tabular-nums w-12">' + h.season + '</span><span class="text-[10px] font-semibold text-slate-800 flex-1">' + ordPlace(h.pos) + ' place</span><span class="text-[9px] text-slate-500">' + ptsLabel(h.pts) + '</span><span class="text-[9px] text-slate-400">' + money(h.prize) + '</span></div>').join('') : '<p class="text-[10px] text-slate-500 py-2">Votre première saison est en cours.</p>';
 
@@ -2292,10 +2328,11 @@ let matchLiveHalfTimer = null;
       '<div class="hero p-5 mb-4"><div class="relative z-[1] flex flex-wrap items-center gap-4">' + crest(club, 'xl') + '<div class="flex-1 min-w-[200px]"><p class="text-[9px] font-bold uppercase tracking-[.2em] text-amber-300">' + club.country + ' · ' + leagueNameOf(state) + '</p><h3 class="text-[22px] font-bold mt-1">' + esc(club.name) + '</h3><p class="text-[11px] text-slate-300 mt-1">Manager : ' + esc(state.manager) + ' · Réputation ' + state.reputation + ' · ' + ptsLabel(row.pts) + ' cette saison</p></div><div class="grid grid-cols-2 gap-2 w-full lg:w-auto"><div class="hero-stat"><p class="hero-stat__label">Objectif</p><p class="hero-stat__value">' + state.objective.label + '</p><p class="hero-stat__sub">' + ord(state.objective.target) + ' minimum</p></div><div class="hero-stat"><p class="hero-stat__label">Conseil</p><p class="hero-stat__value">' + state.board + ' %</p><p class="hero-stat__sub">confiance</p></div></div></div></div>' +
       '<div class="grid grid-cols-1 xl:grid-cols-3 gap-4">' +
         '<div class="xl:col-span-2 space-y-4"><div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' + facilities + '</div>' +
+          academyPanel +
           '<div class="panel"><div class="panel-head"><div><p class="panel-title">Le mot du président</p><p class="panel-sub">Attentes pour la saison</p></div></div><div class="p-4 text-[10.5px] text-slate-600 leading-relaxed"><p>« ' + state.objective.text + ' Nous vous avons donné les moyens de vos ambitions : ' + money(state.budget) + ' de budget et un effectif de ' + E.squadOf(state).length + ' joueurs. Le conseil suivra vos résultats de près. »</p><p class="mt-2 text-[9px] text-slate-400">— La direction du ' + esc(club.name) + '</p></div></div>' +
         '</div>' +
         '<div class="space-y-4">' + sponsorCard + '<div class="panel"><div class="panel-head"><div><p class="panel-title">Palmarès du club</p><p class="panel-sub">Vos saisons</p></div></div><div class="px-4 py-2">' + history + '</div></div>' +
-          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Infos club</p></div></div><div class="p-4 space-y-2 text-[10px]"><div class="flex justify-between"><span class="text-slate-500">Stade</span><span class="font-semibold text-slate-800 text-right">' + esc(club.stadiumName) + '<br><span class="text-slate-500 font-normal">' + club.stadium.toLocaleString('fr-FR') + ' places</span></span></div><div class="flex justify-between"><span class="text-slate-500">Prix des places</span><span class="font-semibold text-slate-800">' + club.ticket + ' €</span></div><div class="flex justify-between"><span class="text-slate-500">Couleurs</span><span class="font-semibold text-slate-800 inline-flex items-center gap-1"><i class="w-3 h-3 rounded-sm inline-block border border-slate-200" style="background:' + club.c1 + '"></i><i class="w-3 h-3 rounded-sm inline-block border border-slate-200" style="background:' + club.c2 + '"></i></span></div><div class="flex justify-between"><span class="text-slate-500">Championnat</span><span class="font-semibold text-slate-800">' + esc(leagueNameOf(state)) + '</span></div><div class="flex justify-between"><span class="text-slate-500">Saison</span><span class="font-semibold text-slate-800">' + E.seasonLabel(state) + '</span></div></div></div></div>' +
+          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Infos club</p></div></div><div class="p-4 space-y-2 text-[10px]"><div class="flex justify-between"><span class="text-slate-500">Stade</span><span class="font-semibold text-slate-800 text-right">' + esc(club.stadiumName) + '<br><span class="text-slate-500 font-normal">' + stadiumCap.toLocaleString('fr-FR') + ' places · niv. ' + state.facilities.stade + '</span></span></div><div class="flex justify-between"><span class="text-slate-500">Prix des places</span><span class="font-semibold text-slate-800">' + (state.ticketPrice || club.ticket) + ' €</span></div><div class="flex justify-between"><span class="text-slate-500">Couleurs</span><span class="font-semibold text-slate-800 inline-flex items-center gap-1"><i class="w-3 h-3 rounded-sm inline-block border border-slate-200" style="background:' + club.c1 + '"></i><i class="w-3 h-3 rounded-sm inline-block border border-slate-200" style="background:' + club.c2 + '"></i></span></div><div class="flex justify-between"><span class="text-slate-500">Championnat</span><span class="font-semibold text-slate-800">' + esc(leagueNameOf(state)) + '</span></div><div class="flex justify-between"><span class="text-slate-500">Saison</span><span class="font-semibold text-slate-800">' + E.seasonLabel(state) + '</span></div></div></div></div>' +
       '</div>';
   }
 
@@ -4443,7 +4480,19 @@ let matchLiveHalfTimer = null;
           case 'train': {
             const res = E.doTraining(state);
             if (res.error) toast(res.error, 'warn');
-            else { save(); renderCurrent(); toast('Séance terminée : ' + res.improved + ' joueur(s) en progrès.'); }
+            else { save(); renderCurrent(); toast('Séance terminée : ' + res.improved + ' joueur(s) en progrès.' + (res.academyImproved ? ' ' + res.academyImproved + ' jeune(s) aussi.' : '')); }
+            return;
+          }
+          case 'promote-academy': {
+            const res = E.promoteAcademy(state, actionEl.dataset.pid);
+            if (res.error) toast(res.error, 'warn');
+            else { save(); renderCurrent(); toast(res.player.name + ' promu en équipe première.'); }
+            return;
+          }
+          case 'release-academy': {
+            const res = E.releaseAcademy(state, actionEl.dataset.pid);
+            if (res.error) toast(res.error, 'warn');
+            else { save(); renderCurrent(); toast(res.player.name + ' libéré du centre de formation.'); }
             return;
           }
           case 'set-training-focus': state.training.focus = actionEl.dataset.focus; save(); renderCurrent(); return;

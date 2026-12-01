@@ -170,3 +170,4 @@ Les temps incluent le rendu, pas seulement le calcul.
 | `js/engine.js` | calendriers, coupes, carrière |
 | `tests/footlord-db.html` | prototype IndexedDB (optionnel) |
 | `docs/footlord-45k-architecture.md` | architecture de la base joueurs |
+| `docs/footlord-academy-infrastructure.md` | académie, développement et infrastructures |
