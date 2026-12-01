@@ -3780,31 +3780,30 @@ let matchLiveHalfTimer = null;
     }
 
     const a = p.attributes || {};
-    const avg = (obj) => {
-      const values = Object.values(obj || {}).filter(v => typeof v === 'number');
-      return values.length ? Math.round(values.reduce((sum, v) => sum + v, 0) / values.length) : 0;
-    };
-    const tech = a.technique || {};
-    const mental = a.mental || {};
-    const physical = a.physique || {};
-    const keeper = a.gardien || {};
+    const skillSet = D.playerSkills ? D.playerSkills(p) : {};
     const skills = [
-      ['Défense', Math.round(((mental.placement || p.attrs?.defend || 0) + (physical.force || 0)) / 2)],
-      ['Passe', tech.passe ?? p.attrs?.pass ?? 0],
-      ['Tir', tech.finition ?? p.attrs?.shoot ?? 0],
-      ['Vitesse', physical.vitesse ?? p.attrs?.pace ?? 0],
-      ['Physique', Math.round(((physical.force || 0) + (physical.endurance || 0) + (physical.detente || 0)) / 3)],
-      ['Mental', avg(mental)],
+      ['Défense', skillSet.DEF || 0],
+      ['Passe', skillSet.PAS || 0],
+      ['Tir', skillSet.SHO || 0],
+      ['Vitesse', skillSet.PAC || 0],
+      ['Physique', skillSet.PHY || 0],
+      ['Mental', skillSet.MEN || 0],
       ['Régularité', Math.round((p.personality?.consistency || 10) * 5)]
     ];
-    const gkp = p.posCat === 'GK' || p.pos === 'GK' ? avg(keeper) : 0;
-    if (gkp > 0) skills.push(['Gardien', gkp]);
+    if (skillSet.GKP > 0) skills.push(['Gardien', skillSet.GKP]);
+    const roleLevels = p.rolesLevel || {};
+    const roleChips = (D.ROLE_KEYS || []).filter(role => (roleLevels[role] || 0) > 0)
+      .sort((x, y) => (roleLevels[y] || 0) - (roleLevels[x] || 0))
+      .map(role => '<span class="chip-stat bg-slate-100 text-slate-700" title="Familiarité ' + roleLevels[role] + '/10 · note au poste ' + (D.roleRating ? D.roleRating(p, role) : '') + '">' + role + ' <b>' + roleLevels[role] + '</b></span>')
+      .join('');
     const skillsBlock = '<div class="efm-profile__block"><p class="efm-profile__title">Compétences</p>' +
       '<div class="flex flex-wrap gap-1.5 mb-2">' +
         '<span class="chip-stat bg-slate-900 text-white">' + esc(p.pos) + '</span>' +
         (p.altPos || []).map(pos => '<span class="chip-stat bg-slate-100 text-slate-700">' + esc(pos) + '</span>').join('') +
       '</div>' +
       skills.map(([label, value]) => profileBar(label, value)).join('') +
+      '<p class="text-[8px] font-bold uppercase tracking-wider text-slate-400 mt-3 mb-1">Rôles</p>' +
+      '<div class="flex flex-wrap gap-1.5">' + (roleChips || '<span class="text-[9px] text-slate-400">Aucun rôle secondaire</span>') + '</div>' +
       '</div>';
     const rating = p.apps ? avRating(p) : '—';
     const pers = p.personality || {};

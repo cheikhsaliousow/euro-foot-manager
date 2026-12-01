@@ -698,6 +698,108 @@ window.EFM = window.EFM || {};
     };
   }
 
+  /* ── Rôles et familiarité (modèle FootLord) ─────────────── */
+  const ROLE_KEYS = ['GK', 'CD', 'LB', 'RB', 'CDM', 'CM', 'CAM', 'LM', 'RM', 'LW', 'RW', 'ST'];
+  const POS_TO_ROLE = {
+    GK: 'GK', DC: 'CD', DD: 'RB', DG: 'LB', MDF: 'CDM', MC: 'CM', MOC: 'CAM',
+    AD: 'RW', AG: 'LW', BU: 'ST', MD: 'RW', MG: 'LW', MOD: 'RW', MOG: 'LW',
+    PD: 'RB', PG: 'LB'
+  };
+  const SLOT_ROLE = {
+    GK: 'GK', DC: 'CD', DD: 'RB', DG: 'LB', MDF: 'CDM', MC: 'CM', MOC: 'CAM',
+    AD: 'RW', AG: 'LW', BU: 'ST', MD: 'RW', MG: 'LW', MOD: 'RW', MOG: 'LW',
+    PD: 'RB', PG: 'LB'
+  };
+  const ROLE_WEIGHTS = {
+    CD: [10, 2, 1, 2, 7, 5],
+    LB: [8, 3, 1, 8, 7, 5], RB: [8, 3, 1, 8, 7, 5],
+    CDM: [6, 10, 4, 1, 4, 5],
+    CM: [5, 10, 5, 3, 6, 5],
+    CAM: [3, 9, 7, 4, 3, 5],
+    LM: [2, 7, 5, 10, 2, 5], RM: [2, 7, 5, 10, 2, 5],
+    LW: [1, 7, 7, 10, 2, 5], RW: [1, 7, 7, 10, 2, 5],
+    ST: [1, 5, 10, 6, 6, 5]
+  };
+  const FAMILIARITY = [0.10, 0.175, 0.25, 0.325, 0.40, 0.55, 0.70, 0.80, 0.90, 0.95, 1.00];
+  const POSITION_ROLE_BASE = {
+    GK: { GK: 10 },
+    DC: { CD: 10, CDM: 6, RB: 2, LB: 2, CM: 2 },
+    DD: { RB: 10, RM: 7, LB: 6, CDM: 5, CM: 4, RW: 5 },
+    DG: { LB: 10, LM: 7, RB: 6, CDM: 5, CM: 4, LW: 5 },
+    MDF: { CDM: 10, CM: 8, CD: 6, CAM: 5, RB: 4, LB: 4 },
+    MC: { CM: 10, CDM: 8, CAM: 8, RM: 6, LM: 6, CD: 4, ST: 3 },
+    MOC: { CAM: 10, CM: 8, RW: 7, LW: 7, RM: 7, LM: 7, ST: 6, CDM: 4 },
+    AD: { RW: 10, RM: 8, LW: 7, ST: 6, CAM: 6, LM: 6 },
+    AG: { LW: 10, LM: 8, RW: 7, ST: 6, CAM: 6, RM: 6 },
+    BU: { ST: 10, RW: 7, LW: 7, CAM: 6, CM: 4 }
+  };
+
+  function playerSkills(p) {
+    const a = p.attributes || {};
+    const tech = a.technique || {};
+    const mental = a.mental || {};
+    const physical = a.physique || {};
+    const keeper = a.gardien || {};
+    const raw = p.attrs || {};
+    const avg = (obj) => {
+      const vals = Object.values(obj || {}).filter(v => typeof v === 'number');
+      return vals.length ? Math.round(vals.reduce((s, v) => s + v, 0) / vals.length) : 0;
+    };
+    return {
+      DEF: Math.round(((mental.placement || raw.defend || 0) + (physical.force || raw.physical || 0)) / 2),
+      PAS: tech.passe ?? raw.pass ?? 0,
+      SHO: tech.finition ?? raw.shoot ?? 0,
+      PAC: physical.vitesse ?? raw.pace ?? 0,
+      PHY: Math.round(((physical.force || raw.physical || 0) + (physical.endurance || 0) + (physical.detente || 0)) / 3),
+      MEN: avg(mental),
+      GKP: p.pos === 'GK' ? (avg(keeper) || Math.round(((raw.reflexes || 0) + (raw.handling || 0)) / 2)) : 0
+    };
+  }
+
+  function ensureRoleLevels(p) {
+    if (!p) return p;
+    if (p.rolesLevel && p.rolesLevelVersion === 2) return p;
+    const r = makeRng(hashString(String(p.id || p.name || 'x') + ':roles'));
+    const levels = {};
+    ROLE_KEYS.forEach(role => { levels[role] = 0; });
+    const primary = POS_TO_ROLE[p.pos] || 'CM';
+    const base = POSITION_ROLE_BASE[p.pos] || POSITION_ROLE_BASE.MC;
+    Object.keys(base).forEach(role => { levels[role] = Math.max(levels[role], base[role]); });
+    levels[primary] = 10;
+    (p.altPos || []).forEach(pos => {
+      const role = POS_TO_ROLE[pos];
+      if (role) levels[role] = Math.max(levels[role], 8);
+    });
+    ROLE_KEYS.forEach(role => {
+      if (role === primary || levels[role] >= 8) return;
+      if (levels[role] > 0 && r() < 0.55) levels[role] = clamp(levels[role] + (r() < 0.5 ? -1 : 1), 0, 9);
+    });
+    p.rolesLevel = levels;
+    p.rolesLevelVersion = 2;
+    return p;
+  }
+
+  function slotRole(slot) {
+    if (!slot) return 'CM';
+    const first = (slot.pos || [])[0] || slot.label || 'MC';
+    return SLOT_ROLE[first] || SLOT_ROLE[slot.label] || 'CM';
+  }
+
+  function roleRating(p, role) {
+    if (!p) return 0;
+    ensureRoleLevels(p);
+    const level = p.rolesLevel && p.rolesLevel[role] != null ? p.rolesLevel[role] : 0;
+    const fam = FAMILIARITY[Math.max(0, Math.min(10, level))] || 0.10;
+    if (role === 'GK') return Math.round((playerSkills(p).GKP || 0) * fam);
+    const weights = ROLE_WEIGHTS[role];
+    if (!weights) return 0;
+    const s = playerSkills(p);
+    const vals = [s.DEF, s.PAS, s.SHO, s.PAC, s.PHY, s.MEN];
+    const totalWeight = weights.reduce((a, b) => a + b, 0);
+    const score = weights.reduce((sum, w, i) => sum + w * vals[i], 0) / totalWeight;
+    return Math.round(score * fam);
+  }
+
   function ensureProfile(p) {
     if (!p) return p;
     if (!p.detail) p.detail = DETAIL_BY_POS[p.pos] || p.pos;
@@ -745,6 +847,7 @@ window.EFM = window.EFM || {};
     if (p.potential == null) p.potential = Math.max(p.overall || 65, (p.overall || 65) + (p.age <= 22 ? 6 : 0));
     if (!p.value) p.value = playerValue(p);
     if (!p.wage) p.wage = playerWage(p);
+    ensureRoleLevels(p);
     return p;
   }
 
@@ -863,6 +966,7 @@ window.EFM = window.EFM || {};
     };
     player.value = playerValue(player);
     player.wage = playerWage(player);
+    ensureRoleLevels(player);
     return player;
   }
 
@@ -1085,6 +1189,7 @@ window.EFM = window.EFM || {};
     };
     player.value = playerValue(player);
     player.wage = playerWage(player);
+    ensureRoleLevels(player);
     return player;
   }
 
@@ -1233,7 +1338,7 @@ window.EFM = window.EFM || {};
   window.EFM.data = {
     CLUBS, CLUB_BY_ID, LEAGUES: LEAGUE_LIST, LEAGUE_BY_ID, setActiveLeague, setActiveClubs, activeLeagueOf, leagueClubs, findClub,
     NAMES, NAT_NAMES, nationName, FOREIGN_POOL, POSITIONS, POS_CAT, NAT_FLAGS, ROLE_NAMES, FORMATIONS,
-    makeRng, rnd, pick, generateWorld, buildSquad, buildPlayer, buildExternalPlayer, footlordSquadFor, footlordRows, footlordRowsByNation, footlordNamePools, ensureProfile, buildAttributes,
+    makeRng, rnd, pick, generateWorld, buildSquad, buildPlayer, buildExternalPlayer, footlordSquadFor, footlordRows, footlordRowsByNation, footlordNamePools, ensureProfile, buildAttributes, ROLE_KEYS, POS_TO_ROLE, slotRole, ensureRoleLevels, roleRating, playerSkills,
     playerValue, playerWage, personalityLabel, growthLabel, ARCHETYPES, ROSTER_PLAN,
     money, moneyFull, posCategory, ovrClass
   };

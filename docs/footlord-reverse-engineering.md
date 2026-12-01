@@ -120,6 +120,24 @@ C'est ce mécanisme qui explique les notes catastrophiques quand un joueur est
 aligné hors poste : un CM à 85 peut tomber à 25–50 en CAM si sa familiarité est
 faible.
 
+### Implémentation EFM
+
+Chaque joueur possède maintenant un `rolesLevel` de 0 à 10 pour les 12 rôles
+FootLord. Le rôle principal vaut 10, les postes secondaires 8, les rôles
+voisins sont déduits du poste. La note de rôle applique les poids ci-dessus
+puis le multiplicateur de familiarité.
+
+L’auto-composition :
+- calcule d’abord `note_rôle × familiarité` pour chaque joueur et chaque slot ;
+- place le gardien puis remplit les slots par meilleur score ;
+- améliore la composition par remplacements et échanges ;
+- ne place jamais un joueur uniquement parce qu’il a 10 de familiarité si sa
+  note de rôle est faible.
+
+La fiche joueur affiche les compétences FootLord et les niveaux de rôle.
+La force d’une équipe utilise désormais ces notes de rôle, pas seulement la
+note globale.
+
 ---
 
 ## 3. Valeur marchande et salaire

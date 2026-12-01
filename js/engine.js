@@ -718,13 +718,72 @@
   function autoLineupFor(state, clubId, formationKey) {
     const formation = D.FORMATIONS[formationKey] || D.FORMATIONS['4-3-3'];
     const pool = squadOf(state, clubId);
+    if (!pool.length) return formation.slots.map(() => null);
+    const slots = formation.slots;
+    const roles = slots.map(slot => D.slotRole ? D.slotRole(slot) : 'CM');
+    const ratingCache = new Map();
+    const ratingFor = (p, role) => {
+      if (!p) return 0;
+      const key = p.id + '|' + role;
+      if (!ratingCache.has(key)) ratingCache.set(key, D.roleRating ? D.roleRating(p, role) : (p.overall || 60));
+      return ratingCache.get(key);
+    };
+    const scoreFor = (p, role) => {
+      if (!p) return -1e9;
+      let score = ratingFor(p, role);
+      score += (p.form || 60) * 0.05 + (p.fitness || 90) * 0.02;
+      if (p.injury > 0) score -= 250;
+      if (p.called > 0) score -= 250;
+      return score;
+    };
     const used = new Set();
-    return formation.slots.map(slot => {
-      const p = pickForSlot(pool, used, slot);
-      if (!p) return null;
-      used.add(p.id);
-      return p.id;
+    const picks = new Array(slots.length).fill(null);
+    const order = slots.map((_, i) => i).sort((a, b) => (roles[a] === 'GK' ? -1 : roles[b] === 'GK' ? 1 : a - b));
+    order.forEach(i => {
+      let best = null;
+      let bestScore = -1e9;
+      pool.forEach(p => {
+        if (used.has(p.id)) return;
+        const score = scoreFor(p, roles[i]);
+        if (score > bestScore) { bestScore = score; best = p; }
+      });
+      if (best) { picks[i] = best; used.add(best.id); }
     });
+
+    /* Amélioration par remplacement puis échanges, sans jamais séparer
+       familiarité et note de rôle. */
+    for (let iter = 0; iter < 60; iter += 1) {
+      let improved = false;
+      for (let i = 0; i < slots.length; i += 1) {
+        const current = picks[i];
+        for (const p of pool) {
+          if (used.has(p.id)) continue;
+          if (scoreFor(p, roles[i]) > scoreFor(current, roles[i]) + 0.01) {
+            if (current) used.delete(current.id);
+            picks[i] = p;
+            used.add(p.id);
+            improved = true;
+            break;
+          }
+        }
+      }
+      for (let i = 0; i < slots.length; i += 1) {
+        for (let j = i + 1; j < slots.length; j += 1) {
+          const a = picks[i];
+          const b = picks[j];
+          if (!a || !b) continue;
+          const before = scoreFor(a, roles[i]) + scoreFor(b, roles[j]);
+          const after = scoreFor(b, roles[i]) + scoreFor(a, roles[j]);
+          if (after > before + 0.01) {
+            picks[i] = b;
+            picks[j] = a;
+            improved = true;
+          }
+        }
+      }
+      if (!improved) break;
+    }
+    return picks.map(p => p ? p.id : null);
   }
   function autoLineup(state) { return autoLineupFor(state, state.clubId, state.tactics.formation); }
 
@@ -1180,6 +1239,7 @@
 
   function ensurePlayerMarketFields(state) {
     (state.players || []).forEach(p => {
+      if (D.ensureRoleLevels) D.ensureRoleLevels(p);
       if (typeof p.transferListed !== 'boolean') p.transferListed = false;
       if (typeof p.loanListed !== 'boolean') p.loanListed = false;
       if (typeof p.blockOffers !== 'boolean') p.blockOffers = false;
@@ -1653,24 +1713,24 @@
       return { attack: rating, defense: rating, overall: rating, fit: 1 };
     }
 
-    let fitPenalty = 0;
+    const byCat = { GK: [], DEF: [], MIL: [], ATT: [] };
     formation.slots.forEach((slot, i) => {
       const p = playerById(state, ids[i]);
-      if (!p) { fitPenalty += 6; return; }
-      if (slot.pos.includes(p.pos)) return;
-      const slotCat = D.POS_CAT[slot.pos[0]] || 'MIL';
-      fitPenalty += p.posCat === slotCat ? 2 : 6;
+      if (!p) return;
+      const role = D.slotRole ? D.slotRole(slot) : 'CM';
+      const rating = D.roleRating ? D.roleRating(p, role) : (p.overall || 60);
+      const cat = role === 'GK' ? 'GK'
+        : ['CD', 'LB', 'RB'].indexOf(role) >= 0 ? 'DEF'
+          : ['ST', 'LW', 'RW'].indexOf(role) >= 0 ? 'ATT' : 'MIL';
+      byCat[cat].push(rating);
     });
-    const fit = clamp(1 - fitPenalty / 100, 0.82, 1);
-
-    const byCat = { GK: [], DEF: [], MIL: [], ATT: [] };
-    players.forEach(p => { (byCat[p.posCat] || byCat.MIL).push(p.overall); });
     const avg = (arr, fallback) => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : fallback;
 
     const gk = avg(byCat.GK, avg(byCat.DEF, 62) - 2);
     const def = avg(byCat.DEF, 62);
     const mid = avg(byCat.MIL, 62);
     const att = avg(byCat.ATT, 62);
+    const fit = 1;
 
     const avgFitness = players.reduce((a, p) => a + p.fitness, 0) / players.length;
     const avgForm = players.reduce((a, p) => a + p.form, 0) / players.length;
