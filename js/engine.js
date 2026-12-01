@@ -2907,6 +2907,14 @@
     academyOverage(state);
     youthIntake(state);
 
+    const expiring = squadOf(state).filter(p => Number(p.contract) === 1).sort((a, b) => b.overall - a.overall);
+    if (expiring.length) {
+      addNews(state, 'Contrats à renouveler',
+        expiring.slice(0, 6).map(p => p.name + ' (' + p.overall + ' OVR)').join(' · ') +
+        (expiring.length > 6 ? ' · +' + (expiring.length - 6) + ' autres' : '') +
+        '. Ouvrez leur fiche pour renouveler avant la fin de saison.', 'info');
+    }
+
     addNews(state, 'Coup d\'envoi de la saison ' + seasonLabel(state), 'Les joueurs sont de retour à l\'entraînement. Le mercato est ouvert et votre effectif a évolué.', 'info');
     state.lineup = autoLineup(state);
     state.captain = pickCaptain(state);
@@ -3465,6 +3473,35 @@
       return { status: 'counter', counterWage: demand, message: p.name + ' réclame ' + D.money(demand) + ' / semaine.' };
     }
     return { status: 'ok' };
+  }
+
+  function renewContract(state, pid, offer) {
+    const p = playerById(state, pid);
+    if (!p || p.clubId !== state.clubId) return { error: 'Joueur introuvable.' };
+    if (p.loanFrom) return { error: 'Un joueur prêté ne peut pas être prolongé par votre club.' };
+    if (p.academy) return { error: 'Proposez d\'abord un contrat professionnel au jeune.' };
+    const wage = Math.max(500, Math.round(Number(offer.wage) || 0));
+    const years = Math.min(5, Math.max(1, Math.round(Number(offer.years) || 2)));
+    const bonus = Math.max(0, Math.round(Number(offer.bonus) || 0));
+    const role = offer.role || p.rolePromise || 'first';
+    const decision = playerWageDecision(state, p, wage, bonus, years, role);
+    if (decision.status !== 'ok') return decision;
+    const agent = Math.max(10000, Math.round(wage * 52 * years * 0.03 / 10000) * 10000);
+    if (bonus + agent > state.budget) {
+      return { error: 'Budget insuffisant : ' + D.money(bonus + agent) + ' pour la prime et la commission.' };
+    }
+    state.budget -= bonus + agent;
+    p.wage = wage;
+    p.contract = years;
+    p.rolePromise = role;
+    p.morale = clamp((p.morale || 65) + 3, 20, 99);
+    p.lastRenewSeason = state.season;
+    addTx(state, 'Renouvellement · ' + p.name, -(bonus + agent), 'user-plus');
+    addNews(state, 'Contrat prolongé : ' + p.name,
+      'Nouveau contrat de ' + years + ' an' + (years > 1 ? 's' : '') + ' à ' + D.money(wage) + ' / semaine' +
+      (bonus ? ', prime de ' + D.money(bonus) : '') + '. Rôle promis : ' + role + '.', 'good');
+    state.updatedAt = Date.now();
+    return { status: 'accepted', wage, years, bonus, agent, role, player: p };
   }
 
   function makeTransferOffer(state, pid, offer) {
@@ -6709,7 +6746,7 @@
     leagueZone, leagueLegend,
     marketList, generateMarket, marketEntryFor,
     transferValueFor, wageDemandFor, wageBill, ensureWageBudget, loanCount, stadiumCapacity, facilityEffect,
-    makeTransferOffer, makeLoanOffer, signFreeAgent, generateSaleOffers, acceptSaleOffer, processLoans, pendingLoanOptions,
+    makeTransferOffer, makeLoanOffer, signFreeAgent, renewContract, generateSaleOffers, acceptSaleOffer, processLoans, pendingLoanOptions,
     doTraining, facilityCost, upgradeFacility,
     addNews, unreadCount, markNewsRead,
     save, load, clearSave

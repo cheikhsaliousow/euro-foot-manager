@@ -1763,6 +1763,63 @@ let matchLiveHalfTimer = null;
     refreshIcons();
   }
 
+  function openRenew(pid) {
+    const p = E.playerById(state, pid);
+    if (!p || p.clubId !== state.clubId || p.loanFrom) { toast('Joueur indisponible.', 'warn'); return; }
+    const demand = E.wageDemandFor(state, p);
+    const years = Math.max(1, Math.min(5, Number(p.contract) || 2));
+    const role = p.rolePromise || 'first';
+    const expiry = state.season + (Number(p.contract) || 0);
+    $('#offer-modal-card').innerHTML =
+      '<div class="p-5 border-b border-slate-100"><div class="flex items-start justify-between gap-3">' +
+        '<div><p class="text-[9px] font-bold uppercase tracking-[.16em] text-emerald-700">Renouvellement de contrat</p>' +
+          '<h3 class="text-[18px] font-bold text-slate-900 mt-1">' + esc(p.name) + '</h3>' +
+          '<p class="text-[10px] text-slate-500 mt-0.5">' + p.age + ' ans · ' + esc(D.ROLE_NAMES[p.pos]) + ' · ' + p.overall + ' OVR · fin juin ' + expiry + '</p></div>' +
+        '<button type="button" data-action="offer-close" class="w-8 h-8 rounded-full grid place-items-center hover:bg-slate-100" aria-label="Fermer"><i data-lucide="x" class="w-4 h-4 text-slate-500"></i></button>' +
+      '</div></div>' +
+      '<div class="p-5">' +
+        '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
+          offerField('Salaire hebdomadaire (€)', offerInput('renew-wage', Math.max(demand, p.wage), 500, 500)) +
+          offerField('Durée du contrat', dropdownHTML({ id: 'renew-years', value: years, options: [1,2,3,4,5].map(v => [v, v + ' an' + (v > 1 ? 's' : '')]) })) +
+          offerField('Prime à la signature (€)', offerInput('renew-bonus', 0, 0, 10000)) +
+          offerField('Rôle promis', dropdownHTML({ id: 'renew-role', value: role, options: [['star','Cadre indispensable'],['first','Titulaire'],['rotation','Rotation'],['sub','Remplaçant'],['prospect','Espoir']] })) +
+        '</div>' +
+        '<p class="text-[10px] text-slate-600 mt-3">Salaire demandé : <b>' + money(demand) + ' / semaine</b>. Commission d\'agent : 3 % du salaire annuel.</p>' +
+        '<p id="offer-message" class="mt-3 hidden text-[10px] font-semibold"></p>' +
+        '<div class="mt-4 flex items-center gap-2">' +
+          '<button type="button" data-action="submit-renew" data-pid="' + p.id + '" class="rounded-lg bg-slate-900 hover:bg-slate-800 px-4 py-2.5 text-[11px] font-bold text-white">Proposer le contrat</button>' +
+          '<button type="button" data-action="offer-close" class="rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-4 py-2.5 text-[11px] font-semibold text-slate-700">Annuler</button>' +
+        '</div>' +
+      '</div>';
+    showModal('offer-modal');
+    refreshIcons();
+  }
+
+  function submitRenew(pid) {
+    const val = id => { const el = document.getElementById(id); return el ? Number(el.value) || 0 : 0; };
+    const roleEl = document.getElementById('renew-role');
+    const out = E.renewContract(state, pid, {
+      wage: val('renew-wage'), years: val('renew-years'), bonus: val('renew-bonus'),
+      role: roleEl ? roleEl.value : 'first'
+    });
+    if (out.error) { offerMessage(out.error, 'bad'); return; }
+    if (out.status === 'accepted') {
+      E.save(state);
+      hideModal('offer-modal');
+      renderCurrent();
+      toast('Contrat prolongé : ' + out.player.name + ' jusqu\'en juin ' + (state.season + out.years) + '.', 'success');
+      openPlayer(pid, 'contract');
+      return;
+    }
+    if (out.status === 'counter') {
+      const wage = document.getElementById('renew-wage');
+      if (wage && out.counterWage) wage.value = out.counterWage;
+      offerMessage(out.message, 'warn');
+      return;
+    }
+    offerMessage(out.message || 'Le joueur refuse le contrat.', 'bad');
+  }
+
   function offerMessage(text, tone) {
     const el = document.getElementById('offer-message');
     if (!el) return;
@@ -3767,6 +3824,7 @@ let matchLiveHalfTimer = null;
     const entryKind = marketEntry ? (marketEntry.kind || 'transfer') : null;
     let action = '';
     let marketPanel = '';
+    let contractBlock = '';
     if (isMine) {
       if (p.loanFrom) {
         action = '<span class="chip-stat bg-blue-50 text-blue-700">Joueur prêté</span>';
@@ -3788,9 +3846,16 @@ let matchLiveHalfTimer = null;
             toggle('loan', 'Liste des prêts', !!p.loanListed, p.loanListed ? 'Les clubs peuvent demander un prêt' : 'Ouvrir les demandes de prêt') +
             toggle('block', 'Bloquer les offres', !!p.blockOffers, p.blockOffers ? 'Aucune offre ne sera écoutée' : 'Refuser toutes les approches') +
           '</div></div>';
+        const contractEnd = state.season + (Number(p.contract) || 0);
+        contractBlock = '<div class="efm-profile__block"><p class="efm-profile__title">Contrat</p>' +
+          '<div class="flex items-center justify-between rounded-lg bg-slate-50 border border-slate-100 px-3 py-2"><span class="text-[9px] uppercase tracking-wider text-slate-500">Fin de contrat</span><b class="text-[12px] text-slate-900">' + (Number(p.contract) > 0 ? 'Juin ' + contractEnd : 'Expiré') + '</b></div>' +
+          '<div class="flex items-center justify-between px-3 py-1.5 text-[10px]"><span class="text-slate-500">Salaire actuel</span><b class="text-slate-800">' + money(p.wage) + ' / sem</b></div>' +
+          '<button type="button" data-action="open-renew" data-pid="' + p.id + '" class="mt-2 w-full rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-2.5 text-[10px] font-bold text-white">Renouveler le contrat</button>' +
+        '</div>';
       }
     } else if (marketEntry) {
       const canDeal = entryKind === 'free' || mercatoOpen;
+
       action = canDeal
         ? '<button type="button" data-action="open-offer" data-pid="' + p.id + '" class="efm-outline">' + (entryKind === 'loan' ? 'Négocier le prêt' : entryKind === 'free' ? 'Signer le joueur' : 'Faire une offre') + '</button>'
         : '<button type="button" class="efm-outline opacity-60 cursor-not-allowed" disabled>Mercato fermé</button>';
@@ -3856,6 +3921,7 @@ let matchLiveHalfTimer = null;
 
         devBlock +
         marketPanel +
+        contractBlock +
 
         '<div class="efm-profile__stats">' +
           '<div><span>Matchs</span><b>' + (p.apps || 0) + '</b></div>' +
@@ -5310,6 +5376,8 @@ let matchLiveHalfTimer = null;
           case 'cup-tab': cupTab = actionEl.dataset.tab; renderCurrent(); return;
           case 'news-open': openNews(); return;
           case 'open-player': openPlayer(actionEl.dataset.pid, actionEl.dataset.context); return;
+          case 'open-renew': openRenew(actionEl.dataset.pid); return;
+          case 'submit-renew': submitRenew(actionEl.dataset.pid); return;
           case 'toggle-market': {
             const pid = actionEl.dataset.pid;
             const key = actionEl.dataset.key;

@@ -404,6 +404,29 @@ jeunes joueurs, part de salaire et retour en fin de saison. Ces prêts
 n’apparaissent pas dans l’effectif du joueur mais renouvellent les effectifs
 et les compositions IA.
 
+### Contrats et renouvellements
+
+La fiche joueur contient un bloc **Contrat** :
+
+- date de fin de contrat ;
+- salaire actuel ;
+- bouton **Renouveler le contrat**.
+
+La négociation reprend les principes FootLord :
+
+- salaire hebdomadaire ;
+- durée de 1 à 5 ans ;
+- prime à la signature ;
+- rôle promis ;
+- refus si le salaire est trop bas ;
+- contre-offre si le joueur réclame davantage ;
+- refus si le rôle promis est trop faible ;
+- commission d’agent de 3 % du salaire annuel.
+
+Le contrat renouvelé est enregistré, le rôle promis est conservé et le moral
+du joueur augmente. Les joueurs non renouvelés restent couverts par la règle
+de renouvellement automatique du club, avec un risque de départ libre.
+
 ## 9. Tests avant implémentation
 
 Trois modèles ont été testés sur plusieurs milliers de négociations.
