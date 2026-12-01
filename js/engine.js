@@ -201,6 +201,7 @@
     ensurePreseasonFriendlies(state);
     ensureManagerCareer(state);
     ensureInjuryFields(state);
+    ensureTactics(state);
     processOffers(state);
 
     addNews(state, 'Bienvenue sur le banc !',
@@ -734,11 +735,16 @@
       if (!p || !p.clubId || p.clubId === '__free__' || String(p.clubId).indexOf('nt-') === 0) return;
       const ctx = trainingContextForClub(state, p.clubId, cache);
       FL.ensureSkills(p);
+      const before = FL.weightedSkillValue(p);
       FL.applyTraining(p, days, {
         benefits: ctx.benefits,
-        coach: p.academy ? ctx.academyCoach : ctx.coach
+        coach: p.academy ? ctx.academyCoach : ctx.coach,
+        injured: isInjured(state, p)
       });
+      const after = FL.weightedSkillValue(p);
       if (p.clubId === state.clubId) {
+        p.lastTrainingGain = Math.round((after - before) * 100) / 100;
+        p.lastTrainingDate = atDate || state.date;
         const moraleKey = p.academy ? 'youth_morale' : 'first_morale';
         const moraleBoost = Number(ctx.benefits[moraleKey]) || 0;
         if (moraleBoost) p.morale = clamp((Number(p.morale) || 65) + moraleBoost * 0.05, 20, 99);
@@ -2327,9 +2333,6 @@
     defense *= 0.95 + (avgFitness - 88) * 0.003;
 
     if (isUser) {
-      const m = state.tactics.mentality;
-      if (m === 'offensif') { attack *= 1.07; defense *= 0.94; }
-      else if (m === 'defensif') { attack *= 0.94; defense *= 1.07; }
       attack *= 0.96 + state.morale * 0.0006;
       defense *= 0.96 + state.morale * 0.0006;
 
@@ -2385,6 +2388,84 @@
     return force;
   }
 
+  /* ── Consignes (styles FootLord) ─────────────────────────── */
+  const TACTIC_STYLES = [
+    { key: 'contre', label: 'Contre', icon: 'zap' },
+    { key: 'possession', label: 'Possession', icon: 'layers' },
+    { key: 'direct', label: 'Jeu direct', icon: 'move-right' },
+    { key: 'pressing', label: 'Pressing', icon: 'wind' },
+    { key: 'equilibre', label: 'Équilibré', icon: 'scale' },
+    { key: 'long', label: 'Jeu long', icon: 'arrow-up' },
+    { key: 'tikitaka', label: 'Tiki-taka', icon: 'repeat' },
+    { key: 'bus', label: 'Bus défensif', icon: 'shield' }
+  ];
+  const TACTIC_MENTALITIES = [0.2, 0.35, 0.5, 0.65, 0.8];
+  const TACTIC_MENTALITY_LABELS = ['Très défensif', 'Défensif', 'Neutre', 'Offensif', 'Très offensif'];
+
+  function ensureTactics(state) {
+    if (!state) return null;
+    if (!state.tactics) state.tactics = { formation: '4-3-3', mentality: 'equilibre' };
+    const t = state.tactics;
+    if (!TACTIC_STYLES.some(s => s.key === t.style)) t.style = 'equilibre';
+    if (['bas', 'equilibre', 'haut'].indexOf(t.shots) < 0) t.shots = 'equilibre';
+    if (t.mentalityLevel == null) {
+      t.mentalityLevel = t.mentality === 'offensif' ? 3 : t.mentality === 'defensif' ? 1 : 2;
+    }
+    t.mentalityLevel = clamp(Number(t.mentalityLevel) || 0, 0, 4);
+    t.mentality = ['defensif', 'defensif', 'equilibre', 'offensif', 'offensif'][t.mentalityLevel];
+    return t;
+  }
+
+  function tacticMentalityValue(state) {
+    ensureTactics(state);
+    return TACTIC_MENTALITIES[clamp(Number(state.tactics.mentalityLevel) || 0, 0, 4)];
+  }
+
+  function clubAttrAverage(state, clubId, attrs, isUser) {
+    const ids = isUser ? state.lineup : autoLineupFor(state, clubId, '4-3-3');
+    const players = (ids || []).map(id => playerById(state, id)).filter(p => p && p.clubId === clubId);
+    let total = 0;
+    let count = 0;
+    players.forEach(p => {
+      const a = p.attrs || {};
+      attrs.forEach(key => {
+        const v = Number(a[key] != null ? a[key] : (p.overall || 60));
+        if (isFinite(v)) { total += v; count += 1; }
+      });
+    });
+    return count ? total / count : 62;
+  }
+
+  /* Modificateurs de style et de mentalité inspirés de FootLord :
+     contre, possession, jeu direct, pressing, équilibré, jeu long,
+     tiki-taka et bus défensif, avec une mentalité de 0,2 à 0,8. */
+  function tacticModsFor(state, opponentId) {
+    ensureTactics(state);
+    const style = state.tactics.style;
+    const mine = attrs => clubAttrAverage(state, state.clubId, attrs, true);
+    const theirs = attrs => clubAttrAverage(state, opponentId, attrs, false);
+    const ratio = (a, b, exp) => clamp(Math.pow(a / Math.max(1, b), exp == null ? 0.5 : exp), 0.88, 1.12);
+    const m = tacticMentalityValue(state);
+    const mentalityAttack = 1 + (m - 0.5) * 0.5;
+    const mentalityDefense = 1 - (m - 0.5) * 0.45;
+    let atk = 1;
+    let def = 1;
+    if (style === 'contre') { atk *= ratio(mine(['pace']), theirs(['pace']), 0.6); def *= 1.04; }
+    else if (style === 'possession') { atk *= ratio(mine(['pass']), theirs(['pass']), 0.5); def *= 1.02; }
+    else if (style === 'direct') { atk *= 1.05; def *= 0.97; }
+    else if (style === 'pressing') { atk *= ratio(mine(['physical']), theirs(['physical']), 0.5) * 1.03; def *= 1.02; }
+    else if (style === 'long') { atk *= 0.97; def *= 1.03; }
+    else if (style === 'tikitaka') { atk *= ratio(mine(['pass', 'dribble']), theirs(['pass', 'defend']), 0.5); def *= 0.98; }
+    else if (style === 'bus') { atk *= 0.85; def *= 1.15; }
+    const goals = (state.tactics.shots === 'bas' ? 0.92 : state.tactics.shots === 'haut' ? 1.08 : 1)
+      * (1 + Math.abs(m - 0.5) * 0.12);
+    return {
+      attack: clamp(mentalityAttack * atk, 0.8, 1.2),
+      defense: clamp(mentalityDefense * def, 0.8, 1.2),
+      goals: clamp(goals, 0.85, 1.2)
+    };
+  }
+
   function matchLambdas(state, homeId, awayId) {
     const nationForce = (id) => {
       const code = String(id).slice(3);
@@ -2401,9 +2482,22 @@
       ? 0
       : (Number(structureBenefitsForClub(state, homeId).home_advantage) || 0);
     forceH *= 1.05 * (1 + clamp(homeAdvantage, 0, 30) / 100);
+    let goalsH = 1;
+    let goalsA = 1;
+    if (homeId === state.clubId) {
+      const mods = tacticModsFor(state, awayId);
+      forceH *= mods.attack;
+      forceA /= mods.defense;
+      goalsH *= mods.goals;
+    } else if (awayId === state.clubId) {
+      const mods = tacticModsFor(state, homeId);
+      forceA *= mods.attack;
+      forceH /= mods.defense;
+      goalsA *= mods.goals;
+    }
     const total = forceH + forceA || 1;
-    const lambdaH = clamp(5.5 * Math.pow(forceH / total, 1.3), 0.12, 4.6);
-    const lambdaA = clamp(5.5 * Math.pow(forceA / total, 1.3), 0.12, 4.6);
+    const lambdaH = clamp(5.5 * Math.pow(forceH / total, 1.3) * goalsH, 0.12, 4.6);
+    const lambdaA = clamp(5.5 * Math.pow(forceA / total, 1.3) * goalsA, 0.12, 4.6);
     return { lambdaH, lambdaA, forceH, forceA };
   }
 
@@ -2850,6 +2944,11 @@
 
     state.morale = clamp(state.morale + (win ? 5 : draw ? 0 : -6), 15, 99);
     state.board = clamp(state.board + (win ? 5 : draw ? 1 : -6), 5, 99);
+    const recordCareer = ensureManagerCareer(state);
+    if (recordCareer) {
+      recordCareer.record = recordCareer.record || { w: 0, d: 0, l: 0 };
+      recordCareer.record[win ? 'w' : draw ? 'd' : 'l'] += 1;
+    }
 
     const lineup = lineupPlayers(state).filter(Boolean);
     const goalsByPlayer = {};
@@ -4685,6 +4784,7 @@
       ensureManagerCareer(s);
       ensureBankLoan(s);
       ensureInjuryFields(s);
+      ensureTactics(s);
       if (!s.training) s.training = { focus: 'attaque', intensity: 'normal', usedRound: -1, sessions: 0, plans: {} };
       if (!s.training.plans) s.training.plans = {};
       if (!s.facilities) s.facilities = { stade: 1, entrainement: 1, formation: 1, medical: 1 };
@@ -8454,6 +8554,7 @@
     repayBankLoan, loanRemaining, loanTotalDue, addMonthsISO,
     INJURY_TYPES, injuryLabel, isInjured, injuryDaysLeft, injuryDurationText, injuryText,
     tickInjuries, ensureInjuryFields, processInjuriesForResult,
+    TACTIC_STYLES, TACTIC_MENTALITY_LABELS, ensureTactics, tacticMentalityValue, tacticModsFor,
     save, load, clearSave
   };
 })();

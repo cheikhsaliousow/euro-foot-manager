@@ -597,7 +597,7 @@
       benefits: c.benefits || {},
       coach: c.coach || null,
       morale: player.morale != null ? player.morale : 62,
-      injured: Number(player.injury) > 0,
+      injured: c.injured != null ? !!c.injured : Number(player.injury) > 0,
       neutral: !!c.neutral
     });
     return syncSkillAttributes(player, deltas);
