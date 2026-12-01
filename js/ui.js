@@ -238,7 +238,8 @@ let matchLiveHalfTimer = null;
       badge.textContent = unread;
       badge.classList.toggle('hidden', unread === 0);
     }
-    const unreadMail = E.unreadMailCount(state) + unread;
+    const unreadOffers = (state.offers || []).filter(o => o.status === 'pending' && !o.read && (!o.date || o.date <= E.todayISO(state))).length;
+    const unreadMail = E.unreadMailCount(state) + unread + unreadOffers;
     const mailBadge = $('#mail-badge');
     if (mailBadge) {
       mailBadge.textContent = unreadMail;
@@ -2767,6 +2768,27 @@ let matchLiveHalfTimer = null;
     return years + ' saison' + (years > 1 ? 's' : '');
   }
 
+  const NEWS_TYPES = {
+    match: { label: 'Match', icon: 'circle-dot', cls: 'mail-type--match' },
+    transfer: { label: 'Transferts', icon: 'arrow-left-right', cls: 'mail-type--transfer' },
+    finance: { label: 'Finances', icon: 'wallet', cls: 'mail-type--finance' },
+    trophy: { label: 'Trophée', icon: 'trophy', cls: 'mail-type--trophy' },
+    squad: { label: 'Effectif', icon: 'users', cls: 'mail-type--squad' },
+    board: { label: 'Direction', icon: 'briefcase-business', cls: 'mail-type--board' },
+    club: { label: 'Club', icon: 'info', cls: 'mail-type--club' }
+  };
+
+  function newsTypeOf(n) {
+    const t = String(n.title || '').toLowerCase();
+    if (/(limog|conseil|direction|président|objectif|démission|contrat renouvel|fin de contrat|bienvenue)/.test(t)) return NEWS_TYPES.board;
+    if (/(transfert|mercato|offre|recrue|vente|prêt|départ|arrivée|liste)/.test(t)) return NEWS_TYPES.transfer;
+    if (/(prime|budget|finance|salair|sponsor|recette|bénéfice|prêt bancaire|rembours)/.test(t)) return NEWS_TYPES.finance;
+    if (/(troph|champion|vainqueur|coupe|supercoupe|promotion|montée)/.test(t)) return NEWS_TYPES.trophy;
+    if (/(bless|moral|vestiaire|jeune|académ|staff|effectif|sélection)/.test(t)) return NEWS_TYPES.squad;
+    if (/(but|victoire|défaite|nul|match|forfait|journée|résultat)/.test(t)) return NEWS_TYPES.match;
+    return NEWS_TYPES.club;
+  }
+
   function newsDateOf(n) {
     if (n.date) return n.date;
     const cal = E.ensureCalendar(state);
@@ -2774,38 +2796,54 @@ let matchLiveHalfTimer = null;
     return n.season === state.season ? E.todayISO(state) : (n.season || state.season) + '-07-01';
   }
 
-  function newsIconOf(n) {
-    const t = String(n.title || '').toLowerCase();
-    if (/(but|victoire|défaite|nul|match|forfait|journée|résultat)/.test(t)) return 'circle-dot';
-    if (/(transfert|mercato|recrue|vente|prêt|contrat|prolong)/.test(t)) return 'arrow-left-right';
-    if (/(prime|budget|finance|salair|sponsor|recette|bénéfice)/.test(t)) return 'wallet';
-    if (/(troph|champion|vainqueur|coupe|supercoupe)/.test(t)) return 'trophy';
-    if (/(bless|moral|vestiaire|jeune|académ|staff)/.test(t)) return 'users';
-    if (/(limog|conseil|direction|président|objectif|démission)/.test(t)) return 'briefcase-business';
-    return 'info';
-  }
-
-  function newsToneClass(n) {
-    return n.tone === 'bad' ? 'mail-avatar--bad' : n.tone === 'good' ? 'mail-avatar--good' : 'mail-avatar--info';
+  function transferMailMessages() {
+    const today = E.todayISO(state);
+    return (state.offers || [])
+      .filter(o => o.status === 'pending' && (!o.date || o.date <= today))
+      .map(o => {
+        const p = E.playerById(state, o.pid);
+        const buyer = clubOf(o.clubId);
+        const loan = o.kind === 'loan';
+        return {
+          id: 'offer-' + o.id,
+          kind: 'transfer-offer',
+          offerId: o.id,
+          from: buyer ? buyer.name : 'Un club',
+          buyer,
+          player: p,
+          offer: o,
+          subject: (loan ? 'Prêt demandé · ' : 'Offre de transfert · ') + (p ? p.name : 'Joueur'),
+          body: loan
+            ? 'Nous souhaitons accueillir ' + (p ? p.name : 'ce joueur') + ' en prêt avec ' + (Number(o.loanWageShare) || 100) + ' % du salaire à notre charge' + (Number(o.loanClause) === 1 ? ', avec option d\'achat à ' + money(Number(o.loanOptionFee) || 0) : Number(o.loanClause) === 2 ? ', avec obligation d\'achat à ' + money(Number(o.loanOptionFee) || 0) : '') + '.'
+            : 'Nous proposons ' + money(Number(o.fee) || 0) + ' pour ' + (p ? p.name : 'ce joueur') + '.',
+          date: o.date,
+          status: 'pending',
+          read: !!o.read
+        };
+      });
   }
 
   function renderMail() {
     const view = $('#view-mail');
-    const announcements = (state.news || []).map(n => ({
-      id: 'news-' + n.id,
-      kind: 'news',
-      from: 'Club',
-      subject: n.title,
-      body: n.body,
-      date: newsDateOf(n),
-      status: 'annonce',
-      read: !!n.read,
-      tone: n.tone,
-      icon: newsIconOf(n),
-      sector: 'Annonce',
-      newsId: n.id
-    }));
-    const all = (state.mail || []).concat(announcements)
+    const announcements = (state.news || []).map(n => {
+      const type = newsTypeOf(n);
+      return {
+        id: 'news-' + n.id,
+        kind: 'news',
+        from: type.label,
+        subject: n.title,
+        body: n.body,
+        date: newsDateOf(n),
+        status: 'annonce',
+        read: !!n.read,
+        tone: n.tone,
+        type,
+        sector: type.label,
+        newsId: n.id
+      };
+    });
+    const transferMessages = transferMailMessages();
+    const all = (state.mail || []).concat(announcements, transferMessages)
       .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.id).localeCompare(String(a.id)));
     const unread = all.filter(m => !m.read && (m.status === 'pending' || m.kind === 'news')).length;
     const pending = all.filter(m => m.status === 'pending').length;
@@ -2842,19 +2880,35 @@ let matchLiveHalfTimer = null;
     const rowFor = (m) => {
       const on = selected && selected.id === m.id;
       const isNews = m.kind === 'news';
+      const isOffer = m.kind === 'transfer-offer';
       const isUnread = isNews ? !m.read : (!m.read && m.status === 'pending');
       const preview = String(m.body || '').replace(/\s+/g, ' ').trim();
       const slot = sponsorSlot(m.slot);
-      const avatar = isNews
-        ? '<span class="mail-avatar mail-avatar--sm ' + newsToneClass(m) + '"><i data-lucide="' + m.icon + '"></i></span>'
-        : mailAvatar(m, 'sm');
-      const side = isNews
-        ? (isUnread ? '<span class="mail-unread-dot" title="Non lu"></span>' : '') + '<span class="mail-slot-badge">Annonce</span>'
-        : '<span class="mail-slot-badge">' + esc(slot.badge || slot.short) + '</span><span class="mail-label mail-label--' + m.status + '">' + mailStatusLabel(m.status) + '</span>';
+      let avatar;
+      let fromName;
+      let side;
+      if (isNews) {
+        avatar = '<span class="mail-avatar mail-avatar--sm ' + m.type.cls + '"><i data-lucide="' + m.type.icon + '"></i></span>';
+        fromName = m.from;
+        side = (isUnread ? '<span class="mail-unread-dot" title="Non lu"></span>' : '') +
+          '<span class="mail-slot-badge ' + m.type.cls + '">' + esc(m.type.label) + '</span>';
+      } else if (isOffer) {
+        avatar = mailAvatar({ from: m.from, logo: m.buyer && m.buyer.logo }, 'sm');
+        fromName = m.from;
+        side = (isUnread ? '<span class="mail-unread-dot" title="Non lu"></span>' : '') +
+          '<span class="mail-slot-badge ' + (m.offer.kind === 'loan' ? 'mail-type--squad' : 'mail-type--transfer') + '">' + (m.offer.kind === 'loan' ? 'Prêt' : 'Transfert') + '</span>' +
+          '<span class="mail-label mail-label--pending">À traiter</span>';
+      } else {
+        avatar = mailAvatar(m, 'sm');
+        fromName = m.from;
+        side = (isUnread ? '<span class="mail-unread-dot" title="Non lu"></span>' : '') +
+          '<span class="mail-slot-badge">' + esc(slot.badge || slot.short) + '</span>' +
+          '<span class="mail-label mail-label--' + m.status + '">' + mailStatusLabel(m.status) + '</span>';
+      }
       return '<button type="button" data-action="mail-select" data-id="' + m.id + '" class="mail-row' + (on ? ' is-on' : '') + (isUnread ? ' is-unread' : '') + '">' +
         avatar +
         '<span class="mail-row__body">' +
-          '<span class="mail-row__top"><span class="mail-row__from">' + esc(isNews ? 'Annonce du club' : m.from) + '</span><span class="mail-row__date">' + E.fmtDateShort(m.date) + '</span></span>' +
+          '<span class="mail-row__top"><span class="mail-row__from">' + esc(fromName) + '</span><span class="mail-row__date">' + E.fmtDateShort(m.date) + '</span></span>' +
           '<span class="mail-row__subject">' + esc(m.subject) + '</span>' +
           '<span class="mail-row__preview">' + esc(preview) + '</span>' +
         '</span>' +
@@ -2922,31 +2976,84 @@ let matchLiveHalfTimer = null;
       '</section>';
 
     const readerFor = (m) => {
+      if (m.kind === 'transfer-offer') {
+        const p = m.player;
+        const o = m.offer;
+        const loan = o.kind === 'loan';
+        const avg = p && p.apps ? (p.ratingSum / p.apps).toFixed(2).replace('.', ',') : '—';
+        const dl = clubOf(o.clubId);
+        const dlLeague = dl ? ((D.LEAGUE_BY_ID[dl.leagueId] || {}).name || '') : '';
+        const feeLine = loan
+          ? 'Prêt · ' + (Number(o.loanWageShare) || 100) + ' % du salaire' + (Number(o.loanClause) === 1 ? ' · option ' + money(Number(o.loanOptionFee) || 0) : Number(o.loanClause) === 2 ? ' · obligation ' + money(Number(o.loanOptionFee) || 0) : '')
+          : money(Number(o.fee) || 0);
+        return '<section class="mail-reader">' +
+          '<div class="mail-reader__bar">' +
+            '<button type="button" class="mail-iconbtn mail-back" data-action="mail-back" title="Retour à la boîte"><i data-lucide="arrow-left"></i></button>' +
+            '<span class="mail-reader__crumb">Offre de ' + esc(m.from) + '</span>' +
+            '<div class="mail-reader__tools"><button type="button" class="mail-iconbtn" data-action="nav" data-view="transferts" title="Ouvrir les transferts"><i data-lucide="arrow-left-right"></i></button></div>' +
+          '</div>' +
+          '<div class="mail-reader__scroll"><div class="mail-reader__content">' +
+            '<div class="mail-subjectrow"><h2 class="mail-subject">' + esc(m.subject) + '</h2><div class="mail-subjectrow__tags">' +
+              '<span class="mail-slot-chip ' + (loan ? 'mail-type--squad' : 'mail-type--transfer') + '"><i data-lucide="' + (loan ? 'repeat' : 'arrow-left-right') + '"></i> ' + (loan ? 'Prêt' : 'Transfert') + '</span>' +
+              '<span class="mail-label mail-label--pending">À traiter</span></div></div>' +
+            '<div class="mail-senderrow">' + (m.buyer ? crest(m.buyer, 'sm') : '') +
+              '<div class="mail-senderrow__main"><p class="mail-senderrow__name">' + esc(m.from) + '</p>' +
+                '<p class="mail-senderrow__meta">' + esc(dlLeague) + ' · offre reçue le ' + E.fmtDateLong(m.date) + '</p></div>' +
+              '<span class="mail-senderrow__sector">' + (loan ? 'Prêt' : 'Transfert') + '</span>' +
+            '</div>' +
+            '<div class="rounded-xl border border-slate-200 p-3 mt-3">' +
+              '<div class="flex items-center gap-3">' +
+                '<span class="w-11 h-11 rounded-xl bg-slate-100 text-slate-700 grid place-items-center font-bold">' + esc(p ? p.shirt : '?') + '</span>' +
+                '<div class="min-w-0 flex-1"><p class="text-[13px] font-bold text-slate-900 truncate">' + esc(p ? p.name : 'Joueur') + '</p>' +
+                  '<p class="text-[9px] text-slate-500">' + esc(p ? (D.ROLE_NAMES[p.pos] || p.pos) : '') + ' · ' + (p ? p.age : '—') + ' ans · ' + (p ? p.overall : '—') + ' OVR · ' + (p ? p.apps : 0) + ' matchs · ' + (p ? p.goals : 0) + ' buts · note ' + avg + '</p></div>' +
+                '<span class="chip-stat bg-slate-100 text-slate-700">' + money(p ? p.value : 0) + '</span>' +
+              '</div>' +
+            '</div>' +
+            '<div class="mail-offer mt-3">' +
+              '<div class="mail-offer__head"><p>Proposition</p><span>' + esc(dl ? dl.name : m.from) + '</span></div>' +
+              '<div class="mail-offer__grid">' +
+                '<div class="mail-offer__cell mail-offer__cell--strong"><span>Montant</span><b>' + feeLine + '</b></div>' +
+                '<div class="mail-offer__cell"><span>Type</span><b>' + (loan ? 'Prêt' : 'Transfert définitif') + '</b></div>' +
+                '<div class="mail-offer__cell"><span>Réponse avant</span><b>' + E.fmtDateShort(o.expire || m.date) + '</b></div>' +
+                '<div class="mail-offer__cell"><span>Valeur du joueur</span><b>' + money(p ? p.value : 0) + '</b></div>' +
+              '</div>' +
+            '</div>' +
+            '<div class="mail-decision">' +
+              '<div class="mail-decision__copy"><p class="mail-decision__title">Répondre à l\'offre</p><p class="mail-decision__hint">Vous pouvez accepter, négocier le montant ou refuser. L\'offre disparaît de la messagerie après votre réponse.</p></div>' +
+              '<div class="mail-decision__buttons">' +
+                '<button type="button" class="mail-btn mail-btn--ghost" data-action="reject-incoming-offer" data-id="' + o.id + '">Refuser</button>' +
+                '<button type="button" class="mail-btn" data-action="offer-negotiate" data-id="' + o.id + '">Négocier</button>' +
+                '<button type="button" class="mail-btn mail-btn--primary" data-action="accept-incoming-offer" data-id="' + o.id + '"><i data-lucide="check"></i> Accepter</button>' +
+              '</div>' +
+            '</div>' +
+          '</div></div></section>';
+      }
       if (m.kind === 'news') {
         return '<section class="mail-reader">' +
           '<div class="mail-reader__bar">' +
             '<button type="button" class="mail-iconbtn mail-back" data-action="mail-back" title="Retour à la boîte"><i data-lucide="arrow-left"></i></button>' +
-            '<span class="mail-reader__crumb">Annonces du club</span>' +
+            '<span class="mail-reader__crumb">' + esc(m.type.label) + '</span>' +
             '<div class="mail-reader__tools">' +
-              '<button type="button" class="mail-iconbtn mail-iconbtn--danger" data-action="mail-delete" data-id="' + m.id + '" title="Supprimer l\'annonce"><i data-lucide="trash-2"></i></button>' +
+              '<button type="button" class="mail-iconbtn mail-iconbtn--danger" data-action="mail-delete" data-id="' + m.id + '" title="Supprimer le message"><i data-lucide="trash-2"></i></button>' +
             '</div>' +
           '</div>' +
           '<div class="mail-reader__scroll"><div class="mail-reader__content">' +
-            '<div class="mail-subjectrow"><h2 class="mail-subject">' + esc(m.subject) + '</h2><div class="mail-subjectrow__tags"><span class="mail-slot-chip"><i data-lucide="' + m.icon + '"></i> Annonce</span></div></div>' +
-            '<div class="mail-senderrow"><span class="mail-avatar mail-avatar--md ' + newsToneClass(m) + '"><i data-lucide="' + m.icon + '"></i></span>' +
-              '<div class="mail-senderrow__main"><p class="mail-senderrow__name">' + esc(m.from) + '<span class="mail-senderrow__mail">&lt;club@eurofootmanager.app&gt;</span></p>' +
+            '<div class="mail-subjectrow"><h2 class="mail-subject">' + esc(m.subject) + '</h2><div class="mail-subjectrow__tags"><span class="mail-slot-chip ' + m.type.cls + '"><i data-lucide="' + m.type.icon + '"></i> ' + esc(m.type.label) + '</span></div></div>' +
+            '<div class="mail-senderrow"><span class="mail-avatar mail-avatar--md ' + m.type.cls + '"><i data-lucide="' + m.type.icon + '"></i></span>' +
+              '<div class="mail-senderrow__main"><p class="mail-senderrow__name">' + esc(m.type.label) + '<span class="mail-senderrow__mail">&lt;club@eurofootmanager.app&gt;</span></p>' +
                 '<p class="mail-senderrow__meta">À : moi <span>·</span> ' + E.fmtDateLong(m.date) + '</p></div>' +
-              '<span class="mail-senderrow__sector">Annonce</span>' +
+              '<span class="mail-senderrow__sector">' + esc(m.type.label) + '</span>' +
             '</div>' +
             '<div class="mail-body"><p>' + esc(m.body || '') + '</p></div>' +
           '</div></div></section>';
       }
       const offer = (state.sponsorOffers || []).find(o => o.id === m.offerId);
       const slot = sponsorSlot(m.slot || (offer && offer.slot));
-      const years = Number(m.years || (offer && offer.years) || 1);
-      const signing = Number(m.signing || (offer && offer.signing) || 0);
-      const perMatch = Number(m.match || (offer && offer.match) || 0);
-      const total = signing + perMatch * 19 * years;
+      const years = Number(m.years || (offer && offer.years) || 2);
+      const payType = Number(m.payType != null ? m.payType : (offer && offer.payType) || 0);
+      const value = Number(m.value != null ? m.value : (offer && offer.value) || m.signing || 0);
+      const perPeriod = payType === 2 ? Math.round(value / 12) : value;
+      const total = payType === 0 ? value : value * years;
       const currentForSlot = (state.sponsors || {})[slot.id] || null;
       const canSign = m.status === 'pending' && !!offer && !currentForSlot;
 
@@ -3002,11 +3109,15 @@ let matchLiveHalfTimer = null;
             '<div class="mail-offer__head"><p>Conditions de l\'offre</p><span>' + esc(slot.label) + '</span></div>' +
             '<div class="mail-offer__grid">' +
               '<div class="mail-offer__cell mail-offer__cell--strong"><span>Durée du contrat</span><b>' + mailYears(years) + '</b></div>' +
-              '<div class="mail-offer__cell"><span>Prime de signature</span><b>' + money(signing) + '</b></div>' +
-              '<div class="mail-offer__cell"><span>Revenu par match</span><b class="' + (perMatch ? 'mail-offer__green' : 'mail-offer__muted') + '">' + (perMatch ? '+' + money(perMatch) : '—') + '</b></div>' +
-              '<div class="mail-offer__cell"><span>Valeur estimée</span><b>' + money(total) + '</b></div>' +
+              '<div class="mail-offer__cell"><span>Mode de paiement</span><b>' + esc(E.sponsorPayLabel(payType)) + '</b></div>' +
+              '<div class="mail-offer__cell"><span>' + (payType === 2 ? 'Montant mensuel' : payType === 1 ? 'Montant annuel' : 'Montant immédiat') + '</span><b class="mail-offer__green">+' + money(perPeriod) + '</b></div>' +
+              '<div class="mail-offer__cell"><span>Total sur la durée</span><b>' + money(total) + '</b></div>' +
             '</div>' +
-            '<p class="mail-offer__note">' + (perMatch ? 'Estimation sur ' + mailYears(years) + ', base 19 matchs à domicile par saison.' : 'Contrat sans revenu par match : la prime de signature est versée à la signature.') + '</p>' +
+            '<p class="mail-offer__note">' + (payType === 2
+              ? 'Le montant est versé chaque mois pendant toute la durée du contrat.'
+              : payType === 1
+                ? 'Le montant est versé à la signature puis au début de chaque saison.'
+                : 'Le montant est versé en une seule fois à la signature, au prorata de la saison en cours.') + '</p>' +
           '</div>' +
           actions +
         '</div></div>' +
@@ -3034,9 +3145,11 @@ let matchLiveHalfTimer = null;
     const attend = E.projectedAttendance(state);
     const gate = E.projectedGate(state);
     const sponsorIncome = E.sponsorMatchIncome(state);
+    const sponsorMonthly = Object.values(state.sponsors || {}).filter(Boolean)
+      .reduce((sum, s) => sum + (Number(s.payType) === 2 ? Math.round((Number(s.value) || 0) / 12) : 0), 0);
     const monthlyTv = E.monthlyTvIncome(state);
     const monthlyMerch = E.monthlyMerchIncome(state);
-    const monthlyIncome = monthlyTv + monthlyMerch;
+    const monthlyIncome = monthlyTv + monthlyMerch + sponsorMonthly;
     const tx = state.transactions.slice(0, 24);
 
     const txRows = tx.length ? tx.map(t => {
@@ -3054,12 +3167,16 @@ let matchLiveHalfTimer = null;
       const pendingOffers = state.sponsorOffers || [];
       const active = slots.map(slot => ({ slot, sponsor: sponsors[slot.id] })).filter(item => item.sponsor);
       const totalMatch = active.reduce((sum, item) => sum + (Number(item.sponsor.match) || 0), 0);
+      const totalMonthly = active.reduce((sum, item) => sum + (Number(item.sponsor.payType) === 2 ? Math.round((Number(item.sponsor.value) || 0) / 12) : 0), 0);
+      const totalAnnual = active.reduce((sum, item) => sum + (Number(item.sponsor.payType) === 1 ? (Number(item.sponsor.value) || 0) : 0), 0);
       return '<div class="mb-4">' +
         '<div class="flex flex-wrap items-center justify-between gap-2 mb-2">' +
           '<p class="text-[10px] font-bold uppercase tracking-[.14em] text-slate-700">Sponsors</p>' +
           '<div class="flex flex-wrap items-center gap-1.5">' +
             '<span class="chip-stat bg-white/70 text-slate-700">' + active.length + ' / ' + slots.length + ' actifs</span>' +
             (totalMatch ? '<span class="chip-stat bg-emerald-50 text-emerald-700">+' + money(totalMatch) + ' / match</span>' : '') +
+            (totalMonthly ? '<span class="chip-stat bg-emerald-50 text-emerald-700">+' + money(totalMonthly) + ' / mois</span>' : '') +
+            (totalAnnual ? '<span class="chip-stat bg-emerald-50 text-emerald-700">+' + money(totalAnnual) + ' / saison</span>' : '') +
             '<button type="button" data-action="nav" data-view="mail" class="chip-stat bg-slate-900 text-white hover:bg-slate-800">' + (pendingOffers.length ? pendingOffers.length + ' offre' + (pendingOffers.length > 1 ? 's' : '') + ' en messagerie' : 'Messagerie') + '</button>' +
           '</div>' +
         '</div>' +
@@ -3068,14 +3185,24 @@ let matchLiveHalfTimer = null;
             const sponsor = sponsors[slot.id];
             const offers = pendingOffers.filter(offer => offer.slot === slot.id).length;
             if (sponsor) {
+              const payType = Number(sponsor.payType);
+              const value = Number(sponsor.value) || 0;
+              const amount = payType === 2
+                ? '+' + money(Math.round(value / 12)) + ' / mois'
+                : payType === 1
+                  ? '+' + money(value) + ' / saison'
+                  : sponsor.match
+                    ? '+' + money(sponsor.match) + ' / match'
+                    : '+' + money(Number(sponsor.signing) || value);
+              const mode = payType === 2 ? 'Mensuel' : payType === 1 ? 'Annuel' : payType === 0 ? 'Immédiat' : '';
               return '<div class="sponsor-offer sponsor-slot-card">' +
                 '<div class="flex items-center gap-2">' + sponsorLogo(sponsor, 'sm') + '<div class="min-w-0 flex-1"><p class="sponsor-slot-card__slot">' + esc(slot.label) + '</p><p class="sponsor-slot-card__name">' + esc(sponsor.name) + '</p></div></div>' +
-                '<div class="sponsor-slot-card__meta"><span>Jusqu\'en ' + (sponsor.until || state.season + 1) + '</span>' + (sponsor.match ? '<b>+' + money(sponsor.match) + ' / match</b>' : '<b>Prime ' + money(sponsor.signing) + '</b>') + '</div>' +
+                '<div class="sponsor-slot-card__meta"><span>Jusqu\'en ' + (sponsor.until || state.season + 1) + (mode ? ' · ' + mode : '') + '</span><b>' + amount + '</b></div>' +
               '</div>';
             }
             return '<div class="sponsor-slot-card sponsor-slot-card--empty">' +
               '<div class="flex items-center gap-2"><span class="sponsor-slot-card__icon"><i data-lucide="' + slot.icon + '"></i></span><div class="min-w-0 flex-1"><p class="sponsor-slot-card__slot">' + esc(slot.label) + '</p><p class="sponsor-slot-card__name">Emplacement libre</p></div></div>' +
-              '<div class="sponsor-slot-card__meta"><span>' + (offers ? offers + ' offre' + (offers > 1 ? 's' : '') + ' en messagerie' : 'Aucune offre') + '</span>' + (offers ? '<button type="button" data-action="nav" data-view="mail" class="sponsor-slot-card__link">Voir <i data-lucide="arrow-right"></i></button>' : '') + '</div>' +
+              '<div class="sponsor-slot-card__meta"><span>' + (offers ? offers + ' offre' + (offers > 1 ? 's' : '') + ' en messagerie' : 'Aucune offre') + '</span>' + (offers ? '<button type="button" data-action="nav" data-view="mail" class="sponsor-slot-card__link">Voir <i data-lucide="arrow-right"></i></button>' : '<button type="button" data-action="find-sponsor" data-slot="' + slot.id + '" class="sponsor-slot-card__link">Chercher <i data-lucide="search"></i></button>') + '</div>' +
             '</div>';
           }).join('') +
         '</div>' +
@@ -4410,7 +4537,7 @@ let matchLiveHalfTimer = null;
         '</div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Match</p><p class="panel-sub">Options de simulation</p></div></div><div class="p-4"><div class="flex items-start justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-900">Remplacements automatiques</p><p class="text-[9px] text-slate-500 mt-0.5">Le staff remplace les joueurs fatigués à la mi-temps et à la 70e minute.</p></div><button type="button" data-action="toggle-auto-subs" class="rounded-full px-3 py-1.5 text-[9.5px] font-bold ' + (state.settings && state.settings.autoSubs ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500') + '">' + (state.settings && state.settings.autoSubs ? 'Activé' : 'Désactivé') + '</button></div></div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Nouvelle carrière</p><p class="panel-sub">Cette action efface la partie en cours</p></div></div><div class="p-4"><p class="text-[10px] text-slate-500">Commencez avec un autre club ou un autre manager. La sauvegarde actuelle sera supprimée définitivement.</p><button type="button" data-action="reset-game" class="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-2 text-[10.5px] font-bold text-white"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Recommencer une carrière</button></div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261285</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261287</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
       '</div>';
   }
 
@@ -6477,6 +6604,10 @@ let matchLiveHalfTimer = null;
               const n = (state.news || []).find(x => x.id === id.slice(5));
               if (n) n.read = true;
               save();
+            } else if (id.indexOf('offer-') === 0) {
+              const o = (state.offers || []).find(x => x.id === id.slice(6));
+              if (o) o.read = true;
+              save();
             } else {
               E.markMailRead(state, id);
               save();
@@ -6489,6 +6620,10 @@ let matchLiveHalfTimer = null;
             if (id.indexOf('news-') === 0) {
               const n = (state.news || []).find(x => x.id === id.slice(5));
               if (n) n.read = false;
+              save();
+            } else if (id.indexOf('offer-') === 0) {
+              const o = (state.offers || []).find(x => x.id === id.slice(6));
+              if (o) o.read = false;
               save();
             } else {
               E.markMailUnread(state, id);
@@ -6508,7 +6643,18 @@ let matchLiveHalfTimer = null;
               }
               save();
               renderCurrent();
-              toast('Annonce supprimée.');
+              toast('Message supprimé.');
+              return;
+            }
+            if (id.indexOf('offer-') === 0) {
+              E.rejectIncomingOffer(state, id.slice(6));
+              if (mailSelected === id) {
+                mailSelected = null;
+                mailMobileOpen = false;
+              }
+              save();
+              renderCurrent();
+              toast('Offre refusée.');
               return;
             }
             const mail = (state.mail || []).find(m => m.id === id);
@@ -6527,6 +6673,7 @@ let matchLiveHalfTimer = null;
           case 'mail-markall':
             E.markAllMailRead(state);
             (state.news || []).forEach(n => { n.read = true; });
+            (state.offers || []).forEach(o => { if (o.status === 'pending') o.read = true; });
             save();
             renderCurrent();
             toast('Tous les messages sont marqués comme lus.');
@@ -6557,6 +6704,15 @@ let matchLiveHalfTimer = null;
               renderCurrent();
               toast('Offre de sponsoring refusée.');
             }
+            return;
+          }
+          case 'find-sponsor': {
+            const res = E.requestSponsorOffers(state, actionEl.dataset.slot);
+            if (res.error) { toast(res.error, 'warn'); return; }
+            save();
+            renderCurrent();
+            toast(res.offers.length + ' offres reçues pour ' + res.slot.label + '.');
+            showView('mail');
             return;
           }
           case 'set-ticket-price': {

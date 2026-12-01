@@ -31,19 +31,36 @@ messages.
 
 - Les **annonces du club** (`state.news`) sont intégrées à la boîte de
   réception : elles apparaissent dans la liste avec les offres de
-  sponsors.
-- Chaque annonce reçoit une icône selon son sujet (match, transfert,
-  finances, trophée, effectif, direction).
-- Couleur par ton : vert (bonne nouvelle), rouge (mauvaise), bleu
-  (information).
+  sponsors et les offres de transfert.
+- Chaque message porte le **nom de son type** et sa couleur :
+  - **Match** (vert) : résultats, journées, forfaits ;
+  - **Transferts** (bleu) : mercato, offres, départs, arrivées ;
+  - **Finances** (ambre) : primes, budgets, sponsors, prêts ;
+  - **Trophée** (violet) : coupes, titres, promotions ;
+  - **Effectif** (bleu ciel) : blessures, moral, académie, staff ;
+  - **Direction** (orange) : conseil, objectif, limogeage, bienvenue ;
+  - **Club** (gris) : informations générales.
 - Les annonces sont **non lues** jusqu’à leur ouverture, puis marquées
   comme lues.
 - Filtres : **Tous**, **Non lus**, **À traiter**, **Historique**.
-- Le badge de la barre du haut compte les messages **et** les annonces
-  non lues.
-- Le lecteur d’annonce affiche le titre, la date, l’auteur et le texte.
-- « Tout lire » marque aussi les annonces comme lues.
-- Une annonce peut être supprimée comme un message.
+- Le badge de la barre du haut compte les messages, les annonces **et**
+  les offres non lues.
+- Le lecteur d’annonce affiche le type, le titre, la date et le texte.
+- « Tout lire » marque aussi les annonces et les offres comme lues.
+
+### Offres de transfert dans la messagerie
+
+Une offre reçue n’est plus une annonce générique. Elle s’affiche comme un
+message avec :
+
+- le **club acheteur** (écusson, championnat) ;
+- le **joueur** (nom, poste, âge, note, matchs, buts, valeur) ;
+- le **montant** ou les conditions du prêt ;
+- la **date limite de réponse** ;
+- les boutons **Accepter**, **Négocier** et **Refuser**.
+
+Accepter ou refuser agit immédiatement et fait disparaître le message.
+Négocier ouvre l’écran de contre-proposition existant.
 
 ## 3. Barre du haut
 
@@ -64,7 +81,13 @@ Chaque chiffre de la carte du club a sa propre couleur :
 | Moral | bleu ciel | ambre | rouge |
 | Conseil | or | orange | rouge |
 
-## 5. Fichiers
+## 5. Informations masquées
+
+Les mouvements internes des clubs IA (nombre de transferts et de prêts
+entre clubs) ne génèrent plus d’annonce : le joueur ne voit que ce qui
+concerne son club.
+
+## 6. Fichiers
 
 | Fichier | Rôle |
 |---|---|

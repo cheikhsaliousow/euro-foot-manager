@@ -1028,3 +1028,11 @@ input[type="range"].efm-range::-moz-range-thumb {
 .mail-avatar--bad { background: #ffe4e6; color: #be123c; }
 .mail-avatar--sm i { width: 14px; height: 14px; }
 .mail-avatar--md i { width: 18px; height: 18px; }
+
+.mail-type--match { background: #dcfce7 !important; color: #15803d !important; }
+.mail-type--transfer { background: #dbeafe !important; color: #1d4ed8 !important; }
+.mail-type--finance { background: #fef3c7 !important; color: #b45309 !important; }
+.mail-type--trophy { background: #ede9fe !important; color: #6d28d9 !important; }
+.mail-type--squad { background: #e0f2fe !important; color: #0369a1 !important; }
+.mail-type--board { background: #ffedd5 !important; color: #c2410c !important; }
+.mail-type--club { background: #e2e8f0 !important; color: #475569 !important; }

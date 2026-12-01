@@ -128,7 +128,7 @@
       sponsors: {},
       sponsorOffers: [],
       sponsorCycle: null,
-      sponsorOfferVersion: 2,
+      sponsorOfferVersion: 3,
       clubSponsors: {},
       mail: [],
       offers: [],
@@ -167,7 +167,7 @@
     state.captain = pickCaptain(state);
     state.bench = autoBench(state, 7);
     state.sponsorCycle = state.season;
-    state.sponsorOfferVersion = 2;
+    state.sponsorOfferVersion = 3;
     state.sponsorOffers = generateSponsorOffers(state);
     generateClubSponsors(state);
     syncSponsorMail(state);
@@ -1465,27 +1465,37 @@
   }
 
   function sponsorMailBody(clubName, slot, offer) {
-    const years = offer.years || 1;
-    return 'Nous souhaitons devenir votre ' + slot.offerText + ' pour ' + years + ' saison' + (years > 1 ? 's' : '') + '. Prime de signature : ' + D.money(offer.signing) + '.' + (offer.match ? ' Revenu par match : ' + D.money(offer.match) + '.' : '');
+    const years = offer.years || 2;
+    const payType = Number(offer.payType) || 0;
+    const value = Number(offer.value) || 0;
+    const amount = payType === 2
+      ? D.money(Math.round(value / 12)) + ' par mois'
+      : payType === 1
+        ? D.money(value) + ' par saison'
+        : D.money(value) + ' versés immédiatement';
+    return 'Nous souhaitons devenir votre ' + slot.offerText + ' pour ' + years +
+      ' saison' + (years > 1 ? 's' : '') + ' : ' + amount +
+      ' (' + sponsorPayLabel(payType).toLowerCase() + ').';
   }
 
-  function generateSponsorOffers(state) {
+  const SPONSOR_PAY_LABELS = ['Versement immédiat', 'Versement annuel', 'Versement mensuel'];
+
+  function sponsorPayLabel(payType) {
+    return SPONSOR_PAY_LABELS[Number(payType) || 0] || SPONSOR_PAY_LABELS[0];
+  }
+
+  /* Refonte FootLord : 3 offres par emplacement (immédiat, annuel,
+     mensuel), durée 2 à 4 saisons, valeur basée sur la masse salariale
+     annuelle et le poids de l'emplacement. */
+  function generateSponsorOffers(state, onlySlot) {
     ensureSponsorState(state);
     const club = clubOf(state);
     const catalog = sponsorCatalog();
     if (!catalog.length) return state.sponsorOffers || [];
-    const base = club ? club.rating : 70;
-    const leagueSize = D.CLUBS.length || 20;
-    const hasCurrent = state.stats && state.stats.played > 0;
-    const stats = hasCurrent ? state.stats : (state.previousStats || state.stats || { played: 0, wins: 0, draws: 0, losses: 0 });
-    const row = hasCurrent ? userRow(state) : null;
-    const pos = row ? row.pos : (state.previousPos || Math.round(leagueSize * 0.55));
-    const posFactor = clamp(1.3 - (pos - 1) / Math.max(1, leagueSize - 1) * 0.65, 0.68, 1.3);
-    const ratingFactor = clamp((base - 48) / 26, 0.45, 1.65);
-    const results = stats.played ? (stats.wins * 3 + stats.draws) / Math.max(1, stats.played * 3) : 0.5;
-    const formFactor = clamp(0.75 + results * 0.55, 0.75, 1.3);
-    const clubScale = ratingFactor * posFactor * formFactor;
-    const rng = D.makeRng(((state.season || 2026) * 104729 + base * 131 + pos * 17) >>> 0);
+    const annualWages = Math.max(1, Number(wageBill(state)) || 0) * 52;
+    const today = todayISO(state);
+    const seasonEnd = (Number(state.season) + 1) + '-06-30';
+    const daysToEnd = Math.max(1, daysBetween(today, seasonEnd));
 
     const activeSlots = new Set(Object.keys(state.sponsors || {}).filter(slotId => state.sponsors[slotId]));
     const existingSlots = new Set((state.sponsorOffers || []).map(o => o.slot).filter(Boolean));
@@ -1493,52 +1503,71 @@
       ...Object.values(state.sponsors || {}).filter(Boolean).map(s => s.code),
       ...(state.sponsorOffers || []).map(o => o.code)
     ]);
-    const openSlots = sponsorSlots().filter(slot => !activeSlots.has(slot.id) && !existingSlots.has(slot.id));
+    let openSlots = sponsorSlots().filter(slot => !activeSlots.has(slot.id) && !existingSlots.has(slot.id));
+    if (onlySlot) openSlots = openSlots.filter(slot => slot.id === onlySlot);
+    else openSlots = openSlots.slice(0, 1);
     if (!openSlots.length) return state.sponsorOffers || [];
 
-    const shuffled = openSlots.slice();
-    for (let i = shuffled.length - 1; i > 0; i -= 1) {
-      const j = Math.floor(rng() * (i + 1));
-      const t = shuffled[i]; shuffled[i] = shuffled[j]; shuffled[j] = t;
-    }
-    /* Une offre pour chaque emplacement encore libre : jusqu'à 8 propositions. */
-    const chosen = shuffled;
-
     const offers = (state.sponsorOffers || []).slice();
-    chosen.forEach((slot, index) => {
-      const slotRng = D.makeRng(((state.season || 2026) * 8191 + base * 97 + slot.id.charCodeAt(0) * 31 + index * 13) >>> 0);
-      let pool = catalog.filter(brand => !usedBrands.has(brand.code));
-      if (slot.sectors && slot.sectors.length) {
-        const fit = pool.filter(brand => slot.sectors.includes(brand.sector));
-        if (fit.length) pool = fit;
+    openSlots.forEach((slot, index) => {
+      const slotRng = D.makeRng(((state.season || 2026) * 8191 + (club ? club.rating : 70) * 97 + slot.id.charCodeAt(0) * 31 + index * 13) >>> 0);
+      const slotPct = 0.10 * (Number(slot.weight) || 1);
+      const base = annualWages * slotPct;
+      const duration = 2 + Math.floor(slotRng() * 3);
+      for (let payType = 0; payType < 3; payType += 1) {
+        let pool = catalog.filter(brand => !usedBrands.has(brand.code));
+        if (slot.sectors && slot.sectors.length) {
+          const fit = pool.filter(brand => slot.sectors.includes(brand.sector));
+          if (fit.length) pool = fit;
+        }
+        if (!pool.length) pool = catalog.filter(brand => !usedBrands.has(brand.code));
+        if (!pool.length) pool = catalog.slice();
+        const brand = pool[Math.floor(slotRng() * pool.length)];
+        usedBrands.add(brand.code);
+        let value = base * [0.75, 1.0, 1.25][payType] * [1.0, 1.1, 1.2][duration - 2];
+        if (payType === 0) value *= (daysToEnd + 365 * (duration - 1)) / 365;
+        value = Math.max(50000, Math.round(value / 10000) * 10000);
+        offers.push({
+          id: 'sp-' + brand.code + '-' + (state.season || 2026) + '-' + slot.id + '-' + payType,
+          code: brand.code,
+          name: brand.name,
+          sector: brand.sector,
+          tagline: brand.tagline,
+          c1: brand.c1,
+          c2: brand.c2,
+          logo: brand.logo,
+          slot: slot.id,
+          payType,
+          value,
+          signing: payType === 2 ? 0 : value,
+          monthly: payType === 2 ? Math.round(value / 12) : 0,
+          match: 0,
+          years: duration,
+          duration,
+          desc: brand.sector + ' · ' + brand.tagline,
+          season: state.season
+        });
       }
-      if (!pool.length) pool = catalog.filter(brand => !usedBrands.has(brand.code));
-      if (!pool.length) return;
-      const brand = pool[Math.floor(slotRng() * pool.length)];
-      usedBrands.add(brand.code);
-      const variance = 0.85 + slotRng() * 0.35;
-      const weight = slot.weight || 1;
-      const signing = Math.max(70000, Math.round((160000 + base * 22000) * clubScale * weight * variance / 10000) * 10000);
-      const match = slot.matchFactor ? Math.max(5000, Math.round((28000 + base * 2400) * clubScale * weight * slot.matchFactor * variance / 1000) * 1000) : 0;
-      const years = 1 + Math.floor(slotRng() * 3);
-      offers.push({
-        id: 'sp-' + brand.code + '-' + (state.season || 2026) + '-' + slot.id,
-        code: brand.code,
-        name: brand.name,
-        sector: brand.sector,
-        tagline: brand.tagline,
-        c1: brand.c1,
-        c2: brand.c2,
-        logo: brand.logo,
-        slot: slot.id,
-        signing,
-        match,
-        years,
-        desc: brand.sector + ' · ' + brand.tagline,
-        season: state.season
-      });
     });
-    return offers.sort((a, b) => b.signing - a.signing);
+    return offers.sort((a, b) => b.value - a.value);
+  }
+
+  /* Comme FootLord : le manager démarche un emplacement précis et reçoit
+     trois propositions (immédiat, annuel, mensuel). */
+  function requestSponsorOffers(state, slotId) {
+    ensureSponsorState(state);
+    const slot = sponsorSlot(slotId);
+    if (!slot || slot.id !== slotId) return { error: 'Emplacement inconnu.' };
+    if ((state.sponsors || {})[slotId]) return { error: 'Cet emplacement est déjà pourvu.' };
+    if ((state.sponsorOffers || []).some(o => o.slot === slotId)) {
+      return { error: 'Des offres sont déjà en messagerie pour cet emplacement.' };
+    }
+    const known = new Set((state.sponsorOffers || []).map(o => o.id));
+    state.sponsorOffers = generateSponsorOffers(state, slotId);
+    const added = (state.sponsorOffers || []).filter(o => !known.has(o.id));
+    syncSponsorMail(state);
+    state.updatedAt = Date.now();
+    return { ok: true, slot, offers: added };
   }
   function hashClubId(id) {
     let h = 2166136261;
@@ -1580,11 +1609,13 @@
       if (m.status === 'pending' && !offer) { m.status = 'expired'; return; }
       if (!offer) return;
       const slot = sponsorSlot(offer.slot);
-      const years = m.years || offer.years || 1;
+      const years = m.years || offer.years || 2;
       m.slot = slot.id;
       m.years = years;
       m.signing = offer.signing;
       m.match = offer.match;
+      m.payType = offer.payType;
+      m.value = offer.value;
       if (m.status === 'pending') {
         m.subject = sponsorMailSubject(m.from, slot, years);
         m.body = sponsorMailBody(club ? club.name : 'votre club', slot, offer);
@@ -1610,7 +1641,9 @@
         logo: offer.logo,
         years,
         signing: offer.signing,
-        match: offer.match
+        match: offer.match,
+        payType: offer.payType,
+        value: offer.value
       });
       known.add(offer.id);
     });
@@ -1677,15 +1710,30 @@
     const slot = sponsorSlot(offer.slot);
     if (state.sponsors[slot.id]) return { error: 'Cet emplacement est déjà pourvu par ' + state.sponsors[slot.id].name + '.' };
     const years = offer.years || 2;
-    const signed = Object.assign({}, offer, { slot: slot.id, signedSeason: state.season, until: state.season + years });
+    const legacy = offer.payType == null;
+    const payType = legacy ? null : (Number(offer.payType) || 0);
+    const value = Number(legacy ? offer.signing : offer.value) || 0;
+    const signed = Object.assign({}, offer, {
+      slot: slot.id,
+      signedSeason: state.season,
+      paidSeason: payType === 1 ? state.season : null,
+      until: state.season + years
+    });
     state.sponsors[slot.id] = signed;
     state.sponsor = state.sponsors.main || null;
     state.clubSponsors = state.clubSponsors || {};
     const main = state.sponsors.main;
     state.clubSponsors[state.clubId] = main ? main.code : (Object.values(state.sponsors).filter(Boolean)[0] || {}).code || null;
-    state.budget += offer.signing;
-    addTx(state, 'Sponsor ' + slot.short + ' · ' + offer.name, offer.signing, 'handshake');
-    addNews(state, 'Nouveau sponsor · ' + slot.label, offer.name + ' devient le ' + slot.offerText + ' du club pour ' + years + ' saison' + (years > 1 ? 's' : '') + '. Prime de signature : ' + D.money(offer.signing) + (offer.match ? ', revenu par match : ' + D.money(offer.match) : '') + '.', 'good');
+    const immediate = legacy ? value : (payType === 2 ? 0 : value);
+    if (immediate) {
+      state.budget += immediate;
+      addTx(state, 'Sponsor ' + slot.short + ' · ' + offer.name, immediate, 'handshake');
+    }
+    addNews(state, 'Nouveau sponsor · ' + slot.label,
+      offer.name + ' devient le ' + slot.offerText + ' du club pour ' + years + ' saison' + (years > 1 ? 's' : '') +
+      '. ' + (legacy
+        ? 'Prime de signature : ' + D.money(value) + (offer.match ? ', revenu par match : ' + D.money(offer.match) : '')
+        : sponsorPayLabel(payType) + ' : ' + (payType === 2 ? D.money(Math.round(value / 12)) + ' par mois' : payType === 1 ? D.money(value) + ' par saison' : D.money(value))) + '.', 'good');
     (state.mail || []).forEach(m => {
       if (m.fromType !== 'sponsor') return;
       if (m.offerId === offerId) { m.status = 'accepted'; m.slot = slot.id; m.until = signed.until; }
@@ -1925,17 +1973,9 @@
         expired += 1;
       }
     });
-    /* Comme FootLord : le calendrier signale seulement qu'une offre est
-       arrivée. Les détails (club, joueur, montant) se découvrent en ouvrant
-       l'offre dans l'onglet Transferts. */
-    if (arrived > 0) {
-      addNews(state, arrived > 1 ? arrived + ' offres reçues' : 'Offre reçue',
-        'Un club s\'intéresse à l\'un de vos joueurs. Ouvrez l\'onglet Transferts pour découvrir l\'offre.', 'info');
-    }
-    if (expired > 0) {
-      addNews(state, expired > 1 ? expired + ' offres expirées' : 'Offre expirée',
-        'Vous n\'avez pas répondu à temps. L\'offre est retirée.', 'info');
-    }
+    /* Les offres arrivent directement dans la messagerie avec le joueur,
+       le club acheteur et les boutons d'action. Pas d'annonce générique. */
+    if (state.offers.length > 60) state.offers = state.offers.slice(-60);
     state.offers = state.offers.filter(o => o.status === 'pending' || daysBetween(o.date, today) < 30);
   }
 
@@ -2930,6 +2970,13 @@
       state.budget -= staffWages;
       addTx(state, 'Salaires du staff · ' + monthKey, -staffWages, 'users');
     }
+    const monthlySponsors = Object.values(state.sponsors || {}).filter(Boolean)
+      .filter(s => Number(s.payType) === 2 && (!s.until || Number(s.until) >= Number(state.season)))
+      .reduce((sum, s) => sum + Math.round((Number(s.value) || 0) / 12), 0);
+    if (monthlySponsors > 0) {
+      state.budget += monthlySponsors;
+      addTx(state, 'Sponsors · ' + monthKey, monthlySponsors, 'handshake');
+    }
     const loan = ensureBankLoan(state);
     if (loan) {
       const remaining = loanRemaining(loan);
@@ -3569,15 +3616,26 @@
     ensureSponsorState(state);
     Object.keys(state.sponsors).forEach(slotId => {
       const sponsor = state.sponsors[slotId];
-      if (!sponsor || !sponsor.until || sponsor.until > state.season) return;
+      if (!sponsor) return;
       const slot = sponsorSlot(slotId);
-      addNews(state, 'Fin de contrat sponsor', sponsor.name + ' arrive au terme de son contrat (' + slot.label + '). La direction cherche un nouveau partenaire.', 'info');
-      delete state.sponsors[slotId];
+      if (!sponsor.until || sponsor.until < state.season) {
+        addNews(state, 'Fin de contrat sponsor', sponsor.name + ' arrive au terme de son contrat (' + slot.label + '). La direction cherche un nouveau partenaire.', 'info');
+        delete state.sponsors[slotId];
+        return;
+      }
+      if (Number(sponsor.payType) === 1) {
+        const amount = Number(sponsor.value) || 0;
+        if (amount > 0) {
+          state.budget += amount;
+          addTx(state, 'Sponsor ' + slot.short + ' · ' + sponsor.name, amount, 'handshake');
+          sponsor.paidSeason = state.season;
+        }
+      }
     });
     state.sponsor = state.sponsors.main || null;
     state.sponsorOffers = [];
     state.sponsorCycle = state.season;
-    state.sponsorOfferVersion = 2;
+    state.sponsorOfferVersion = 3;
     state.sponsorOffers = generateSponsorOffers(state);
     generateClubSponsors(state);
     syncSponsorMail(state);
@@ -3975,14 +4033,9 @@
         break;
       }
     }
-    if (moves > 0) {
-      addNews(state, 'Marché des clubs IA',
-        moves + ' transfert' + (moves > 1 ? 's' : '') + ' entre clubs pendant la fenêtre de transferts.', 'info');
-    }
-    if (loans > 0) {
-      addNews(state, 'Prêts entre clubs IA',
-        loans + ' prêt' + (loans > 1 ? 's' : '') + ' entre clubs pendant la fenêtre de transferts.', 'info');
-    }
+    /* Les mouvements des clubs IA restent internes : le joueur ne voit
+       que ce qui concerne son club (offres reçues, départs, arrivées). */
+    state.updatedAt = Date.now();
     return moves + loans;
   }
 
@@ -4671,21 +4724,18 @@
       const hadOffers = !!(s.sponsorOffers && s.sponsorOffers.length);
       const hadCycle = s.sponsorCycle != null;
       ensureSponsorState(s);
-      if (hadOffers && s.sponsorOfferVersion !== 2) {
-        /* Sauvegardes existantes : compléter la boîte avec une offre pour
-           chaque emplacement encore libre (une seule fois). */
-        s.sponsorOffers = generateSponsorOffers(s);
-      }
-      s.sponsorOfferVersion = 2;
-      if (!hadOffers && !hadCycle) {
-        s.sponsorOffers = generateSponsorOffers(s);
+      if (s.sponsorOfferVersion !== 3) {
+        /* Refonte FootLord : les anciennes offres (une par emplacement)
+           sont remplacées par 3 propositions pour le premier emplacement
+           libre. Une démarche par emplacement se fait depuis Finances. */
+        s.sponsorOffers = [];
+        s.mail = (s.mail || []).filter(m => m.fromType !== 'sponsor');
+        s.sponsorOfferVersion = 3;
         s.sponsorCycle = s.season;
-      } else if (hadOffers && (!s.sponsorOffers.length || !s.sponsorOffers[0].logo || !s.sponsorOffers[0].years)) {
         s.sponsorOffers = generateSponsorOffers(s);
-        s.sponsorCycle = s.season;
-      } else if (!hadOffers && hadCycle && s.sponsorCycle !== s.season) {
-        s.sponsorOffers = generateSponsorOffers(s);
-        s.sponsorCycle = s.season;
+        syncSponsorMail(s);
+      } else if (!Array.isArray(s.sponsorOffers)) {
+        s.sponsorOffers = [];
       }
       if (!s.clubSponsors) s.clubSponsors = {};
       generateClubSponsors(s);
@@ -8010,7 +8060,7 @@
     state.sponsor = null;
     state.sponsorOffers = [];
     state.sponsorCycle = state.season;
-    state.sponsorOfferVersion = 2;
+    state.sponsorOfferVersion = 3;
     state.sponsorOffers = generateSponsorOffers(state);
     generateClubSponsors(state);
     syncSponsorMail(state);
@@ -8230,7 +8280,7 @@
     CLUB_CONTINENTALS, clubContinentalMetaFor, clubContinentalUserTie, playClubContinental, continentalGroupRows, continentalGroupOfUser,
     playerById, squadOf, academyPlayers, promoteAcademy, releaseAcademy, clubOf, lineupPlayers, autoLineup, formationOf,
     pickCaptain, autoBench, recordSubstitutes,
-    generateSponsorOffers, generateClubSponsors, ensureSponsorState, sponsorSlots, sponsorSlot, sponsorMatchIncome, syncSponsorMail, rejectSponsorOffer, markMailRead, markMailUnread, markAllMailRead, deleteMail, unreadMailCount, signSponsor, setTicketPrice, projectedAttendance, projectedGate, INDIVIDUAL_FOCUS,
+    generateSponsorOffers, sponsorPayLabel, requestSponsorOffers, generateClubSponsors, ensureSponsorState, sponsorSlots, sponsorSlot, sponsorMatchIncome, syncSponsorMail, rejectSponsorOffer, markMailRead, markMailUnread, markAllMailRead, deleteMail, unreadMailCount, signSponsor, setTicketPrice, projectedAttendance, projectedGate, INDIVIDUAL_FOCUS,
     generateIncomingOffers, processOffers, ensureIncomingOffers, acceptIncomingOffer, acceptIncomingLoan, counterIncomingOffer, counterIncomingLoan, rejectIncomingOffer, setPlayerMarketFlag, ensurePlayerMarketFields,
     strengthFor, tableView, userRow, nextFixture, userFixtureForRound, formOf,
     playRound, forfeitRound, simulateMatch, newSeason,
