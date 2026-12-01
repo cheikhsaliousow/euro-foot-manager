@@ -565,6 +565,22 @@ L'intégrité se dégrade sur 5 ans ; il faut réparer.
 - Dons, pack graphique, création de datapack.
 - **Pas de pay-to-win** : pas d'achat de budget, de joueurs ou de victoires.
 
+### Implémentation EFM des finances
+
+- **Droits TV mensuels** : calculés selon la réputation du club, sa position
+  au classement et le niveau du pôle média.
+- **Merchandising mensuel** : calculé selon la réputation et le niveau de la
+  boutique.
+- **Billetterie** : affluence selon le prix, recettes guichet, buvette et
+  maintenance du stade.
+- **Six infrastructures** : stade, entraînement, formation, médical, boutique
+  et média.
+- Les coûts d’amélioration suivent `base × niveau × 1,15^(niveau−1)`.
+- Les revenus mensuels sont versés automatiquement quand le calendrier change
+  de mois, même si le joueur avance de plusieurs semaines.
+- L’écran Finances affiche les revenus TV et merchandising, la billetterie
+  estimée et le détail des dernières opérations.
+
 ---
 
 ## 9. Transferts et IA

@@ -2752,6 +2752,9 @@ let matchLiveHalfTimer = null;
     const attend = E.projectedAttendance(state);
     const gate = E.projectedGate(state);
     const sponsorIncome = E.sponsorMatchIncome(state);
+    const monthlyTv = E.monthlyTvIncome(state);
+    const monthlyMerch = E.monthlyMerchIncome(state);
+    const monthlyIncome = monthlyTv + monthlyMerch;
     const tx = state.transactions.slice(0, 24);
 
     const txRows = tx.length ? tx.map(t => {
@@ -2803,17 +2806,18 @@ let matchLiveHalfTimer = null;
       '<p class="mt-2 text-[8.5px] text-slate-400">Un prix trop élevé fait baisser la fréquentation. Prix de référence : ' + club.ticket + ' €.</p></div></div>';
 
     $('#view-finances').innerHTML =
-      '<div class="grid grid-cols-2 xl:grid-cols-4 gap-2.5 mb-4">' +
+      '<div class="grid grid-cols-2 xl:grid-cols-5 gap-2.5 mb-4">' +
         financeTile('Budget disponible', money(state.budget), 'Trésorerie du club', 'wallet', 'emerald') +
         financeTile('Masse salariale', money(wages), 'sur ' + money(wageBudget) + ' autorisés', 'users', 'amber') +
         financeTile('Valeur de l\'effectif', money(value), squad.length + ' joueurs sous contrat', 'trending-up', 'blue') +
+        financeTile('Revenus mensuels', money(monthlyIncome), 'TV + merchandising', 'calendar-clock', 'sky') +
         financeTile('Recette domicile', money(gate), attend.toLocaleString('fr-FR') + ' spectateurs', 'ticket', 'violet') +
       '</div>' +
       sponsorSection +
       '<div class="grid grid-cols-1 xl:grid-cols-3 gap-4">' +
         '<div class="xl:col-span-2 panel overflow-hidden"><div class="panel-head"><div><p class="panel-title">Compte de résultat</p><p class="panel-sub">Les dernières opérations du club</p></div><span class="ml-auto chip-stat bg-slate-100 text-slate-600">' + state.transactions.length + ' écritures</span></div><div class="px-4 py-2 max-h-[520px] overflow-y-auto">' + txRows + '</div></div>' +
         '<div class="space-y-4">' +
-          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Budget transferts</p></div></div><div class="p-4"><p class="text-[26px] font-bold text-slate-900 leading-none">' + money(state.budget) + '</p><p class="text-[9.5px] text-slate-500 mt-1">Disponible immédiatement</p><div class="mt-3">' + bar(Math.min(100, state.budget / 20000000 * 100), 'bar--emerald') + '</div><div class="mt-3 space-y-1.5 text-[9.5px] text-slate-500"><div class="flex justify-between"><span>Salaires / semaine</span><span class="font-semibold text-slate-800">' + money(wages) + ' / ' + money(wageBudget) + '</span></div><div class="flex justify-between"><span>Sponsors / match</span><span class="font-semibold text-emerald-600">+' + money(105000 + club.rating * 2600 + sponsorIncome) + '</span></div><div class="flex justify-between"><span>Billetterie / match</span><span class="font-semibold text-emerald-600">+' + money(gate) + '</span></div></div></div></div>' +
+          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Budget transferts</p></div></div><div class="p-4"><p class="text-[26px] font-bold text-slate-900 leading-none">' + money(state.budget) + '</p><p class="text-[9.5px] text-slate-500 mt-1">Disponible immédiatement</p><div class="mt-3">' + bar(Math.min(100, state.budget / 20000000 * 100), 'bar--emerald') + '</div><div class="mt-3 space-y-1.5 text-[9.5px] text-slate-500"><div class="flex justify-between"><span>Salaires / semaine</span><span class="font-semibold text-slate-800">' + money(wages) + ' / ' + money(wageBudget) + '</span></div><div class="flex justify-between"><span>Sponsors / match</span><span class="font-semibold text-emerald-600">+' + money(105000 + club.rating * 2600 + sponsorIncome) + '</span></div><div class="flex justify-between"><span>Billetterie / match</span><span class="font-semibold text-emerald-600">+' + money(gate) + '</span></div><div class="flex justify-between"><span>Droits TV / mois</span><span class="font-semibold text-emerald-600">+' + money(monthlyTv) + '</span></div><div class="flex justify-between"><span>Merchandising / mois</span><span class="font-semibold text-emerald-600">+' + money(monthlyMerch) + '</span></div></div></div></div>' +
           ticketPanel +
           '<div class="panel p-4"><div class="flex items-center gap-2"><i data-lucide="info" class="w-4 h-4 text-slate-400"></i><p class="text-[10px] font-semibold text-slate-700">Comment gagner de l\'argent ?</p></div><p class="text-[9.5px] text-slate-500 mt-1.5 leading-relaxed">Les matchs à domicile rapportent la billetterie. Les sponsors versent une somme à chaque journée. Vendez des joueurs ou montez au classement pour décrocher de grosses primes de fin de saison.</p></div>' +
         '</div>' +
@@ -2821,7 +2825,7 @@ let matchLiveHalfTimer = null;
   }
 
   function financeTile(label, value, sub, icon, color) {
-    const colors = { emerald: 'text-emerald-700 bg-emerald-50', amber: 'text-amber-700 bg-amber-50', blue: 'text-blue-700 bg-blue-50', violet: 'text-violet-700 bg-violet-50' };
+    const colors = { emerald: 'text-emerald-700 bg-emerald-50', amber: 'text-amber-700 bg-amber-50', blue: 'text-blue-700 bg-blue-50', violet: 'text-violet-700 bg-violet-50', sky: 'text-sky-700 bg-sky-50' };
     return '<div class="panel p-3.5"><div class="flex items-start gap-2.5"><span class="w-8 h-8 rounded-lg grid place-items-center ' + colors[color] + '"><i data-lucide="' + icon + '" class="w-4 h-4"></i></span><div class="min-w-0"><p class="text-[8.5px] font-semibold uppercase tracking-wider text-slate-500">' + label + '</p><p class="text-[15px] font-bold text-slate-900 mt-0.5 tabular-nums truncate">' + value + '</p><p class="text-[8.5px] text-slate-400 mt-0.5">' + sub + '</p></div></div></div>';
   }
 

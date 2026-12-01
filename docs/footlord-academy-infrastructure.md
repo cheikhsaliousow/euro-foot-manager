@@ -81,7 +81,7 @@ GKP), avec un plafond de 50 jours cumulés par mise à jour.
 EFM reste volontairement plus simple, pour être lisible sur mobile et ne pas
 punir le joueur avec 22 écrans.
 
-### Quatre infrastructures
+### Six infrastructures
 
 | Installation | Niveaux | Effet |
 |---|---:|---|
@@ -89,11 +89,13 @@ punir le joueur avec 22 écrans.
 | Centre d’entraînement | 1 → 6 | +10 % de progression par niveau |
 | Centre de formation | 1 → 6 | +8 % de qualité des jeunes par niveau |
 | Centre médical | 1 → 4 | −5 % de risque de blessure par niveau |
+| Boutique du club | 1 → 6 | +12 % de merchandising par niveau |
+| Pôle média | 1 → 6 | +10 % de droits TV par niveau |
 
-Les coûts restent progressifs :
+Les coûts suivent une progression exponentielle proche de FootLord :
 
 ```text
-coût = base × niveau actuel
+coût = base × niveau × 1,15^(niveau − 1)
 ```
 
 avec :
@@ -103,11 +105,14 @@ Stade              2,5 M€
 Entraînement       1,5 M€
 Formation          1,2 M€
 Médical            1,0 M€
+Boutique           0,9 M€
+Média              1,2 M€
 ```
 
-Le stade augmente réellement la capacité utilisée pour l’affluence et la
-billetterie. Le centre médical réduit les blessures et accélère la
-récupération. L’entraînement et la formation agissent sur la progression.
+Le stade augmente la capacité utilisée pour l’affluence et la billetterie.
+Le centre médical réduit les blessures. L’entraînement et la formation
+agissent sur la progression. La boutique et le pôle média augmentent les
+revenus mensuels de merchandising et de droits TV.
 
 ### Académie
 

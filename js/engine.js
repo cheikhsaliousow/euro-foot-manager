@@ -133,7 +133,7 @@
       offers: [],
       settings: { autoSubs: false },
       training: { focus: 'attaque', intensity: 'normal', usedRound: -1, sessions: 0, plans: {} },
-      facilities: { stade: 1, entrainement: 1, formation: 1, medical: 1 },
+      facilities: { stade: 1, entrainement: 1, formation: 1, medical: 1, boutique: 1, media: 1 },
       market: [],
       news: [],
       transactions: [],
@@ -192,6 +192,7 @@
     state.calendar = buildSeasonCalendar(state, state.season, state.rounds);
     ensurePlayerMarketFields(state);
     state.__lastOfferTick = state.date;
+    state.__lastFinanceMonth = state.date.slice(0, 7);
     processOffers(state);
 
     addNews(state, 'Bienvenue sur le banc !',
@@ -1207,7 +1208,9 @@
     const club = clubOf(state);
     if (!club) return 0;
     const price = state.ticketPrice || club.ticket || 20;
-    return Math.round(projectedAttendance(state) * price * 0.55);
+    const attendance = projectedAttendance(state);
+    const capacity = stadiumCapacity(state, club);
+    return Math.round(attendance * price + attendance * 2.5 - capacity * 12);
   }
 
   /* ── Offres entrantes pour les joueurs du club ───────────── */
@@ -2283,11 +2286,58 @@
     ensureLineup(state);
   }
 
+  function leaguePositionFactor(state, club) {
+    const leagueSize = (D.CLUBS && D.CLUBS.length) || 20;
+    const row = userRow(state);
+    const pos = row ? row.pos : (state.previousPos || Math.round(leagueSize * 0.55));
+    return clamp(1.25 - (pos - 1) / Math.max(1, leagueSize - 1) * 0.5, 0.75, 1.25);
+  }
+
+  function monthlyTvIncome(state) {
+    const club = clubOf(state);
+    if (!club) return 0;
+    const media = Math.max(1, Number(state.facilities && state.facilities.media) || 1);
+    const base = 80000 + Math.pow(Math.max(0, club.rating - 40), 2) * 220;
+    return Math.round(base * leaguePositionFactor(state, club) * (1 + 0.10 * (media - 1)) / 1000) * 1000;
+  }
+
+  function monthlyMerchIncome(state) {
+    const club = clubOf(state);
+    if (!club) return 0;
+    const boutique = Math.max(1, Number(state.facilities && state.facilities.boutique) || 1);
+    const base = 20000 + Math.pow(Math.max(0, club.rating - 45), 2) * 260;
+    return Math.round(base * leaguePositionFactor(state, club) * (1 + 0.12 * (boutique - 1)) / 1000) * 1000;
+  }
+
+  function addMonthKey(key) {
+    const year = Number(String(key).slice(0, 4));
+    const month = Number(String(key).slice(5, 7));
+    const nextYear = month >= 12 ? year + 1 : year;
+    const nextMonth = month >= 12 ? 1 : month + 1;
+    return nextYear + '-' + String(nextMonth).padStart(2, '0');
+  }
+
+  function applyMonthlyFinances(state, monthKey) {
+    const tv = monthlyTvIncome(state);
+    const merch = monthlyMerchIncome(state);
+    if (tv) {
+      state.budget += tv;
+      addTx(state, 'Droits TV · ' + monthKey, tv, 'tv');
+    }
+    if (merch) {
+      state.budget += merch;
+      addTx(state, 'Merchandising · ' + monthKey, merch, 'shopping-bag');
+    }
+    state.updatedAt = Date.now();
+    return { tv, merch, total: tv + merch };
+  }
+
   function applyFinances(state, userHome) {
     const club = clubOf(state);
     const attendance = userHome ? projectedAttendance(state) : 0;
     const price = state.ticketPrice || club.ticket;
-    const gate = userHome ? Math.round(attendance * price * 0.55) : 0;
+    const capacity = stadiumCapacity(state, club);
+    const gate = userHome ? Math.round(attendance * price + attendance * 2.5 - capacity * 12) : 0;
     const sponsor = Math.round(105000 + club.rating * 2600) + sponsorMatchIncome(state);
     const wages = wageBill(state);
     const other = 28000;
@@ -2896,6 +2946,7 @@
     state.offers = [];
     ensurePlayerMarketFields(state);
     state.__lastOfferTick = state.date;
+    state.__lastFinanceMonth = state.date.slice(0, 7);
     processOffers(state);
     finishBackgroundCups(state);
     state.cups = createAllCups(state);
@@ -3832,12 +3883,21 @@
     medical: {
       label: 'Centre médical', icon: 'heart-pulse', base: 1000000, max: 4,
       desc: 'Réduit les blessures et accélère la récupération.'
+    },
+    boutique: {
+      label: 'Boutique du club', icon: 'shopping-bag', base: 900000, max: 6,
+      desc: 'Développe les revenus de merchandising chaque mois.'
+    },
+    media: {
+      label: 'Pôle média', icon: 'radio', base: 1200000, max: 6,
+      desc: 'Augmente les droits TV et la visibilité du club.'
     }
   };
   function facilityCost(state, key) {
     const f = FACILITIES[key];
     if (!f) return 0;
-    return f.base * Math.max(1, Number(state.facilities[key]) || 1);
+    const level = Math.max(1, Number(state.facilities[key]) || 1);
+    return Math.round(f.base * level * Math.pow(1.15, level - 1) / 10000) * 10000;
   }
   function facilityEffect(state, key) {
     const level = Math.max(1, Number(state.facilities && state.facilities[key]) || 1);
@@ -3852,6 +3912,8 @@
     if (key === 'entrainement') return '+' + (steps * 10) + '% de progression';
     if (key === 'formation') return '+' + (steps * 8) + '% de qualité des jeunes';
     if (key === 'medical') return '-' + (steps * 5) + '% de risque de blessure';
+    if (key === 'boutique') return '+' + (steps * 12) + '% de merchandising';
+    if (key === 'media') return '+' + (steps * 10) + '% de droits TV';
     return '';
   }
   function upgradeFacility(state, key) {
@@ -3981,7 +4043,7 @@
       if (!s.training) s.training = { focus: 'attaque', intensity: 'normal', usedRound: -1, sessions: 0, plans: {} };
       if (!s.training.plans) s.training.plans = {};
       if (!s.facilities) s.facilities = { stade: 1, entrainement: 1, formation: 1, medical: 1 };
-      ['stade', 'entrainement', 'formation', 'medical'].forEach(key => {
+      ['stade', 'entrainement', 'formation', 'medical', 'boutique', 'media'].forEach(key => {
         const max = (FACILITIES[key] && FACILITIES[key].max) || 6;
         s.facilities[key] = clamp(Number(s.facilities[key]) || 1, 1, max);
       });
@@ -6440,6 +6502,14 @@
     const before = state.date;
     state.date = maxISO(before, iso);
     if (!before || before === state.date) return;
+    if (!state.__lastFinanceMonth) state.__lastFinanceMonth = before.slice(0, 7);
+    let financeMonth = state.__lastFinanceMonth;
+    let financeGuard = 0;
+    while (financeMonth < state.date.slice(0, 7) && financeGuard++ < 24) {
+      financeMonth = addMonthKey(financeMonth);
+      applyMonthlyFinances(state, financeMonth);
+    }
+    state.__lastFinanceMonth = financeMonth;
     const cal = ensureCalendar(state);
     cal.windows.forEach(w => {
       if (before < w.open && state.date >= w.open) {
@@ -6764,7 +6834,7 @@
     generateIncomingOffers, processOffers, ensureIncomingOffers, acceptIncomingOffer, acceptIncomingLoan, counterIncomingOffer, counterIncomingLoan, rejectIncomingOffer, setPlayerMarketFlag, ensurePlayerMarketFields,
     strengthFor, tableView, userRow, nextFixture, userFixtureForRound, formOf,
     playRound, forfeitRound, simulateMatch, newSeason,
-    leagueZone, leagueLegend,
+    leagueZone, leagueLegend, monthlyTvIncome, monthlyMerchIncome, applyMonthlyFinances,
     marketList, generateMarket, marketEntryFor,
     transferValueFor, wageDemandFor, wageBill, ensureWageBudget, loanCount, stadiumCapacity, facilityEffect,
     makeTransferOffer, makeLoanOffer, signFreeAgent, renewContract, generateSaleOffers, acceptSaleOffer, processLoans, pendingLoanOptions,
