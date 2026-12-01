@@ -65,7 +65,23 @@ fenêtre **Après-match** :
 - bouton **Continuer** qui revient à l’accueil.
 
 Le MVP est calculé sur les notes officielles du moteur de match. Les buts et
-passes sont comptés depuis les événements, temps additionnel inclus.
+passes sont comptés depuis les événements de type **but**, temps additionnel
+inclus.
+
+### Toutes les compétitions
+
+La même fiche s’ouvre après :
+
+- un match de championnat ;
+- un match amical (onglets Résultats / Classement masqués) ;
+- un tour de coupe nationale ou de coupe de la Ligue ;
+- une journée de Ligue des champions ou de Ligue Europa ;
+- un match continental (CAF, Libertadores, AFC, CONCACAF) ;
+- la Supercoupe UEFA.
+
+Les compétitions à élimination affichent le verdict **Qualifié** ou
+**Éliminé** aux tirs au but le cas échéant. Les statistiques sont calculées
+par le moteur pour chaque match, y compris les rencontres simulées.
 
 ### Forfait
 

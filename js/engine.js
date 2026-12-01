@@ -2529,8 +2529,24 @@
 
     events.sort((a, b) => a.min - b.min || (a.type === 'goal' ? -1 : 1));
 
+    const countSide = (side, type) => events.filter(e => e.side === side && e.type === type).length;
+    const shotsH = Math.max(3, countSide('home', 'goal') + countSide('home', 'save') + countSide('home', 'miss'));
+    const shotsA = Math.max(3, countSide('away', 'goal') + countSide('away', 'save') + countSide('away', 'miss'));
+    const possH = clamp(Math.round(100 * (lambdaH / Math.max(0.01, lambdaH + lambdaA))), 25, 75);
+    const stats = {
+      possH,
+      shotsH,
+      shotsA,
+      onTargetH: Math.min(shotsH, hg + countSide('home', 'save')),
+      onTargetA: Math.min(shotsA, ag + countSide('away', 'save')),
+      xgH: Math.round(lambdaH * 10) / 10,
+      xgA: Math.round(lambdaA * 10) / 10,
+      cornersH: countSide('home', 'corner'),
+      cornersA: countSide('away', 'corner')
+    };
+
     return {
-      hg, ag, events, homeLineup, awayLineup, ratings,
+      hg, ag, events, homeLineup, awayLineup, ratings, stats,
       addedFirst, addedSecond,
       xgH: Math.round(lambdaH * 10) / 10,
       xgA: Math.round(lambdaA * 10) / 10,
@@ -6308,6 +6324,7 @@
         ];
         tie.hg = first.ag + second.hg;
         tie.ag = first.hg + second.ag;
+        tie.lastResult = second;
         if (tie.hg > tie.ag) tie.winner = tie.a;
         else if (tie.ag > tie.hg) tie.winner = tie.b;
         else { tie.winner = Math.random() < 0.5 ? tie.a : tie.b; tie.pens = true; }
@@ -6315,6 +6332,7 @@
         const only = simulateMatch(state, tie.a, tie.b);
         tie.legs = [{ home: tie.a, away: tie.b, hg: only.hg, ag: only.ag }];
         tie.hg = only.hg; tie.ag = only.ag;
+        tie.lastResult = only;
         if (tie.hg > tie.ag) tie.winner = tie.a;
         else if (tie.ag > tie.hg) tie.winner = tie.b;
         else { tie.winner = Math.random() < 0.5 ? tie.a : tie.b; tie.pens = true; }
@@ -6330,7 +6348,7 @@
     if (koKeys[stageBefore]) touchDate(state, cal.europe[kind].ko[koKeys[stageBefore]]);
     const result = {
       meta: { label: k.label },
-      userResult: userTie ? { homeId: userTie.a, awayId: userTie.b, hg: userTie.hg, ag: userTie.ag, winner: userTie.winner, pens: userTie.pens, legs: userTie.legs } : null,
+      userResult: userTie ? { homeId: userTie.a, awayId: userTie.b, hg: userTie.hg, ag: userTie.ag, winner: userTie.winner, pens: userTie.pens, legs: userTie.legs, result: userTie.lastResult } : null,
       comp
     };
     nextCompStage(state, comp);
@@ -6715,7 +6733,8 @@
           if (!userTie && (pair[0] === state.clubId || pair[1] === state.clubId)) {
             userTie = {
               a: pair[0], b: pair[1], hg: res.hg, ag: res.ag,
-              winner: res.hg > res.ag ? pair[0] : res.ag > res.hg ? pair[1] : (Math.random() < 0.5 ? pair[0] : pair[1])
+              winner: res.hg > res.ag ? pair[0] : res.ag > res.hg ? pair[1] : (Math.random() < 0.5 ? pair[0] : pair[1]),
+              result: res
             };
           }
         });
@@ -6743,6 +6762,7 @@
         ];
         tie.hg = first.ag + second.hg;
         tie.ag = first.hg + second.ag;
+        tie.lastResult = second;
         if (tie.hg > tie.ag) tie.winner = tie.a;
         else if (tie.ag > tie.hg) tie.winner = tie.b;
         else { tie.winner = penaltyWinner(tie.a, tie.b); tie.pens = true; }
@@ -6750,6 +6770,7 @@
         const only = simulateMatch(state, tie.a, tie.b);
         tie.legs = [{ home: tie.a, away: tie.b, hg: only.hg, ag: only.ag }];
         tie.hg = only.hg; tie.ag = only.ag;
+        tie.lastResult = only;
         if (tie.hg > tie.ag) tie.winner = tie.a;
         else if (tie.ag > tie.hg) tie.winner = tie.b;
         else { tie.winner = penaltyWinner(tie.a, tie.b); tie.pens = true; }

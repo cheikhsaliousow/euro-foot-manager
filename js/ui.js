@@ -230,7 +230,8 @@ let matchLiveHalfTimer = null;
     if (gameClock) gameClock.textContent = state.seasonOver ? 'Fin' : 'J' + Math.min(state.round + 1, E.roundsOf(state));
     const topRound = document.getElementById('topRound');
     if (topRound) topRound.textContent = state.seasonOver ? 'Saison terminée' : 'Journée ' + Math.min(state.round + 1, E.roundsOf(state)) + ' / ' + E.roundsOf(state);
-    $('#budgetAmount').textContent = money(state.budget);
+    const budgetEl = document.getElementById('budgetAmount');
+    if (budgetEl) budgetEl.textContent = money(state.budget);
     const unread = E.unreadCount(state);
     const badge = $('#news-badge');
     badge.textContent = unread;
@@ -315,7 +316,15 @@ let matchLiveHalfTimer = null;
 
   /* ── Cartes réutilisables ───────────────────────────────── */
   function nextMatchCard(compact) {
-    const fx = E.nextFixture(state);
+    const dueNow = E.dueMatchInfo(state);
+    const leagueFx = E.nextFixture(state);
+    const fx = dueNow && dueNow.home && dueNow.away
+      ? {
+          home: dueNow.home,
+          away: dueNow.away,
+          round: dueNow.kind === 'league' ? (state.round || 0) + 1 : (leagueFx ? leagueFx.round : 0)
+        }
+      : leagueFx;
     if (!fx) {
       if (state.seasonOver) {
         if (state.promotionPending) {
@@ -343,24 +352,34 @@ let matchLiveHalfTimer = null;
       }
       return '<div class="panel p-6 text-center text-[11px] text-slate-500">Aucun match programmé.</div>';
     }
-    const due = E.dueMatchInfo(state);
+    const due = dueNow;
     const home = clubOf(fx.home), away = clubOf(fx.away);
     const isHome = fx.home === state.clubId;
     const opp = isHome ? away : home;
     const myForm = E.formOf(state, state.clubId);
     const oppForm = E.formOf(state, opp.id);
     const row = E.userRow(state);
-    const matchDate = E.ensureCalendar(state).league[fx.round];
+    const matchDate = due && due.date ? due.date : (leagueFx ? E.ensureCalendar(state).league[leagueFx.round] : null);
     const daysTo = matchDate ? E.daysBetween(E.todayISO(state), matchDate) : null;
     const countdown = daysTo == null ? '' : daysTo <= 0 ? 'Aujourd\'hui' : 'J-' + daysTo;
+    const compLine = due
+      ? esc(due.label) + (due.date ? ' · ' + E.fmtDateShort(due.date) : '') + (isHome ? ' · à domicile' : ' · à l\'extérieur')
+      : fmtDateRound(fx.round) + (isHome ? ' · à domicile' : ' · à l\'extérieur');
+    const centerTag = due
+      ? (due.kind === 'league' ? 'J' + ((state.round || 0) + 1)
+        : due.kind === 'friendly' ? 'Amical'
+        : due.kind === 'cup' ? 'Coupe'
+        : due.kind === 'ucl' ? 'LDC'
+        : due.kind === 'uel' ? 'UEL' : 'Match')
+      : 'J' + fx.round;
 
     return '<div class="panel overflow-hidden">' +
-      '<div class="panel-head"><div class="flex items-center gap-2"><i data-lucide="calendar-clock" class="w-4 h-4 text-slate-500"></i><div><p class="panel-title">Prochain match</p><p class="panel-sub">' + fmtDateRound(fx.round) + (isHome ? ' · à domicile' : ' · à l\'extérieur') + '</p></div></div>' +
+      '<div class="panel-head"><div class="flex items-center gap-2"><i data-lucide="calendar-clock" class="w-4 h-4 text-slate-500"></i><div><p class="panel-title">Prochain match</p><p class="panel-sub">' + compLine + '</p></div></div>' +
       '<span class="ml-auto chip-stat bg-slate-100 text-slate-700">' + (countdown ? countdown + ' · ' : '') + (isHome ? 'Vous recevez' : 'Déplacement') + '</span></div>' +
       '<div class="p-4 md:p-5">' +
         '<div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2">' +
           '<div class="flex flex-col items-center gap-1.5 text-center">' + crest(home, 'lg') + '<p class="text-[12px] font-semibold text-slate-900 leading-tight">' + esc(home.name) + '</p><p class="text-[9px] text-slate-500">' + esc(home.stadiumName) + '</p><div class="flex gap-1">' + formPills(E.formOf(state, home.id), 5) + '</div></div>' +
-          '<div class="text-center px-1"><p class="text-[9px] font-bold uppercase tracking-widest text-slate-400">vs</p><p class="mt-1 text-[11px] font-semibold text-slate-700 tabular-nums">J' + fx.round + '</p></div>' +
+          '<div class="text-center px-1"><p class="text-[9px] font-bold uppercase tracking-widest text-slate-400">vs</p><p class="mt-1 text-[11px] font-semibold text-slate-700 tabular-nums">' + esc(centerTag) + '</p></div>' +
           '<div class="flex flex-col items-center gap-1.5 text-center">' + crest(away, 'lg') + '<p class="text-[12px] font-semibold text-slate-900 leading-tight">' + esc(away.name) + '</p><p class="text-[9px] text-slate-500">' + esc(away.stadiumName) + '</p><div class="flex gap-1">' + formPills(E.formOf(state, away.id), 5) + '</div></div>' +
         '</div>' +
         '<div class="mt-4 grid grid-cols-3 gap-2 text-center">' +
@@ -420,6 +439,13 @@ let matchLiveHalfTimer = null;
     const todayIso = E.todayISO(state);
     const dueHome = E.dueMatchInfo(state);
 
+    const heroStat = (label, value, sub, tone) =>
+      '<div class="hero-stat"><p class="hero-stat__label">' + label + '</p><p class="hero-stat__value ' + (tone || '') + '">' + value + '</p><p class="hero-stat__sub">' + sub + '</p></div>';
+    const posTone = row.pos <= (objective ? objective.target : 6) ? 'text-emerald-600' : row.pos <= (objective ? objective.target : 6) + 5 ? 'text-amber-600' : 'text-rose-600';
+    const budgetTone = state.budget < 0 ? 'text-rose-600' : state.budget < 5000000 ? 'text-amber-600' : 'text-emerald-600';
+    const moraleTone = state.morale >= 70 ? 'text-emerald-600' : state.morale >= 45 ? 'text-amber-600' : 'text-rose-600';
+    const boardTone = state.board >= 60 ? 'text-emerald-600' : state.board >= 45 ? 'text-amber-600' : 'text-rose-600';
+
     const hero =
       '<div class="hero p-4 md:p-5 mb-4 fade-up">' +
         '<div class="hero-top">' +
@@ -436,21 +462,12 @@ let matchLiveHalfTimer = null;
           '</div>' +
         '</div>' +
         '<div class="hero-stats">' +
-          heroStat('Classement', ord(row.pos), ptsLabel(row.pts)) +
-          heroStat('Budget', money(state.budget), 'disponible') +
-          heroStat('Moral', state.morale + ' %', state.morale >= 70 ? 'Vestiaire soudé' : state.morale >= 45 ? 'Sous tension' : 'Crise') +
-          heroStat('Conseil', state.board + ' %', 'confiance') +
+          heroStat('Classement', ord(row.pos), ptsLabel(row.pts), posTone) +
+          heroStat('Budget', money(state.budget), 'disponible', budgetTone) +
+          heroStat('Moral', state.morale + ' %', state.morale >= 70 ? 'Vestiaire soudé' : state.morale >= 45 ? 'Sous tension' : 'Crise', moraleTone) +
+          heroStat('Conseil', state.board + ' %', 'confiance', boardTone) +
         '</div>' +
       '</div>';
-
-    const dueBanner = dueHome && dueHome.kind !== 'league'
-      ? '<div class="panel mb-4 border-2 border-amber-300"><div class="flex flex-wrap items-center gap-3 p-3">' +
-          '<span class="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 grid place-items-center flex-none"><i data-lucide="trophy" class="w-4 h-4"></i></span>' +
-          '<div class="min-w-0 flex-1"><p class="text-[8px] font-bold uppercase tracking-[.14em] text-amber-700">Match à jouer</p><p class="text-[11.5px] font-bold text-slate-900">' + esc(dueHome.label) + '</p>' +
-          '<p class="text-[9px] text-slate-500">' + esc((clubOf(dueHome.home) || {}).name || '?') + ' vs ' + esc((clubOf(dueHome.away) || {}).name || '?') + (dueHome.date ? ' · ' + E.fmtDateShort(dueHome.date) : '') + '</p></div>' +
-          '<button type="button" data-action="play-due-match" class="rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-2 text-[9.5px] font-bold text-white">' + esc(dueHome.short) + '</button>' +
-        '</div></div>'
-      : '';
 
     const career = E.managerContractInfo(state);
     const unemployed = career && career.status !== 'active';
@@ -485,12 +502,6 @@ let matchLiveHalfTimer = null;
       '<div class="panel"><div class="panel-head"><div><p class="panel-title">Derniers résultats</p><p class="panel-sub">Vos cinq dernières rencontres</p></div><span class="ml-auto chip-stat bg-slate-100 text-slate-600">' + state.stats.wins + 'V · ' + state.stats.draws + 'N · ' + state.stats.losses + 'D</span></div>' +
         '<div class="px-4 py-2">' + userResults(5) + '</div></div>';
 
-    const left =
-      '<div class="md:col-span-2 space-y-4">' +
-        nextMatchCard() +
-        resultsPanel +
-      '</div>';
-
     const mercatoHome = E.mercatoInfo(state);
     const nextWindow = mercatoHome.open ? mercatoHome.closeDate : mercatoHome.openDate;
     const statTile = (label, value, tone) => '<div class="rounded-md bg-slate-50 py-1.5"><p class="text-[7px] font-bold uppercase tracking-wider text-slate-400">' + label + '</p><p class="text-[11px] font-bold ' + (tone || 'text-slate-900') + '">' + value + '</p></div>';
@@ -512,6 +523,25 @@ let matchLiveHalfTimer = null;
               : 'Statut : ' + (career ? career.status === 'active' ? 'en poste' : career.status : 'en poste')) + '</p>' +
         '</div></div>';
 
+    const bilanPanel =
+      '<div class="panel"><div class="panel-head"><div><p class="panel-title">Bilan</p><p class="panel-sub">Saison en cours</p></div>' +
+        '<span class="ml-auto chip-stat bg-slate-100 text-slate-600">' + state.stats.played + ' match' + (state.stats.played > 1 ? 's' : '') + '</span></div>' +
+        '<div class="grid grid-cols-3 gap-1.5 p-3 text-center">' +
+          statTile('V', state.stats.wins, 'text-emerald-600') +
+          statTile('N', state.stats.draws, 'text-slate-900') +
+          statTile('D', state.stats.losses, 'text-rose-600') +
+          statTile('BP', state.stats.gf, 'text-slate-900') +
+          statTile('BC', state.stats.ga, 'text-slate-900') +
+          statTile('Diff', (diff > 0 ? '+' : '') + diff, diff > 0 ? 'text-emerald-600' : diff < 0 ? 'text-rose-600' : 'text-slate-900') +
+        '</div></div>';
+
+    const left =
+      '<div class="md:col-span-2 space-y-4">' +
+        nextMatchCard() +
+        resultsPanel +
+        '<div class="grid grid-cols-1 md:grid-cols-2 gap-4">' + careerCard + bilanPanel + '</div>' +
+      '</div>';
+
     const right =
       '<div class="space-y-4">' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Classement</p><p class="panel-sub">Top 6 · ' + E.roundsOf(state) + ' journées</p></div><button type="button" data-action="nav" data-view="classement" class="ml-auto text-[10px] font-semibold text-slate-500 hover:text-slate-900">Tout voir</button></div><div class="px-3 py-2">' + miniTable() + '</div></div>' +
@@ -521,14 +551,9 @@ let matchLiveHalfTimer = null;
           '<div class="flex justify-between"><span class="text-slate-500">' + (mercatoHome.open ? 'Fermeture' : 'Ouverture') + '</span><span class="font-semibold text-slate-900">' + E.fmtDateShort(nextWindow) + '</span></div>' +
           '<button type="button" data-action="nav" data-view="transferts" class="mt-2 w-full rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-2 text-[9.5px] font-bold text-white">Ouvrir le marché</button>' +
         '</div></div>' +
-        careerCard +
-        '<div class="panel"><div class="flex items-center justify-between px-4 pt-3"><p class="text-[10px] font-semibold text-slate-700">Bilan</p><span class="text-[8.5px] text-slate-400">Saison</span></div><div class="grid grid-cols-3 gap-1.5 p-3 pt-2 text-center">' +
-          statTile('V', state.stats.wins) + statTile('N', state.stats.draws) + statTile('D', state.stats.losses) +
-          statTile('BP', state.stats.gf) + statTile('BC', state.stats.ga) + statTile('Diff', (diff > 0 ? '+' : '') + diff, diff > 0 ? 'text-emerald-600' : diff < 0 ? 'text-rose-600' : 'text-slate-900') +
-        '</div></div>' +
       '</div>';
 
-    $('#view-accueil').innerHTML = hero + dueBanner + homeRibbon + actions + '<div class="grid grid-cols-1 md:grid-cols-3 gap-4">' + left + right + '</div>';
+    $('#view-accueil').innerHTML = hero + homeRibbon + actions + '<div class="grid grid-cols-1 md:grid-cols-3 gap-4">' + left + right + '</div>';
   }
 
   let advancing = false;
@@ -3793,6 +3818,32 @@ let matchLiveHalfTimer = null;
         (coeffText ? '<p class="mt-1 text-[9px] text-slate-400">Coefficient sur 5 saisons : ' + coeffText + '</p>' : '') + '</div>';
   }
 
+  function openCompetitionPostMatch(opts) {
+    const result = opts.result || null;
+    const stats = (result && result.stats) || {
+      possH: 50, shotsH: 0, shotsA: 0, onTargetH: 0, onTargetA: 0,
+      xgH: 0, xgA: 0, cornersH: 0, cornersA: 0
+    };
+    const home = clubOf(opts.homeId);
+    const away = clubOf(opts.awayId);
+    const userHome = opts.homeId === state.clubId;
+    postMatchData = {
+      result: result || { ratings: {}, events: [], homeLineup: [], awayLineup: [] },
+      fixture: { home: opts.homeId, away: opts.awayId, round: 0 },
+      home, away,
+      userSide: userHome ? 'home' : 'away',
+      userHome,
+      score: { home: opts.hg, away: opts.ag },
+      stats,
+      compName: opts.compName,
+      simple: true,
+      penalties: !!opts.pens,
+      winner: opts.winner || null
+    };
+    postMatchTab = 'summary';
+    openPostMatch();
+  }
+
   function playMondeAction(kind) {
     const comp = state[kind];
     const wasGroups = comp && comp.stage === 'groups';
@@ -3800,11 +3851,12 @@ let matchLiveHalfTimer = null;
     if (out.error) { toast(out.error, 'warn'); return; }
     E.save(state);
     if (out.userTie) {
-      const result = out.userTie;
-      openTieResult(state[mondeTab].name, out.meta.label, {
-        homeId: result.a, awayId: result.b, hg: result.hg, ag: result.ag,
-        winner: result.winner, pens: result.pens, legs: result.legs
-      }, !wasGroups);
+      const ur = out.userTie;
+      openCompetitionPostMatch({
+        compName: (state[mondeTab] ? state[mondeTab].name : 'Compétition') + ' · ' + out.meta.label,
+        homeId: ur.a, awayId: ur.b, hg: ur.hg, ag: ur.ag,
+        result: ur.result, pens: ur.pens, winner: ur.winner
+      });
     } else {
       toast(wasGroups ? 'Journée continentale jouée.' : 'Tour continental joué.');
     }
@@ -3815,8 +3867,14 @@ let matchLiveHalfTimer = null;
     const out = E.playEuropeRound(state);
     if (out.error) { toast(out.error, 'warn'); return; }
     E.save(state);
-    if (out.userResult) openTieResult('Ligue des champions', out.meta.label, out.userResult, out.meta.label.indexOf('Journée') !== 0);
-    else toast('Journée européenne jouée.');
+    if (out.userResult) {
+      const ur = out.userResult;
+      openCompetitionPostMatch({
+        compName: 'Ligue des champions · ' + out.meta.label,
+        homeId: ur.homeId || ur.home, awayId: ur.awayId || ur.away,
+        hg: ur.hg, ag: ur.ag, result: ur.result, pens: ur.pens, winner: ur.winner
+      });
+    } else toast('Journée européenne jouée.');
     renderCurrent();
   }
 
@@ -3824,8 +3882,14 @@ let matchLiveHalfTimer = null;
     const out = E.playEuropaRound(state);
     if (out.error) { toast(out.error, 'warn'); return; }
     E.save(state);
-    if (out.userResult) openTieResult('Ligue Europa', out.meta.label, out.userResult, out.meta.label.indexOf('Journée') !== 0);
-    else toast('Journée européenne jouée.');
+    if (out.userResult) {
+      const ur = out.userResult;
+      openCompetitionPostMatch({
+        compName: 'Ligue Europa · ' + out.meta.label,
+        homeId: ur.homeId || ur.home, awayId: ur.awayId || ur.away,
+        hg: ur.hg, ag: ur.ag, result: ur.result, pens: ur.pens, winner: ur.winner
+      });
+    } else toast('Journée européenne jouée.');
     renderCurrent();
   }
 
@@ -3834,10 +3898,11 @@ let matchLiveHalfTimer = null;
     if (out.error) { toast(out.error, 'warn'); return; }
     E.save(state);
     const match = out.match;
-    openTieResult('Supercoupe UEFA', 'Finale', {
+    openCompetitionPostMatch({
+      compName: 'Supercoupe UEFA · Finale',
       homeId: match.home, awayId: match.away, hg: match.hg, ag: match.ag,
-      winner: match.winner, pens: match.pens, legs: null
-    }, true);
+      result: match.result, pens: match.pens, winner: match.winner
+    });
     renderCurrent();
   }
 
@@ -3872,8 +3937,16 @@ let matchLiveHalfTimer = null;
     const out = E.playCupRound(state, cupId);
     if (out.error) { toast(out.error, 'warn'); return; }
     E.save(state);
-    if (out.userResult) openTieResult(cup ? cup.name : 'Coupe', out.meta.label, out.userResult, true);
-    else toast('Tour joué — vous êtes exempté.');
+    if (out.userResult) {
+      const ur = out.userResult;
+      openCompetitionPostMatch({
+        compName: (cup ? cup.name : 'Coupe') + ' · ' + out.meta.label,
+        homeId: ur.homeId, awayId: ur.awayId, hg: ur.hg, ag: ur.ag,
+        result: ur.result, pens: ur.pens, winner: ur.winner
+      });
+    } else {
+      toast('Tour joué — vous êtes exempté.');
+    }
     renderCurrent();
   }
 
@@ -4272,7 +4345,7 @@ let matchLiveHalfTimer = null;
         '</div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Match</p><p class="panel-sub">Options de simulation</p></div></div><div class="p-4"><div class="flex items-start justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-900">Remplacements automatiques</p><p class="text-[9px] text-slate-500 mt-0.5">Le staff remplace les joueurs fatigués à la mi-temps et à la 70e minute.</p></div><button type="button" data-action="toggle-auto-subs" class="rounded-full px-3 py-1.5 text-[9.5px] font-bold ' + (state.settings && state.settings.autoSubs ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500') + '">' + (state.settings && state.settings.autoSubs ? 'Activé' : 'Désactivé') + '</button></div></div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Nouvelle carrière</p><p class="panel-sub">Cette action efface la partie en cours</p></div></div><div class="p-4"><p class="text-[10px] text-slate-500">Commencez avec un autre club ou un autre manager. La sauvegarde actuelle sera supprimée définitivement.</p><button type="button" data-action="reset-game" class="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-2 text-[10.5px] font-bold text-white"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Recommencer une carrière</button></div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261283</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261284</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
       '</div>';
   }
 
@@ -5408,7 +5481,7 @@ let matchLiveHalfTimer = null;
       if (finished) return;
       finished = true;
       matchLiveFinished = true;
-      postMatchData = res.friendly ? null : {
+      postMatchData = {
         result,
         fixture: res.fixture,
         home,
@@ -5416,6 +5489,8 @@ let matchLiveHalfTimer = null;
         userSide,
         userHome,
         score: { home: sh, away: sa },
+        compName: res.friendly ? 'Match amical · Préparation' : null,
+        simple: !!res.friendly,
         stats: {
           possH,
           shotsH,
@@ -5699,16 +5774,20 @@ let matchLiveHalfTimer = null;
     let assists = 0;
     if (best) {
       (d.result.events || []).forEach(e => {
-        if (e.playerId === best.player.id) goals += 1;
-        if (e.assistName === best.player.name) assists += 1;
+        if (e.type === 'goal' && e.playerId === best.player.id) goals += 1;
+        if (e.type === 'goal' && e.assistName === best.player.name) assists += 1;
       });
     }
 
     const userHome = d.userHome;
-    const userGoals = userHome ? d.score.home : d.score.away;
-    const oppGoals = userHome ? d.score.away : d.score.home;
-    const verdict = d.forfeit ? 'Forfait' : userGoals > oppGoals ? 'Victoire' : userGoals < oppGoals ? 'Défaite' : 'Match nul';
-    const verdictClass = d.forfeit ? ' is-loss' : userGoals > oppGoals ? ' is-win' : userGoals < oppGoals ? ' is-loss' : '';
+    const userGoals = d.userHome ? d.score.home : d.score.away;
+    const oppGoals = d.userHome ? d.score.away : d.score.home;
+    const verdict = d.forfeit ? 'Forfait'
+      : d.penalties ? (d.winner === state.clubId ? 'Qualifié aux tirs au but' : 'Éliminé aux tirs au but')
+      : userGoals > oppGoals ? 'Victoire' : userGoals < oppGoals ? 'Défaite' : 'Match nul';
+    const verdictClass = d.forfeit ? ' is-loss'
+      : d.penalties ? (d.winner === state.clubId ? ' is-win' : ' is-loss')
+      : userGoals > oppGoals ? ' is-win' : userGoals < oppGoals ? ' is-loss' : '';
 
     const mvpCard = d.forfeit
       ? '<p class="post-empty">Match déclaré forfait 0-3. Aucun homme du match.</p>'
@@ -5748,20 +5827,24 @@ let matchLiveHalfTimer = null;
       results: '<div class="post-results">' + (resultsRows || '<p class="post-empty">Aucun résultat.</p>') + '</div>',
       standings: '<table class="post-table"><thead><tr><th>#</th><th>Club</th><th>J</th><th>Diff</th><th>Pts</th></tr></thead><tbody>' + standingsRows + '</tbody></table>'
     };
-    const tab = panes[postMatchTab] ? postMatchTab : 'summary';
+    const simple = !!d.simple;
+    const tab = !simple && panes[postMatchTab] ? postMatchTab : 'summary';
+    const compLabel = d.compName || (leagueNameOf(state) + ' · Journée ' + roundNo);
+    const tabsRow = simple ? '' :
+      '<div class="post-tabs">' +
+        '<button type="button" class="post-tab ' + (tab === 'summary' ? 'is-on' : '') + '" data-action="post-tab" data-tab="summary">Résumé</button>' +
+        '<button type="button" class="post-tab ' + (tab === 'results' ? 'is-on' : '') + '" data-action="post-tab" data-tab="results">Résultats</button>' +
+        '<button type="button" class="post-tab ' + (tab === 'standings' ? 'is-on' : '') + '" data-action="post-tab" data-tab="standings">Classement</button>' +
+      '</div>';
 
     $('#post-match-card').innerHTML =
-      '<div class="post-head"><p class="post-comp">' + esc(leagueNameOf(state)) + ' · Journée ' + roundNo + '</p>' +
+      '<div class="post-head"><p class="post-comp">' + esc(compLabel) + '</p>' +
         '<div class="post-score"><div class="post-team">' + crest(d.home, 'sm') + '<b>' + esc(d.home.name) + '</b></div>' +
           '<div class="post-digits">' + d.score.home + '<i>-</i>' + d.score.away + '</div>' +
           '<div class="post-team post-team--away">' + crest(d.away, 'sm') + '<b>' + esc(d.away.name) + '</b></div></div>' +
         '<span class="post-verdict' + verdictClass + '">' + verdict + '</span>' +
       '</div>' +
-      '<div class="post-tabs">' +
-        '<button type="button" class="post-tab ' + (tab === 'summary' ? 'is-on' : '') + '" data-action="post-tab" data-tab="summary">Résumé</button>' +
-        '<button type="button" class="post-tab ' + (tab === 'results' ? 'is-on' : '') + '" data-action="post-tab" data-tab="results">Résultats</button>' +
-        '<button type="button" class="post-tab ' + (tab === 'standings' ? 'is-on' : '') + '" data-action="post-tab" data-tab="standings">Classement</button>' +
-      '</div>' +
+      tabsRow +
       '<div class="post-body">' + panes[tab] + '</div>' +
       '<div class="post-foot"><button type="button" class="post-continue" data-action="post-close">Continuer</button></div>';
 
