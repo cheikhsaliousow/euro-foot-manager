@@ -328,6 +328,23 @@ Comme dans FootLord :
   ou l’obligation est levée.
 - Un joueur prêté sortant quitte l’effectif et son salaire est partagé avec
   le club acheteur.
+- Un prêt entrant se négocie aussi : **part du salaire** et **prix de
+  l’option**. Le club peut accepter, augmenter ou refuser, avec la même
+  tension que pour un transfert.
+
+### Fiche joueur : informations affichées
+
+La fiche reprend les informations FootLord :
+
+- en-tête : numéro, poste, nom, âge, nationalité, taille, poids, pied,
+  contrat, salaire, note et potentiel ;
+- **Compétences** : Défense, Passe, Tir, Vitesse, Physique, Mental,
+  Régularité et Gardien pour les gardiens ;
+- **Développement** : personnalité, courbe, potentiel, professionnalisme,
+  ambition, résistance aux blessures et traits ;
+- **Marché** : prix demandé, statut (disponible / liste des transferts /
+  liste des prêts / offres bloquées) et les trois interrupteurs ;
+- statistiques de la saison et rappel valeur / salaire / contrat / forme.
 
 ### Cadence des offres IA
 

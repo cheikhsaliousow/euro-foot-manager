@@ -1517,6 +1517,112 @@
     return { ok: true, countered: true, status, fee: offer.fee, message: text };
   }
 
+  function counterIncomingLoan(state, id, share, optionFee) {
+    const offer = (state.offers || []).find(o => o.id === id && o.status === 'pending');
+    if (!offer) return { error: 'Offre introuvable.' };
+    if (offer.kind !== 'loan') return { error: 'Cette offre n\'est pas un prêt.' };
+    if (!isMercatoOpen(state)) return { error: 'Le mercato est fermé.' };
+    const p = playerById(state, offer.pid);
+    if (!p || p.clubId !== state.clubId) return { error: 'Joueur introuvable.' };
+    if (p.loanFrom) return { error: 'Un joueur déjà prêté ne peut pas repartir en prêt.' };
+    if (squadOf(state).length <= 17) return { error: 'Effectif trop court : conservez au moins 17 joueurs.' };
+    const clause = Math.max(0, Math.min(2, Number(offer.loanClause) || 0));
+    const roundShare = v => Math.max(0, Math.min(100, Math.round((Number(v) || 0) / 5) * 5));
+    let wantShare = roundShare(share);
+    let wantFee = clause > 0 ? roundOfferFee(optionFee) : 0;
+    const currentShare = roundShare(offer.loanWageShare);
+    const currentFee = clause > 0 ? roundOfferFee(offer.loanOptionFee) : 0;
+    wantShare = Math.max(currentShare, wantShare);
+    if (clause > 0) wantFee = Math.max(currentFee, wantFee);
+
+    if (wantShare <= currentShare && (clause === 0 || wantFee <= currentFee)) {
+      offer.loanWageShare = wantShare;
+      offer.loanOptionFee = wantFee;
+      const res = acceptIncomingLoan(state, id);
+      return Object.assign({}, res, {
+        accepted: true,
+        message: res.error ? res.error : 'Prêt accepté : ' + (Number(wantShare)) + ' % du salaire' + (clause > 0 ? ' et option à ' + D.money(wantFee) : '') + '.'
+      });
+    }
+
+    const lastShare = Number(offer.loanNegLastShare) || 0;
+    const lastFee = Number(offer.loanNegLastFee) || 0;
+    if ((lastShare > 0 && wantShare > lastShare) || (clause > 0 && lastFee > 0 && wantFee > lastFee)) {
+      offer.status = 'rejected';
+      addNews(state, 'Négociation de prêt rompue',
+        'Vous avez augmenté votre demande : le club retire son offre de prêt pour ' + p.name + '.', 'warn');
+      state.updatedAt = Date.now();
+      return { ok: true, rejected: true, message: 'Votre demande a augmenté : le club retire son offre.' };
+    }
+    if (lastShare > 0 && lastShare === wantShare && (clause === 0 || lastFee === wantFee) && Number(offer.loanNegNoChange) > 0) {
+      offer.status = 'rejected';
+      addNews(state, 'Négociation de prêt rompue',
+        'Vous avez répété la même demande : le club retire son offre de prêt pour ' + p.name + '.', 'warn');
+      state.updatedAt = Date.now();
+      return { ok: true, rejected: true, message: 'Même demande répétée : le club retire son offre.' };
+    }
+
+    const evalAspect = (current, want) => {
+      if (want <= current) return { status: 3, counter: want, delta: 0 };
+      const pct = (1 - current / Math.max(want, 1)) * 100;
+      let weights;
+      if (pct < 5) weights = [1, 3, 16, 80];
+      else if (pct < 10) weights = [5, 10, 20, 65];
+      else if (pct < 15) weights = [10, 25, 25, 35];
+      else if (pct < 20) weights = [15, 30, 30, 25];
+      else if (pct < 25) weights = [25, 35, 25, 15];
+      else if (pct < 30) weights = [40, 30, 25, 5];
+      else if (pct < 50) weights = [60, 30, 8, 2];
+      else if (pct < 75) weights = [90, 8, 2, 0];
+      else weights = [100, 0, 0, 0];
+      const outcome = pickWeighted(weights);
+      if (outcome === 3) return { status: 3, counter: want, delta: 0 };
+      if (outcome === 2) return { status: 2, counter: current + (want - current) * (0.3 + Math.random() * 0.4), delta: 0 };
+      if (outcome === 1) return { status: 1, counter: current + (want - current) * (0.1 + Math.random() * 0.2), delta: 0.2 };
+      return { status: 0, counter: current, delta: 0.4 };
+    };
+    const shareEval = evalAspect(currentShare, wantShare);
+    const feeEval = clause > 0 ? evalAspect(currentFee, wantFee) : { status: 3, counter: 0, delta: 0 };
+    let tension = Math.min(1, (Number(offer.loanNegTension) || 0) + shareEval.delta + feeEval.delta);
+    offer.loanNegTension = tension;
+    offer.loanNegNoChange = lastShare === wantShare && (clause === 0 || lastFee === wantFee)
+      ? (Number(offer.loanNegNoChange) || 0) + 1
+      : 0;
+    offer.loanNegLastShare = wantShare;
+    offer.loanNegLastFee = clause > 0 ? wantFee : 0;
+    if (tension >= 1) {
+      offer.status = 'rejected';
+      addNews(state, 'Négociation de prêt rompue',
+        'Le club met fin aux discussions de prêt pour ' + p.name + '.', 'warn');
+      state.updatedAt = Date.now();
+      return { ok: true, rejected: true, message: 'Le club met fin aux négociations.' };
+    }
+    const finalStatus = shareEval.status === 0 || feeEval.status === 0 ? 0
+      : shareEval.status === 1 || feeEval.status === 1 ? 1
+        : shareEval.status === 2 || feeEval.status === 2 ? 2 : 3;
+    if (finalStatus === 3) {
+      offer.loanWageShare = wantShare;
+      offer.loanOptionFee = wantFee;
+      const res = acceptIncomingLoan(state, id);
+      return Object.assign({}, res, {
+        accepted: true,
+        message: res.error ? res.error : 'Prêt accepté : ' + wantShare + ' % du salaire' + (clause > 0 ? ' et option à ' + D.money(wantFee) : '') + '.'
+      });
+    }
+    offer.loanWageShare = roundShare(Math.min(shareEval.counter, wantShare));
+    if (clause > 0) offer.loanOptionFee = roundOfferFee(Math.min(feeEval.counter, wantFee));
+    state.updatedAt = Date.now();
+    const parts = [];
+    parts.push(offer.loanWageShare + ' % du salaire');
+    if (clause > 0) parts.push('option à ' + D.money(offer.loanOptionFee));
+    const text = finalStatus === 2
+      ? 'Le club se rapproche : ' + parts.join(' et ') + '.'
+      : finalStatus === 1
+        ? 'Le club augmente un peu : ' + parts.join(' et ') + '.'
+        : 'Le club maintient son offre : ' + parts.join(' et ') + '.';
+    return { ok: true, countered: true, status: finalStatus === 2 ? 'good' : finalStatus === 1 ? 'bad' : 'not_accepted', share: offer.loanWageShare, fee: offer.loanOptionFee, message: text };
+  }
+
   const INDIVIDUAL_FOCUS = {
     finition: { label: 'Finition', attrs: ['shoot'], icon: 'target' },
     passe: { label: 'Passe', attrs: ['pass'], icon: 'git-branch' },
@@ -6354,7 +6460,7 @@
     playerById, squadOf, academyPlayers, promoteAcademy, releaseAcademy, clubOf, lineupPlayers, autoLineup, formationOf,
     pickCaptain, autoBench, recordSubstitutes,
     generateSponsorOffers, generateClubSponsors, ensureSponsorState, sponsorSlots, sponsorSlot, sponsorMatchIncome, syncSponsorMail, rejectSponsorOffer, markMailRead, markMailUnread, markAllMailRead, deleteMail, unreadMailCount, signSponsor, setTicketPrice, projectedAttendance, projectedGate, INDIVIDUAL_FOCUS,
-    generateIncomingOffers, processOffers, ensureIncomingOffers, acceptIncomingOffer, acceptIncomingLoan, counterIncomingOffer, rejectIncomingOffer, setPlayerMarketFlag, ensurePlayerMarketFields,
+    generateIncomingOffers, processOffers, ensureIncomingOffers, acceptIncomingOffer, acceptIncomingLoan, counterIncomingOffer, counterIncomingLoan, rejectIncomingOffer, setPlayerMarketFlag, ensurePlayerMarketFields,
     strengthFor, tableView, userRow, nextFixture, userFixtureForRound, formOf,
     playRound, forfeitRound, simulateMatch, newSeason,
     leagueZone, leagueLegend,

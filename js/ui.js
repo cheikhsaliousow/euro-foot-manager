@@ -1085,6 +1085,8 @@ let matchLiveHalfTimer = null;
   let incomingOfferId = null;
   let incomingOfferStep = 0;
   let incomingOfferAsk = 0;
+  let incomingLoanShare = 0;
+  let incomingLoanFee = 0;
   let incomingOfferStatus = null;
 
   function offerInput(id, value, min, step) {
@@ -1848,6 +1850,8 @@ let matchLiveHalfTimer = null;
     incomingOfferId = id;
     incomingOfferStep = 0;
     incomingOfferAsk = Number(offer.fee) || 0;
+    incomingLoanShare = Number(offer.loanWageShare) || 100;
+    incomingLoanFee = Number(offer.loanOptionFee) || 0;
     incomingOfferStatus = null;
     renderIncomingOffer();
   }
@@ -1906,10 +1910,55 @@ let matchLiveHalfTimer = null;
           (loan ? '<p class="text-[10px] text-slate-500">Le joueur reste sous contrat avec votre club. Il reviendra à la fin de la saison si l\'option n\'est pas levée.</p>' : '<p class="text-[10px] text-slate-500">Le joueur quitterait le club immédiatement. Négociez l\'indemnité ou refusez l\'offre.</p>') +
           (reason ? '<p class="text-[10px] font-semibold text-rose-600">' + esc(reason) + '</p>' : '') +
           '<div class="flex flex-wrap gap-2 pt-1">' +
-            (loan
-              ? '<button type="button" data-action="accept-incoming-offer" data-id="' + offer.id + '" class="rounded-lg bg-emerald-600 hover:bg-emerald-700 px-4 py-2.5 text-[10.5px] font-bold text-white ' + (canAccept ? '' : 'opacity-50 cursor-not-allowed') + '" ' + (canAccept ? '' : 'disabled') + '>Accepter le prêt</button>'
-              : '<button type="button" data-action="offer-negotiate" data-id="' + offer.id + '" class="rounded-lg bg-slate-900 hover:bg-slate-800 px-4 py-2.5 text-[10.5px] font-bold text-white ' + (canAccept ? '' : 'opacity-50 cursor-not-allowed') + '" ' + (canAccept ? '' : 'disabled') + '>Négocier</button>') +
+            '<button type="button" data-action="offer-negotiate" data-id="' + offer.id + '" class="rounded-lg bg-slate-900 hover:bg-slate-800 px-4 py-2.5 text-[10.5px] font-bold text-white ' + (canAccept ? '' : 'opacity-50 cursor-not-allowed') + '" ' + (canAccept ? '' : 'disabled') + '>Négocier</button>' +
+            (loan ? '<button type="button" data-action="accept-incoming-offer" data-id="' + offer.id + '" class="rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 px-4 py-2.5 text-[10.5px] font-bold text-emerald-800 ' + (canAccept ? '' : 'opacity-50 cursor-not-allowed') + '" ' + (canAccept ? '' : 'disabled') + '>Accepter le prêt</button>' : '') +
             '<button type="button" data-action="reject-incoming-offer" data-id="' + offer.id + '" class="rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-4 py-2.5 text-[10.5px] font-semibold text-slate-700">Refuser</button>' +
+          '</div>' +
+        '</div>';
+    } else if (loan) {
+      const clause = Number(offer.loanClause) || 0;
+      const match = incomingLoanShare <= Number(offer.loanWageShare || 100) && (clause === 0 || incomingLoanFee <= Number(offer.loanOptionFee || 0));
+      const statusText = incomingOfferStatus
+        ? incomingOfferStatus.text
+        : 'Fixez la part du salaire et, si le prêt le permet, le prix de l\'option. Le club peut accepter, augmenter ou refuser.';
+      body =
+        '<div class="p-5 space-y-3">' +
+          '<div class="rounded-xl border ' + toneClass + ' p-3 text-[10.5px] leading-relaxed">' + statusText + '</div>' +
+          '<div class="rounded-xl border border-slate-200 bg-white p-3">' +
+            '<p class="text-[9px] font-bold uppercase tracking-[.16em] text-slate-500">Part du salaire</p>' +
+            '<div class="grid grid-cols-2 gap-2 mt-2">' +
+              '<div class="rounded-lg bg-slate-50 p-2.5"><p class="text-[8px] uppercase text-slate-500">Salaire</p><p class="text-[13px] font-bold text-slate-900">' + money(p.wage) + ' / sem</p></div>' +
+              '<div class="rounded-lg bg-emerald-50 p-2.5"><p class="text-[8px] uppercase text-emerald-700">Leur offre</p><p class="text-[13px] font-bold text-emerald-900">' + (Number(offer.loanWageShare) || 100) + ' %</p></div>' +
+            '</div>' +
+            '<div class="mt-4 text-center"><p class="text-[9px] font-bold uppercase tracking-[.14em] text-slate-500">Votre demande</p>' +
+              '<div class="mt-1 flex items-center justify-center gap-3">' +
+                '<button type="button" data-action="offer-loan-share-down" class="w-9 h-9 rounded-full border border-slate-200 bg-white text-[18px] font-bold text-slate-700 hover:bg-slate-50">−</button>' +
+                '<span class="text-[24px] font-black text-slate-900 tabular-nums min-w-[80px] text-center">' + incomingLoanShare + ' %</span>' +
+                '<button type="button" data-action="offer-loan-share-up" class="w-9 h-9 rounded-full border border-slate-200 bg-white text-[18px] font-bold text-slate-700 hover:bg-slate-50">+</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+          (clause > 0
+            ? '<div class="rounded-xl border border-slate-200 bg-white p-3">' +
+                '<p class="text-[9px] font-bold uppercase tracking-[.16em] text-slate-500">' + (clause === 2 ? 'Obligation d\'achat' : 'Option d\'achat') + '</p>' +
+                '<div class="grid grid-cols-2 gap-2 mt-2">' +
+                  '<div class="rounded-lg bg-slate-50 p-2.5"><p class="text-[8px] uppercase text-slate-500">Valeur marché</p><p class="text-[13px] font-bold text-slate-900">' + money(p.value) + '</p></div>' +
+                  '<div class="rounded-lg bg-emerald-50 p-2.5"><p class="text-[8px] uppercase text-emerald-700">Leur offre</p><p class="text-[13px] font-bold text-emerald-900">' + money(offer.loanOptionFee) + '</p></div>' +
+                '</div>' +
+                '<div class="mt-4 text-center"><p class="text-[9px] font-bold uppercase tracking-[.14em] text-slate-500">Votre demande</p>' +
+                  '<div class="mt-1 flex items-center justify-center gap-3">' +
+                    '<button type="button" data-action="offer-loan-fee-down" class="w-9 h-9 rounded-full border border-slate-200 bg-white text-[18px] font-bold text-slate-700 hover:bg-slate-50">−</button>' +
+                    '<span class="text-[20px] font-black text-slate-900 tabular-nums min-w-[100px] text-center">' + money(incomingLoanFee) + '</span>' +
+                    '<button type="button" data-action="offer-loan-fee-up" class="w-9 h-9 rounded-full border border-slate-200 bg-white text-[18px] font-bold text-slate-700 hover:bg-slate-50">+</button>' +
+                  '</div>' +
+                '</div>' +
+              '</div>'
+            : '') +
+          '<div class="flex flex-wrap gap-2 pt-1">' +
+            '<button type="button" data-action="' + (match ? 'accept-incoming-offer' : 'offer-loan-counter-send') + '" data-id="' + offer.id + '" class="rounded-lg bg-emerald-600 hover:bg-emerald-700 px-4 py-2.5 text-[10.5px] font-bold text-white ' + (canAccept ? '' : 'opacity-50 cursor-not-allowed') + '" ' + (canAccept ? '' : 'disabled') + '>' + (match ? 'Accepter le prêt' : 'Envoyer la demande') + '</button>' +
+            (match ? '' : '<button type="button" data-action="accept-incoming-offer" data-id="' + offer.id + '" class="rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 px-4 py-2.5 text-[10.5px] font-bold text-emerald-800 ' + (canAccept ? '' : 'opacity-50 cursor-not-allowed') + '" ' + (canAccept ? '' : 'disabled') + '>Accepter l\'offre</button>') +
+            '<button type="button" data-action="offer-back" data-id="' + offer.id + '" class="rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-4 py-2.5 text-[10.5px] font-semibold text-slate-700">Retour</button>' +
+            '<button type="button" data-action="reject-incoming-offer" data-id="' + offer.id + '" class="rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 px-4 py-2.5 text-[10.5px] font-semibold text-rose-700">Refuser</button>' +
           '</div>' +
         '</div>';
     } else {
@@ -1978,6 +2027,57 @@ let matchLiveHalfTimer = null;
     }
     const updated = (state.offers || []).find(o => o.id === incomingOfferId && o.status === 'pending');
     if (updated && incomingOfferAsk < Number(updated.fee || 0)) incomingOfferAsk = Number(updated.fee) || 0;
+    incomingOfferStatus = {
+      tone: res.status === 'good' ? 'green' : res.status === 'bad' ? 'amber' : 'red',
+      text: res.message || 'Le club répond.'
+    };
+    save();
+    renderCurrent();
+    renderIncomingOffer();
+  }
+
+  function adjustIncomingLoanShare(delta) {
+    const offer = (state.offers || []).find(o => o.id === incomingOfferId && o.status === 'pending');
+    if (!offer) return;
+    incomingLoanShare = Math.max(Number(offer.loanWageShare) || 100, Math.min(100, incomingLoanShare + delta * 5));
+    incomingOfferStatus = null;
+    renderIncomingOffer();
+  }
+
+  function adjustIncomingLoanFee(delta) {
+    const offer = (state.offers || []).find(o => o.id === incomingOfferId && o.status === 'pending');
+    if (!offer) return;
+    const current = Number(offer.loanOptionFee) || 0;
+    const step = Math.max(100000, Math.round(current * 0.05 / 100000) * 100000);
+    incomingLoanFee = Math.max(current, Math.min(current * 3, incomingLoanFee + delta * step));
+    incomingOfferStatus = null;
+    renderIncomingOffer();
+  }
+
+  function sendIncomingLoanCounter() {
+    const offer = (state.offers || []).find(o => o.id === incomingOfferId && o.status === 'pending');
+    if (!offer) return;
+    const res = E.counterIncomingLoan(state, incomingOfferId, incomingLoanShare, incomingLoanFee);
+    if (res.error) { toast(res.error, 'warn'); return; }
+    if (res.accepted) {
+      save();
+      hideModal('sale-modal');
+      renderCurrent();
+      toast(res.message || 'Prêt accepté.', 'success');
+      return;
+    }
+    if (res.rejected) {
+      save();
+      hideModal('sale-modal');
+      renderCurrent();
+      toast(res.message || 'Négociation terminée.', 'warn');
+      return;
+    }
+    const updated = (state.offers || []).find(o => o.id === incomingOfferId && o.status === 'pending');
+    if (updated) {
+      if (incomingLoanShare < Number(updated.loanWageShare || 0)) incomingLoanShare = Number(updated.loanWageShare) || 0;
+      if (incomingLoanFee < Number(updated.loanOptionFee || 0)) incomingLoanFee = Number(updated.loanOptionFee) || 0;
+    }
     incomingOfferStatus = {
       tone: res.status === 'good' ? 'green' : res.status === 'bad' ? 'amber' : 'red',
       text: res.message || 'Le club répond.'
@@ -3661,7 +3761,11 @@ let matchLiveHalfTimer = null;
             '<span class="block text-[8.5px] ' + (on ? 'text-emerald-700' : 'text-slate-500') + '">' + hint + '</span></span>' +
             '<span class="w-8 h-4 rounded-full ' + (on ? 'bg-emerald-600' : 'bg-slate-300') + ' relative shrink-0"><i class="absolute top-0.5 ' + (on ? 'right-0.5' : 'left-0.5') + ' w-3 h-3 rounded-full bg-white"></i></span>' +
           '</button>';
+        const marketStatus = p.blockOffers ? 'Offres bloquées' : p.transferListed ? 'Sur la liste des transferts' : p.loanListed ? 'Sur la liste des prêts' : 'Disponible';
+        const askingPrice = Math.max(Number(p.value) || 0, E.transferValueFor(p));
         marketPanel = '<div class="efm-profile__block"><p class="efm-profile__title">Marché</p>' +
+          '<div class="flex items-center justify-between rounded-lg bg-slate-50 border border-slate-100 px-3 py-2 mb-2"><span class="text-[9px] uppercase tracking-wider text-slate-500">Prix demandé</span><b class="text-[12px] text-slate-900">' + money(askingPrice) + '</b></div>' +
+          '<p class="text-[9px] text-slate-500 mb-2">Statut : <b class="text-slate-800">' + marketStatus + '</b></p>' +
           '<div class="space-y-1.5">' +
             toggle('transfer', 'Liste des transferts', !!p.transferListed, p.transferListed ? 'Les clubs peuvent faire une offre' : 'Attirer les offres de transfert') +
             toggle('loan', 'Liste des prêts', !!p.loanListed, p.loanListed ? 'Les clubs peuvent demander un prêt' : 'Ouvrir les demandes de prêt') +
@@ -3676,11 +3780,32 @@ let matchLiveHalfTimer = null;
     }
 
     const a = p.attributes || {};
-    const block = (title, obj) => obj
-      ? '<div class="efm-profile__block"><p class="efm-profile__title">' + title + '</p>' +
-        Object.entries(obj).map(([key, value]) => profileBar(key, value)).join('') +
-      '</div>'
-      : '';
+    const avg = (obj) => {
+      const values = Object.values(obj || {}).filter(v => typeof v === 'number');
+      return values.length ? Math.round(values.reduce((sum, v) => sum + v, 0) / values.length) : 0;
+    };
+    const tech = a.technique || {};
+    const mental = a.mental || {};
+    const physical = a.physique || {};
+    const keeper = a.gardien || {};
+    const skills = [
+      ['Défense', Math.round(((mental.placement || p.attrs?.defend || 0) + (physical.force || 0)) / 2)],
+      ['Passe', tech.passe ?? p.attrs?.pass ?? 0],
+      ['Tir', tech.finition ?? p.attrs?.shoot ?? 0],
+      ['Vitesse', physical.vitesse ?? p.attrs?.pace ?? 0],
+      ['Physique', Math.round(((physical.force || 0) + (physical.endurance || 0) + (physical.detente || 0)) / 3)],
+      ['Mental', avg(mental)],
+      ['Régularité', Math.round((p.personality?.consistency || 10) * 5)]
+    ];
+    const gkp = p.posCat === 'GK' || p.pos === 'GK' ? avg(keeper) : 0;
+    if (gkp > 0) skills.push(['Gardien', gkp]);
+    const skillsBlock = '<div class="efm-profile__block"><p class="efm-profile__title">Compétences</p>' +
+      '<div class="flex flex-wrap gap-1.5 mb-2">' +
+        '<span class="chip-stat bg-slate-900 text-white">' + esc(p.pos) + '</span>' +
+        (p.altPos || []).map(pos => '<span class="chip-stat bg-slate-100 text-slate-700">' + esc(pos) + '</span>').join('') +
+      '</div>' +
+      skills.map(([label, value]) => profileBar(label, value)).join('') +
+      '</div>';
     const rating = p.apps ? avRating(p) : '—';
     const pers = p.personality || {};
     const potLow = Math.max(p.overall, (p.potential || p.overall) - 4);
@@ -3695,7 +3820,6 @@ let matchLiveHalfTimer = null;
         '</div>' +
         profileBar('Professionnalisme', (pers.professionalism || 10) * 5) +
         profileBar('Ambition', (pers.ambition || 10) * 5) +
-        profileBar('Régularité', (pers.consistency || 10) * 5) +
         profileBar('Résistance blessure', (20 - (pers.injuryProne || 8)) * 5) +
         (p.traits && p.traits.length ? '<p class="text-[9px] text-slate-500 mt-2">Traits : ' + esc(p.traits.join(' · ')) + '</p>' : '') +
       '</div>';
@@ -3711,12 +3835,7 @@ let matchLiveHalfTimer = null;
           '<div class="efm-profile__ovr"><b>' + p.overall + '</b><span>POT ' + p.potential + '</span></div>' +
         '</div>' +
 
-        '<div class="efm-profile__grid">' +
-          block('Technique', a.technique) +
-          block('Mental', a.mental) +
-          block('Physique', a.physique) +
-          block('Gardien', a.gardien) +
-        '</div>' +
+        skillsBlock +
 
         devBlock +
         marketPanel +
@@ -5130,10 +5249,17 @@ let matchLiveHalfTimer = null;
             incomingOfferId = offer.id;
             incomingOfferStep = 1;
             incomingOfferAsk = Number(offer.fee) || 0;
+            incomingLoanShare = Number(offer.loanWageShare) || 100;
+            incomingLoanFee = Number(offer.loanOptionFee) || 0;
             incomingOfferStatus = null;
             renderIncomingOffer();
             return;
           }
+          case 'offer-loan-share-down': adjustIncomingLoanShare(-1); return;
+          case 'offer-loan-share-up': adjustIncomingLoanShare(1); return;
+          case 'offer-loan-fee-down': adjustIncomingLoanFee(-1); return;
+          case 'offer-loan-fee-up': adjustIncomingLoanFee(1); return;
+          case 'offer-loan-counter-send': sendIncomingLoanCounter(); return;
           case 'offer-back': {
             incomingOfferStep = 0;
             incomingOfferStatus = null;
