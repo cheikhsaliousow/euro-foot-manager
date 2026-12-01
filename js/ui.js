@@ -300,7 +300,7 @@ let matchLiveHalfTimer = null;
         const change = state.divisionChange;
         const changeLine = change
           ? '<p class="mt-1 text-[11px] font-semibold ' + (change.direction === 'up' ? 'text-emerald-700' : 'text-rose-700') + '">' +
-            (change.direction === 'up' ? 'Montée en ' : 'Relégation en ') + esc(change.to) + ' pour la saison prochaine.</p>'
+            (change.direction === 'up' ? 'Montée en ' : 'Relégation en ') + esc(change.to) + (change.viaPlayoff ? ' via les barrages' : '') + ' pour la saison prochaine.</p>'
           : '';
         return '<div class="panel p-6 text-center">' +
           '<div class="w-12 h-12 mx-auto rounded-2xl bg-amber-50 text-amber-600 grid place-items-center"><i data-lucide="trophy" class="w-6 h-6"></i></div>' +
@@ -999,6 +999,11 @@ let matchLiveHalfTimer = null;
     const groupPlayoff = state.groupPlayoff
       ? '<div class="panel mb-3"><div class="panel-head"><div><p class="panel-title">Barrages de groupe</p><p class="panel-sub">' + (state.groupPlayoff.teams.length) + ' équipes · vainqueur : ' + esc((clubOf(state.groupPlayoff.winner) || {}).name) + '</p></div></div><div class="px-4 py-2">' + state.groupPlayoff.rounds.map(r => '<div class="mini-row"><span class="mini-row__tag">' + esc(r.label) + '</span><div class="min-w-0 flex-1">' + r.ties.slice(0, 8).map(t => '<p class="mini-row__main">' + esc((clubOf(t.home) || {}).short) + ' ' + t.hg + '-' + t.ag + ' ' + esc((clubOf(t.away) || {}).short) + '</p>').join('') + '</div></div>').join('') + '</div></div>'
       : '';
+    const promoList = state.promotionPlayoffs ? Object.keys(state.promotionPlayoffs).map(id => state.promotionPlayoffs[id]) : [];
+    const promo = promoList.find(p => p.seeds.indexOf(state.clubId) >= 0) || promoList.find(p => p.leagueId === state.leagueId) || null;
+    const promotionPlayoff = promo
+      ? '<div class="panel mb-3"><div class="panel-head"><div><p class="panel-title">Barrages de promotion · ' + esc(promo.leagueName) + '</p><p class="panel-sub">' + promo.seeds.length + ' équipes · vainqueur : ' + esc((clubOf(promo.winner) || {}).name) + (promo.toLeagueName ? ' · promu en ' + esc(promo.toLeagueName) : '') + '</p></div><span class="chip-stat bg-emerald-50 text-emerald-700">' + (promo.winner === state.clubId ? 'Promu' : 'Terminé') + '</span></div><div class="px-4 py-2">' + promo.rounds.map(r => '<div class="mini-row"><span class="mini-row__tag">' + esc(r.label) + '</span><div class="min-w-0 flex-1">' + r.ties.map(t => '<p class="mini-row__main">' + esc((clubOf(t.home) || {}).short) + ' ' + t.hg + '-' + t.ag + ' ' + esc((clubOf(t.away) || {}).short) + (t.pens ? ' (tab)' : '') + '</p>').join('') + '</div></div>').join('') + '</div></div>'
+      : '';
     const rows = table.map(r => {
       const me = r.club.id === state.clubId;
       const zone = E.leagueZone(state, r.pos);
@@ -1018,7 +1023,7 @@ let matchLiveHalfTimer = null;
 
     const legendRows = legend.map(z => '<p class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-sm shrink-0" style="background:' + z.color + '"></span><span>' + esc(z.label) + '</span><span class="ml-auto text-[8.5px] text-slate-400">' + z.count + ' place' + (z.count > 1 ? 's' : '') + '</span></p>').join('');
 
-    $('#view-classement').innerHTML = stageTabs + splitFinal + groupPlayoff +
+    $('#view-classement').innerHTML = stageTabs + splitFinal + groupPlayoff + promotionPlayoff +
       '<div class="grid grid-cols-1 xl:grid-cols-3 gap-4">' +
         '<div class="xl:col-span-2 panel overflow-hidden"><div class="panel-head"><div><p class="panel-title">' + leagueNameOf(state) + (split && activeStage !== 'general' ? ' · ' + (activeStage === 'clausura' ? 'Clausura' : 'Apertura') : '') + ' · Saison ' + E.seasonLabel(state) + '</p><p class="panel-sub">Victoire 3 pts · nul 1 pt · ' + (state.seasonOver ? 'saison terminée' : shown === 0 ? 'avant la 1re journée' : 'après la journée ' + shown + ' / ' + stageTotal) + (split && activeStage === 'clausura' ? ' · points du Clausura remis à zéro' : '') + '</p></div><span class="ml-auto chip-stat bg-slate-100 text-slate-600">' + (state.seasonOver ? 'Final' : 'En cours') + '</span></div><div><table class="data-table w-full"><thead><tr><th class="ctr">#</th><th>Club</th><th class="ctr">J</th><th class="ctr">V</th><th class="ctr">N</th><th class="ctr">D</th><th class="ctr">BP</th><th class="ctr">BC</th><th class="ctr">Diff</th><th class="ctr">Pts</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>' +
         '<div class="space-y-4">' +
@@ -2402,6 +2407,9 @@ let matchLiveHalfTimer = null;
     const isMine = !!cup.manual;
     const meta = E.cupMetaFor(state, cup);
     const winnerClub = cup.winner ? clubOf(cup.winner) : null;
+    const asResult = (r) => Array.isArray(r)
+      ? { home: r[0], away: r[1], hg: r[2], ag: r[3], winner: r[4], pens: !!r[5] }
+      : r;
     const status = cup.winner
       ? (cup.winner === state.clubId ? 'Vainqueur' : 'Terminée')
       : (isMine && cup.userOut ? 'Éliminé' : isMine ? 'En course' : 'Simulée');
@@ -2434,7 +2442,8 @@ let matchLiveHalfTimer = null;
         '<span class="cup-fixture__team">' + esc(a ? a.name : '?') + '</span>' +
       '</div>';
     }).join('') : (cup.history.length
-      ? cup.history[cup.history.length - 1].results.slice(0, 16).map(r => {
+      ? cup.history[cup.history.length - 1].results.slice(0, 16).map(raw => {
+        const r = asResult(raw);
         const h = clubOf(r.home);
         const a = clubOf(r.away);
         const mine = isMine && (r.home === state.clubId || r.away === state.clubId);
@@ -2450,8 +2459,9 @@ let matchLiveHalfTimer = null;
       ? cup.history.slice().reverse().map(round => {
         let detail = '';
         if (isMine) {
-          const mine = round.results.find(r => r.home === state.clubId || r.away === state.clubId);
-          if (mine) {
+          const raw = round.results.find(r => (Array.isArray(r) ? r[0] : r.home) === state.clubId || (Array.isArray(r) ? r[1] : r.away) === state.clubId);
+          if (raw) {
+            const mine = asResult(raw);
             const homeClub = clubOf(mine.home);
             const awayClub = clubOf(mine.away);
             detail = esc((homeClub ? homeClub.name : '') + ' ' + mine.hg + ' - ' + mine.ag + ' ' + (awayClub ? awayClub.name : '')) + (mine.pens ? ' (tab)' : '');
@@ -2459,12 +2469,12 @@ let matchLiveHalfTimer = null;
             detail = 'Exempté';
           }
         } else {
-          const first = round.results[0];
-          if (first) {
-            const h = clubOf(first.home);
-            const a = clubOf(first.away);
-            detail = esc((h ? h.short : '?') + ' ' + first.hg + ' - ' + first.ag + ' ' + (a ? a.short : '?')) + (first.pens ? ' (tab)' : '') + (round.results.length > 1 ? ' · ' + round.results.length + ' matchs' : '');
-          }
+          detail = round.results.slice(0, 4).map(raw => {
+            const r = asResult(raw);
+            const h = clubOf(r.home);
+            const a = clubOf(r.away);
+            return esc((h ? h.short : '?') + ' ' + r.hg + '-' + r.ag + ' ' + (a ? a.short : '?')) + (r.pens ? ' (tab)' : '');
+          }).join(' · ') + (round.results.length > 4 ? ' · +' + (round.results.length - 4) : '');
         }
         return '<div class="mini-row"><span class="mini-row__tag">' + esc(round.label.slice(0, 9)) + '</span><div class="min-w-0 flex-1"><p class="mini-row__main">' + esc(round.label) + '</p><p class="mini-row__sub">' + detail + '</p></div></div>';
       }).join('')
@@ -2487,7 +2497,7 @@ let matchLiveHalfTimer = null;
             (tieText ? '<p class="text-[11px] font-semibold text-slate-800 mt-2">' + esc(tieText) + '</p>' : '') +
             (scheduleText ? '<p class="text-[10px] text-slate-500 mt-1">' + esc(scheduleText) + '</p>' : '') +
             (finalText ? '<p class="text-[10px] text-slate-500 mt-1">' + esc(finalText) + '</p>' : '') +
-            (!isMine ? '<p class="text-[10px] text-slate-500 mt-2">Coupe simulée automatiquement avec les autres championnats.</p>' : '') +
+            (!isMine ? '<p class="text-[10px] text-slate-500 mt-2">Coupe jouée automatiquement, tour par tour, avec les autres championnats.</p>' : '') +
           '</div>' +
           '<div class="text-right">' +
             '<span class="chip-stat bg-slate-100 text-slate-700">' + status + '</span>' +

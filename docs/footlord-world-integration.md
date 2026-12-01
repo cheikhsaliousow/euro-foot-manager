@@ -152,12 +152,13 @@ Les temps incluent le rendu, pas seulement le calcul.
 
 - Les Apertura/Clausura ont deux phases séparées et une remise à zéro des
   points au début du Clausura.
-- La montée/descente est réelle dans les divisions à ligue unique ; les
-  divisions en groupes restent hors pyramide.
+- La montée/descente est réelle dans toute la pyramide, y compris les niveaux
+  en groupes (un promu par groupe).
+- Les barrages de promotion décernent la 3e place de montée.
 - Les 66 pays ont une coupe nationale ; la coupe du joueur est jouable, les
-  autres jouent réellement leurs tours en arrière-plan.
+  autres jouent réellement leurs tours en arrière-plan avec leur historique.
 - CAF, CONMEBOL Libertadores, AFC et CONCACAF sont des compétitions à
-  32 clubs avec phase de groupes puis élimination directe.
+  32 clubs avec phase de groupes puis élimination directe, qualifies par pays.
 - Les retraites suivent le modèle FootLord et les clubs renouvellent leurs
   effectifs avec de jeunes joueurs.
 - Les 19 clubs fallback gardent des joueurs générés.

@@ -6,23 +6,39 @@ La pyramide du pays du joueur est maintenant jouée avec une vraie composition
 de divisions :
 
 - `state.divisions` mémorise les clubs de chaque division du pays ;
-- à la fin de la saison, les 3 derniers d’une division descendent et les
-  3 premiers de la division inférieure montent ;
+- à la fin de la saison, les 3 derniers d’un niveau descendent et les
+  3 premiers du niveau inférieur montent ;
 - les clubs échangent réellement de division ;
 - le club du joueur change de championnat, d’objectif et de calendrier ;
 - les effectifs de toute la pyramide nationale sont conservés.
 
+Les niveaux découpés en groupes participent aussi à la pyramide :
+
+- `it3a/b/c`, `e3ga/b`, `arg2a/b`, `in2a/b` : un promu par groupe ;
+- le niveau supérieur répartit ses relégués dans les groupes ;
+- les tailles de groupes restent stables ;
+- les barrages de groupe restent en plus comme trophée de fin de saison.
+
 Exemple testé :
 
 ```text
-en2 (Championship) 24e  →  gb3 (League One)
-en2 1er              →  en (Premier League)
-gb3 1er              →  en2 (Championship)
+it3a 1er  → it2 (Serie B)
+it2 20e   → it3c (Serie C — Groupe C)
+arg2a 1er → argc (Liga Profesional)
+argc 30e  → arg2b (Primera Nacional — Groupe B)
 ```
 
-Les niveaux découpés en groupes (`it3a/b/c`, `e3ga/b`, `arg2a/b`, MLS)
-restent hors pyramide pour éviter de mélanger plusieurs groupes dans une
-même division.
+### Barrages de promotion
+
+Pour les niveaux à ligue unique :
+
+- 2 montées automatiques ;
+- les 3e, 4e, 5e et 6e disputent un barrage ;
+- demi-finales 3e–6e et 4e–5e, puis finale ;
+- le vainqueur prend la 3e place de montée ;
+- les 3 derniers du niveau supérieur descendent.
+
+Le barrage est simulé en fin de saison et affiché dans le Classement.
 
 ## 2. Apertura / Clausura
 
@@ -48,6 +64,10 @@ sont plus décidées par un simple tirage : chaque tour est réellement simulé
 (préliminaires, byes, quarts, demi-finales, finale) avec un modèle allégé pour
 ne pas charger les effectifs des autres pays.
 
+Chaque coupe conserve son **historique complet tour par tour** sous forme
+compacte. L’écran Coupes affiche, pour la coupe sélectionnée, les résultats de
+chaque tour (y compris les autres pays) et le vainqueur.
+
 ## 4. Compétitions continentales de clubs
 
 Quatre compétitions sont disponibles dans **Plus → Monde** :
@@ -59,9 +79,24 @@ Quatre compétitions sont disponibles dans **Plus → Monde** :
 | AFC Champions League | Asie | 32 | 8 × 4 | 6 M€ |
 | CONCACAF Champions Cup | Amérique du Nord | 32 | 8 × 4 | 5 M€ |
 
+La qualification se fait désormais par **places de pays**, puis par
+classement des clubs à l’intérieur du pays :
+
+```text
+CAF      : Égypte 6, Maroc 6, Afrique du Sud 5,
+           Algérie 5, Tunisie 5, Nigeria 5
+CONMEBOL : Argentine 6, Brésil 6, Colombie 4, Équateur 4,
+           Pérou 3, Chili 3, Paraguay 2, Uruguay 2,
+           Bolivie 1, Venezuela 1
+AFC      : Arabie saoudite 4, Japon 4, Qatar 3, Émirats 3,
+           Thaïlande 3, Iran 3, Australie 3, Corée du Sud 3,
+           Malaisie 2, Indonésie 2, Chine 1, Inde 1
+CONCACAF : Mexique 16, États-Unis 16
+```
+
 Déroulement :
 
-- 32 meilleurs clubs du continent ;
+- 32 clubs qualifiés par pays ;
 - 8 groupes de 4, 6 journées ;
 - les 2 premiers de chaque groupe passent en 1/8 ;
 - 1/8, quarts et demi-finales en aller-retour ;
@@ -112,14 +147,15 @@ Les noms des retraités ne sont pas réutilisés pour les nouveaux jeunes.
 
 ## 7. Limites restantes
 
-- Les divisions découpées en groupes ne participent pas encore à la
-  montée/descente.
-- Les barrages de groupe désignent un vainqueur mais ne déplacent pas encore
-  le club.
-- Les coupes des autres pays n’enregistrent pas leur historique tour par tour
-  dans la sauvegarde (seul le vainqueur et le tour atteint sont conservés).
-- Les compétitions continentales utilisent les 32 meilleurs clubs par
-  réputation, sans qualification par pays.
+- Les barrages de groupe désignent un vainqueur et servent de trophée, mais
+  la promotion du groupe est déjà assurée par le vainqueur du groupe.
+- Les barrages de promotion sont simulés automatiquement en fin de saison ;
+  ils ne sont pas encore joués match par match par le joueur.
+- Les places continentales par pays sont fixes pour l’instant ; elles ne
+  varient pas encore selon les résultats de la saison précédente.
+- Les coupes conservent leur historique tour par tour, mais les feuilles de
+  match détaillées (buteurs, cartons) ne sont pas enregistrées pour les
+  autres pays.
 
 ## 8. Fichiers
 

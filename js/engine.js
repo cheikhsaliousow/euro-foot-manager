@@ -239,21 +239,50 @@
     return club ? club.country : '';
   }
 
-  function promotionPyramid(country) {
-    /* Une seule ligue par niveau : les niveaux découpés en groupes
-       (it3a/b/c, e3ga/b…) ne participent pas encore à la pyramide. */
+  function promotionTiers(country) {
+    /* Chaque niveau peut contenir plusieurs ligues (groupes). */
     const byDivision = {};
     D.LEAGUES.forEach(league => {
       if (league.country !== country) return;
-      if ((league.format || 'round_robin') === 'group_stage') return;
       const div = Number(league.division) || 1;
       if (!byDivision[div]) byDivision[div] = [];
       byDivision[div].push(league);
     });
     return Object.keys(byDivision)
       .map(Number).sort((a, b) => a - b)
-      .map(div => (byDivision[div].length === 1 ? byDivision[div][0] : null))
-      .filter(Boolean);
+      .map(div => ({ division: div, leagues: byDivision[div].slice().sort((a, b) => String(a.id).localeCompare(String(b.id))) }))
+      .filter(tier => tier.leagues.length > 0);
+  }
+
+  function leagueRanking(state, league) {
+    if (league.id === state.leagueId) return tableView(state).map(r => r.club.id);
+    return divisionIds(state, league.id).slice()
+      .sort((a, b) => clubRating(b) - clubRating(a) || String(a).localeCompare(String(b)));
+  }
+
+  function simulatePromotionPlayoff(state, league, seeds) {
+    if (!seeds || seeds.length < 4) return null;
+    const rounds = [];
+    const semis = [];
+    [[seeds[0], seeds[3]], [seeds[1], seeds[2]]].forEach(pair => {
+      const res = simulateMatch(state, pair[0], pair[1]);
+      let winner = pair[0];
+      let pens = false;
+      if (res.hg > res.ag) winner = pair[0];
+      else if (res.ag > res.hg) winner = pair[1];
+      else { winner = penaltyWinner(pair[0], pair[1]); pens = true; }
+      semis.push({ home: pair[0], away: pair[1], hg: res.hg, ag: res.ag, winner, pens });
+    });
+    rounds.push({ label: 'Demi-finales', ties: semis });
+    const finalists = semis.map(t => t.winner);
+    const res = simulateMatch(state, finalists[0], finalists[1]);
+    let winner = finalists[0];
+    let pens = false;
+    if (res.hg > res.ag) winner = finalists[0];
+    else if (res.ag > res.hg) winner = finalists[1];
+    else { winner = penaltyWinner(finalists[0], finalists[1]); pens = true; }
+    rounds.push({ label: 'Finale', ties: [{ home: finalists[0], away: finalists[1], hg: res.hg, ag: res.ag, winner, pens }] });
+    return { leagueId: league.id, leagueName: league.name, seeds, rounds, winner };
   }
 
   function ensureDivisions(state) {
@@ -312,51 +341,158 @@
   function applyPromotionRelegation(state) {
     if (state.divisionSeason === state.season) return;
     ensureDivisions(state);
-    const levels = promotionPyramid(state.divisionsCountry);
-    if (levels.length < 2) {
+    const tiers = promotionTiers(state.divisionsCountry);
+    if (tiers.length < 2) {
       state.divisionSeason = state.season;
       state.divisionChange = null;
       state.pendingDivisions = null;
+      state.promotionPlayoffs = null;
       return;
+    }
+
+    const rankings = {};
+    tiers.forEach(tier => tier.leagues.forEach(league => {
+      rankings[league.id] = leagueRanking(state, league);
+    }));
+
+    const movesUp = {};
+    const movesDown = {};
+    const incomingUp = {};
+    const incomingDown = {};
+    const playoffs = {};
+    const changes = [];
+    const addTo = (map, key, values) => {
+      if (!values || !values.length) return;
+      map[key] = (map[key] || []).concat(values);
+    };
+
+    for (let i = 0; i < tiers.length - 1; i += 1) {
+      const upperTier = tiers[i];
+      const lowerTier = tiers[i + 1];
+      /* Un niveau supérieur composé de plusieurs groupes (ex. MLS) ne
+         reçoit pas de montée : il joue son propre barrage. */
+      if (upperTier.leagues.length !== 1) continue;
+      const upper = upperTier.leagues[0];
+      const upIds = rankings[upper.id] || [];
+      if (!upIds.length) continue;
+
+      if (lowerTier.leagues.length === 1) {
+        const lower = lowerTier.leagues[0];
+        const lowIds = rankings[lower.id] || [];
+        if (!lowIds.length) continue;
+        const slots = Math.min(3, Math.floor(lowIds.length / 4), Math.floor(upIds.length / 4));
+        if (slots < 1) continue;
+
+        const autoUp = Math.max(1, slots - 1);
+        const promoted = lowIds.slice(0, autoUp);
+        let playoff = null;
+        if (slots >= 2 && lowIds.length >= 8) {
+          const seeds = lowIds.slice(autoUp, autoUp + 4);
+          if (seeds.length === 4) {
+            playoff = simulatePromotionPlayoff(state, lower, seeds);
+            if (playoff) {
+              playoff.startPosition = autoUp + 1;
+              playoff.toLeagueId = upper.id;
+              playoff.toLeagueName = upper.name;
+              playoffs[lower.id] = playoff;
+              if (promoted.indexOf(playoff.winner) < 0) promoted.push(playoff.winner);
+            }
+          }
+        }
+        let cursor = promoted.length;
+        while (promoted.length < slots && cursor < lowIds.length) {
+          const candidate = lowIds[cursor];
+          cursor += 1;
+          if (promoted.indexOf(candidate) < 0) promoted.push(candidate);
+        }
+        const relegated = upIds.slice(-slots);
+
+        addTo(movesUp, lower.id, promoted);
+        addTo(movesDown, upper.id, relegated);
+        addTo(incomingUp, upper.id, promoted);
+        addTo(incomingDown, lower.id, relegated);
+
+        promoted.forEach(id => {
+          if (id === state.clubId) {
+            changes.push({
+              direction: 'up', from: lower, to: upper,
+              pos: lowIds.indexOf(id) + 1,
+              viaPlayoff: !!(playoff && playoff.winner === id)
+            });
+          }
+        });
+        relegated.forEach(id => {
+          if (id === state.clubId) {
+            changes.push({
+              direction: 'down', from: upper, to: lower,
+              pos: upIds.indexOf(id) + 1
+            });
+          }
+        });
+      } else {
+        /* Niveau inférieur en groupes : un promu par groupe, et un relégué
+           de l'étage supérieur réparti dans chaque groupe. */
+        const groups = lowerTier.leagues.filter(league => (rankings[league.id] || []).length);
+        if (!groups.length) continue;
+        const promoted = [];
+        groups.forEach(group => {
+          const winner = rankings[group.id][0];
+          if (winner && promoted.indexOf(winner) < 0) promoted.push(winner);
+        });
+        if (!promoted.length) continue;
+        const relegated = upIds.slice(-promoted.length);
+        if (relegated.length < promoted.length) continue;
+
+        promoted.forEach(id => {
+          const group = groups.find(g => rankings[g.id].indexOf(id) >= 0);
+          if (!group) return;
+          addTo(movesUp, group.id, [id]);
+          addTo(incomingUp, upper.id, [id]);
+          if (id === state.clubId) {
+            changes.push({
+              direction: 'up', from: group, to: upper,
+              pos: rankings[group.id].indexOf(id) + 1
+            });
+          }
+        });
+        relegated.forEach((id, index) => {
+          const group = groups[index % groups.length];
+          addTo(movesDown, upper.id, [id]);
+          addTo(incomingDown, group.id, [id]);
+          if (id === state.clubId) {
+            changes.push({
+              direction: 'down', from: upper, to: group,
+              pos: upIds.indexOf(id) + 1
+            });
+          }
+        });
+      }
     }
 
     const nextDivisions = {};
     Object.keys(state.divisions).forEach(id => { nextDivisions[id] = state.divisions[id].slice(); });
-    const tables = {};
-    levels.forEach(league => {
-      tables[league.id] = league.id === state.leagueId
-        ? tableView(state).map(r => r.club.id)
-        : divisionIds(state, league.id).slice().sort((a, b) => clubRating(b) - clubRating(a));
-    });
-
-    let change = null;
-    for (let i = levels.length - 2; i >= 0; i -= 1) {
-      const upper = levels[i];
-      const lower = levels[i + 1];
-      const upIds = tables[upper.id];
-      const lowIds = tables[lower.id];
-      const slots = Math.min(3, Math.floor(lowIds.length / 4), Math.floor(upIds.length / 4));
-      if (slots < 1) continue;
-      const promoted = lowIds.slice(0, slots);
-      const relegated = upIds.slice(-slots);
-      nextDivisions[upper.id] = upIds.filter(id => relegated.indexOf(id) < 0).concat(promoted);
-      nextDivisions[lower.id] = lowIds.filter(id => promoted.indexOf(id) < 0).concat(relegated);
-      tables[upper.id] = nextDivisions[upper.id];
-      tables[lower.id] = nextDivisions[lower.id];
-
-      if (promoted.indexOf(state.clubId) >= 0) {
-        change = { direction: 'up', from: lower, to: upper, pos: lowIds.indexOf(state.clubId) + 1 };
-      }
-      if (relegated.indexOf(state.clubId) >= 0) {
-        change = { direction: 'down', from: upper, to: lower, pos: upIds.indexOf(state.clubId) + 1 };
-      }
-    }
+    tiers.forEach(tier => tier.leagues.forEach(league => {
+      const original = state.divisions[league.id] || [];
+      const out = new Set((movesUp[league.id] || []).concat(movesDown[league.id] || []));
+      const kept = original.filter(id => !out.has(id));
+      const incoming = (incomingUp[league.id] || []).concat(incomingDown[league.id] || []);
+      nextDivisions[league.id] = kept.concat(incoming);
+    }));
 
     state.divisionSeason = state.season;
     /* La nouvelle composition n'est appliquée qu'au lancement de la
        saison suivante : le classement et les barrages restent lisibles
        si le joueur recharge la sauvegarde avant de continuer. */
     state.pendingDivisions = nextDivisions;
+    state.promotionPlayoffs = Object.keys(playoffs).length ? playoffs : null;
+
+    const change = changes[0] || null;
+    const userPlayoff = state.promotionPlayoffs
+      ? Object.keys(state.promotionPlayoffs)
+        .map(id => state.promotionPlayoffs[id])
+        .find(p => p.seeds.indexOf(state.clubId) >= 0)
+      : null;
+
     if (change) {
       state.pendingLeagueId = change.to.id;
       state.divisionChange = {
@@ -366,18 +502,28 @@
         to: change.to.name,
         toId: change.to.id,
         direction: change.direction,
-        pos: change.pos
+        pos: change.pos,
+        viaPlayoff: !!change.viaPlayoff
       };
       addNews(
         state,
         change.direction === 'up' ? 'Montée en ' + change.to.name + ' !' : 'Relégation en ' + change.to.name,
         change.direction === 'up'
-          ? 'Votre club termine ' + ordPlace(change.pos) + ' et monte en ' + change.to.name + '. Les infrastructures et le budget devront suivre le niveau.'
+          ? 'Votre club termine ' + ordPlace(change.pos) + (change.viaPlayoff ? ' et remporte les barrages de promotion' : '') + '. Il monte en ' + change.to.name + '. Les infrastructures et le budget devront suivre le niveau.'
           : 'Votre club termine ' + ordPlace(change.pos) + ' et descend en ' + change.to.name + '. Il faudra remonter dès la saison prochaine.',
         change.direction === 'up' ? 'good' : 'bad'
       );
     } else {
       state.divisionChange = null;
+      if (userPlayoff) {
+        const pos = (userPlayoff.startPosition || 3) + userPlayoff.seeds.indexOf(state.clubId);
+        addNews(
+          state,
+          'Barrages de promotion : éliminé',
+          'Votre club termine ' + ordPlace(pos) + ' et s\'incline en barrages. Il reste en ' + userPlayoff.leagueName + '.',
+          'bad'
+        );
+      }
     }
   }
 
@@ -1562,7 +1708,7 @@
     const table = tableView(state);
     const teams = table.slice(0, 4).map(r => r.club.id);
     D.LEAGUES.filter(l => l.groupBase === league.groupBase && l.id !== league.id).forEach(sibling => {
-      sibling.clubs.slice().sort((a, b) => b.rating - a.rating).slice(0, 4).forEach(club => {
+      divisionClubs(state, sibling.id).slice().sort((a, b) => b.rating - a.rating).slice(0, 4).forEach(club => {
         if (teams.indexOf(club.id) < 0) teams.push(club.id);
       });
     });
@@ -2015,6 +2161,7 @@
     state.season += 1;
     state.splitFinal = null;
     state.groupPlayoff = null;
+    state.promotionPlayoffs = null;
     state.previousStats = Object.assign({}, state.stats || {});
     const lastRow = userRow(state);
     state.previousPos = lastRow ? lastRow.pos : null;
@@ -3325,25 +3472,30 @@
     return playCupRoundFor(state, cup, false);
   }
 
-  function quickTieWinner(homeId, awayId) {
+  function quickTieResult(homeId, awayId) {
     const rH = clubRating(homeId);
     const rA = clubRating(awayId);
     const xgH = clamp(1.25 * Math.pow(rH / Math.max(30, rA), 3.1) * 1.10, 0.16, 4.4);
     const xgA = clamp(1.25 * Math.pow(rA / Math.max(30, rH), 3.1) * 0.95, 0.16, 4.4);
     const hg = Math.min(7, poisson(xgH));
     const ag = Math.min(7, poisson(xgA));
-    if (hg > ag) return homeId;
-    if (ag > hg) return awayId;
+    if (hg > ag) return { hg, ag, winner: homeId, pens: false };
+    if (ag > hg) return { hg, ag, winner: awayId, pens: false };
     const pHome = 1 / (1 + Math.pow(10, (rA - rH) / 30));
-    return Math.random() < pHome ? homeId : awayId;
+    return { hg, ag, winner: Math.random() < pHome ? homeId : awayId, pens: true };
   }
 
-  /* Coupe de fond : on joue réellement chaque tour (préliminaires, byes,
-     quarts, finale) mais avec un modèle allégé, sans effectifs ni historique. */
+  /* Coupe de fond : chaque tour est réellement joué (préliminaires, byes,
+     quarts, finale) et l'historique compact est conservé pour l'écran Coupes. */
   function quickCupRound(state, cup) {
     const meta = cupMetaFor(state, cup);
     if (!meta || !meta.due) return false;
-    const winners = meta.fixtures.map(t => quickTieWinner(t.home, t.away));
+    const results = meta.fixtures.map(t => {
+      const res = quickTieResult(t.home, t.away);
+      return [t.home, t.away, res.hg, res.ag, res.winner, res.pens ? 1 : 0];
+    });
+    cup.history.push({ label: meta.label, results });
+    const winners = results.map(r => r[4]);
     cup.pool = winners.concat(meta.byes);
     cup.roundIndex += 1;
     if (cup.pool.length === 1) cup.winner = cup.pool[0];
@@ -4187,25 +4339,60 @@
   const CLUB_KO_ORDER = ['r16', 'qf', 'sf', 'final'];
   const GROUP_MATCHDAYS = 6;
 
+  const CONTINENTAL_COUNTRY_SLOTS = {
+    AF: { 'Égypte': 6, 'Maroc': 6, 'Afrique du Sud': 5, 'Algérie': 5, 'Tunisie': 5, 'Nigeria': 5 },
+    SA: { 'Argentine': 6, 'Brésil': 6, 'Colombie': 4, 'Équateur': 4, 'Pérou': 3, 'Chili': 3, 'Paraguay': 2, 'Uruguay': 2, 'Bolivie': 1, 'Venezuela': 1 },
+    AS: { 'Arabie saoudite': 4, 'Japon': 4, 'Qatar': 3, 'Émirats arabes unis': 3, 'Thaïlande': 3, 'Iran': 3, 'Australie': 3, 'Corée du Sud': 3, 'Malaisie': 2, 'Indonésie': 2, 'Chine': 1, 'Inde': 1 },
+    NA: { 'Mexique': 16, 'États-Unis': 16 }
+  };
+
   function continentalClubs(continent, size) {
-    const divisions = [1, 2, 3];
+    const active = window.EFM.data.activeLeagueOf ? window.EFM.data.activeLeagueOf() : null;
+    const activeId = active ? active.id : null;
+    const countries = [];
+    D.LEAGUES.forEach(league => {
+      if (league.continent === continent && countries.indexOf(league.country) < 0) countries.push(league.country);
+    });
+    const slots = CONTINENTAL_COUNTRY_SLOTS[continent] || {};
     const picked = [];
-    const add = leagues => {
-      leagues.forEach(league => {
-        const clubs = league.id === (window.EFM.data.activeLeagueOf() || {}).id && window.EFM.data.CLUBS.length
-          ? window.EFM.data.CLUBS
-          : league.clubs;
-        clubs.slice().sort((a, b) => b.rating - a.rating).forEach(club => {
-          if (picked.length < size && picked.indexOf(club.id) < 0) picked.push(club.id);
+
+    const addFromCountry = (country, count) => {
+      if (count <= 0) return;
+      const clubs = [];
+      D.LEAGUES
+        .filter(league => league.country === country)
+        .sort((a, b) => (a.division || 1) - (b.division || 1))
+        .forEach(league => {
+          const source = league.id === activeId && window.EFM.data.CLUBS.length ? window.EFM.data.CLUBS : league.clubs;
+          source.forEach(club => {
+            if (picked.indexOf(club.id) < 0 && !clubs.some(c => c.id === club.id)) clubs.push(club);
+          });
         });
+      clubs.sort((a, b) => b.rating - a.rating).slice(0, count).forEach(club => {
+        if (picked.indexOf(club.id) < 0) picked.push(club.id);
       });
     };
-    for (const division of divisions) {
-      add(D.LEAGUES.filter(l => l.continent === continent && l.division === division));
-      if (picked.length >= size) break;
-    }
+
+    /* Les pays avec des places fixes d'abord, puis les autres pays
+       du continent avec une place minimum. */
+    Object.keys(slots).forEach(country => {
+      if (countries.indexOf(country) >= 0) addFromCountry(country, slots[country]);
+    });
+    countries.forEach(country => {
+      if (slots[country] == null) addFromCountry(country, 1);
+    });
+
     if (picked.length < size) {
-      add(D.LEAGUES.filter(l => l.continent === continent && picked.length < size));
+      const rest = [];
+      D.LEAGUES.filter(league => league.continent === continent).forEach(league => {
+        const source = league.id === activeId && window.EFM.data.CLUBS.length ? window.EFM.data.CLUBS : league.clubs;
+        source.forEach(club => {
+          if (picked.indexOf(club.id) < 0 && !rest.some(c => c.id === club.id)) rest.push(club);
+        });
+      });
+      rest.sort((a, b) => b.rating - a.rating).forEach(club => {
+        if (picked.length < size) picked.push(club.id);
+      });
     }
     return picked.slice(0, size);
   }
@@ -5007,7 +5194,7 @@
   window.EFM.engine = {
     ROUNDS, roundsFor, roundsOf, SAVE_KEY, TRAINING_FOCUS, FACILITIES, splitInfo, leagueFormatOf,
     newGame, seasonLabel, objectiveFor, computeAwards, applyCallups, developPlayers, youthIntake, createAllCups, cupMetaFor, cupUserTieFor, simulateCups,
-    processRetirements, academyOverage, applyPromotionRelegation, divisionIds, divisionClubs, promotionPyramid,
+    processRetirements, academyOverage, applyPromotionRelegation, divisionIds, divisionClubs, promotionTiers,
     ensureCalendar, todayISO, fmtDateLong, fmtDateShort, parseISO, isoOf, addDays, daysBetween,
     leagueDue, nextStopDate, advanceTo,
     calendarEvents, nextEvent, mercatoInfo, isMercatoOpen, touchDate, createNations, ensureNations, createEuro, createWorldCup, euroGroupTable, wcGroupTable, euroMeta, worldCupMeta, playEuroRound, playWorldCupRound, createContinental, playAfconRound, playCopaRound, playAsianRound, afconGroupTable, copaGroupTable, asianGroupTable, afconMeta, copaMeta, asianMeta, createCup, cupCurrentMeta, cupUserTie, playCupRound, createEurope, createEuropa, europeTable, europeMeta, europeUserMatch, playEuropeRound, europaTable, europaMeta, europaUserMatch, playEuropaRound, superCupInfo, playSuperCup,
