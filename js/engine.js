@@ -190,6 +190,7 @@
     state.copa = createContinental(state, 'copa');
     state.asianCup = createContinental(state, 'asian');
     state.calendar = buildSeasonCalendar(state, state.season, state.rounds);
+    ensurePlayerMarketFields(state);
     state.__lastOfferTick = state.date;
     processOffers(state);
 
@@ -1161,6 +1162,7 @@
     const today = todayISO(state);
     const win = incomingWindow(state);
     state.offers.forEach(o => {
+      if (!o.kind) o.kind = 'transfer';
       if (o.status !== 'pending') return;
       /* Les anciennes sauvegardes pouvaient programmer une offre plusieurs
          jours à l'avance. FootLord ne révèle une offre qu'à son arrivée :
@@ -1176,6 +1178,43 @@
     normalizeIncomingOfferDates(state);
   }
 
+  function ensurePlayerMarketFields(state) {
+    (state.players || []).forEach(p => {
+      if (typeof p.transferListed !== 'boolean') p.transferListed = false;
+      if (typeof p.loanListed !== 'boolean') p.loanListed = false;
+      if (typeof p.blockOffers !== 'boolean') p.blockOffers = false;
+      if (p.blockOffers) {
+        p.transferListed = false;
+        p.loanListed = false;
+      }
+    });
+  }
+
+  function setPlayerMarketFlag(state, pid, key, value) {
+    const p = playerById(state, pid);
+    if (!p || p.clubId !== state.clubId) return { error: 'Joueur introuvable.' };
+    const on = !!value;
+    if (key === 'transfer') {
+      const was = !!p.transferListed;
+      p.transferListed = on;
+      if (on) p.blockOffers = false;
+      if (on && !was) p.morale = Math.max(0, Number(p.morale || 70) - 2);
+    } else if (key === 'loan') {
+      p.loanListed = on;
+      if (on) p.blockOffers = false;
+    } else if (key === 'block') {
+      p.blockOffers = on;
+      if (on) {
+        p.transferListed = false;
+        p.loanListed = false;
+      }
+    } else {
+      return { error: 'Action inconnue.' };
+    }
+    state.updatedAt = Date.now();
+    return { ok: true, player: p };
+  }
+
   function generateIncomingOffers(state, window, maxCount) {
     if (!Array.isArray(state.offers)) state.offers = [];
     const win = window || incomingWindow(state);
@@ -1186,23 +1225,51 @@
     const seed = ((state.season || 2026) * 7919 + Number(String(win.open).replace(/-/g, ''))) >>> 0;
     const rng = D.makeRng(seed);
     const alreadyOffered = new Set((state.offers || []).filter(o => o.status === 'pending').map(o => o.pid));
-    const squad = squadOf(state).filter(p => !p.loanFrom && p.age >= 18 && p.overall >= 58 && !alreadyOffered.has(p.id) && p.joinedSeason !== state.season);
-    if (!squad.length) return [];
-
-    const candidates = squad.slice().sort((a, b) => b.value - a.value).slice(0, 12);
-    for (let i = candidates.length - 1; i > 0; i -= 1) {
-      const j = Math.floor(rng() * (i + 1));
-      const t = candidates[i]; candidates[i] = candidates[j]; candidates[j] = t;
-    }
-    const limit = Math.max(1, Math.min(6, maxCount || 4));
-    const count = limit === 1 ? 1 : Math.min(limit, Math.max(2, 2 + Math.floor(rng() * 3)));
-    const picked = candidates.slice(0, count);
+    const base = squadOf(state).filter(p => !p.loanFrom && p.age >= 18 && !alreadyOffered.has(p.id));
+    const recentlyTransferred = p => Number(p.lastTransferDate) > 0 && daysBetween(p.lastTransferDate, today) < 100;
+    const transferCandidates = base.filter(p => p.transferListed && !p.blockOffers && !recentlyTransferred(p));
+    const loanCandidates = base.filter(p => p.loanListed && !p.blockOffers && !recentlyTransferred(p));
+    const normalCandidates = base.filter(p => !p.transferListed && !p.loanListed && !p.blockOffers && !recentlyTransferred(p) && p.overall >= 58 && p.joinedSeason !== state.season);
     const clubs = [];
     D.LEAGUES.forEach(l => l.clubs.forEach(c => { if (c.id !== state.clubId) clubs.push(c); }));
-    const created = [];
+    const picked = [];
+    const chosen = new Set();
+    const pickFrom = (list, kind, chance) => {
+      const pool = (list || []).filter(p => !chosen.has(p.id));
+      if (!pool.length) return false;
+      if (rng() > chance) return false;
+      const p = pool[Math.floor(rng() * pool.length)];
+      chosen.add(p.id);
+      picked.push({ p, kind });
+      return true;
+    };
 
-    picked.forEach(p => {
-      const eligible = clubs.filter(c => c.rating >= Math.max(58, p.overall - 6) && c.rating <= 92);
+    if (maxCount) {
+      /* Une journée d'avancement : un joueur listé attire les clubs. */
+      pickFrom(transferCandidates, 'transfer', 0.65);
+      pickFrom(loanCandidates, 'loan', 0.65);
+      if (!picked.length) pickFrom(normalCandidates, 'transfer', 0.65);
+    } else {
+      /* Ouverture du mercato : plusieurs clubs se manifestent. */
+      const target = 2 + Math.floor(rng() * 3);
+      let guard = 0;
+      while (picked.length < target && guard++ < 8) {
+        const before = picked.length;
+        if (transferCandidates.length && picked.length < target) pickFrom(transferCandidates, 'transfer', 0.85);
+        if (loanCandidates.length && picked.length < target) pickFrom(loanCandidates, 'loan', 0.85);
+        if (picked.length === before && picked.length < target) pickFrom(normalCandidates, 'transfer', 0.75);
+        if (picked.length === before) break;
+      }
+    }
+    if (!picked.length) return [];
+
+    const created = [];
+    picked.forEach(({ p, kind }) => {
+      const baseFee = Math.max(10000, Math.round(transferValueFor(p) * (0.8 + rng() * 0.6) / 10000) * 10000);
+      const needed = kind === 'loan'
+        ? Math.max(10000, Math.round((Number(p.wage) || 5000) * 52 * 0.75))
+        : baseFee * 1.1;
+      const eligible = clubs.filter(c => c.rating >= Math.max(58, p.overall - 6) && c.rating <= 92 && Number(c.budget || 0) >= needed);
       if (!eligible.length) return;
       const buyer = eligible[Math.floor(rng() * eligible.length)];
       /* L'offre arrive aujourd'hui : elle n'existe pas avant que le
@@ -1210,19 +1277,30 @@
       const date = today;
       const expireRaw = addDays(today, 7);
       const expire = expireRaw > win.close ? win.close : expireRaw;
-      const fee = Math.max(10000, Math.round(transferValueFor(p) * (0.8 + rng() * 0.6) / 10000) * 10000);
-      created.push({
+      const offer = {
         id: 'off-' + uid(),
         pid: p.id,
         clubId: buyer.id,
-        fee,
+        kind: kind === 'loan' ? 'loan' : 'transfer',
         date,
         expire,
         status: 'pending',
         notified: false,
         created: today,
         window: win.label
-      });
+      };
+      if (offer.kind === 'loan') {
+        offer.fee = 0;
+        offer.loanWageShare = [50, 75, 100][Math.floor(rng() * 3)];
+        const roll = rng();
+        offer.loanClause = roll < 0.4 ? 0 : roll < 0.8 ? 1 : 2;
+        offer.loanOptionFee = offer.loanClause
+          ? Math.max(10000, Math.round(transferValueFor(p) * (0.95 + rng() * 0.3) / 10000) * 10000)
+          : 0;
+      } else {
+        offer.fee = baseFee;
+      }
+      created.push(offer);
     });
 
     state.offers.push(...created);
@@ -1250,37 +1328,79 @@
        arrivée. Les détails (club, joueur, montant) se découvrent en ouvrant
        l'offre dans l'onglet Transferts. */
     if (arrived > 0) {
-      addNews(state, arrived > 1 ? arrived + ' offres de transfert reçues' : 'Offre de transfert reçue',
+      addNews(state, arrived > 1 ? arrived + ' offres reçues' : 'Offre reçue',
         'Un club s\'intéresse à l\'un de vos joueurs. Ouvrez l\'onglet Transferts pour découvrir l\'offre.', 'info');
     }
     if (expired > 0) {
-      addNews(state, expired > 1 ? expired + ' offres de transfert expirées' : 'Offre de transfert expirée',
+      addNews(state, expired > 1 ? expired + ' offres expirées' : 'Offre expirée',
         'Vous n\'avez pas répondu à temps. L\'offre est retirée.', 'info');
     }
     state.offers = state.offers.filter(o => o.status === 'pending' || daysBetween(o.date, today) < 30);
   }
 
-  function acceptIncomingOffer(state, id) {
+  function acceptIncomingOffer(state, id, feeOverride) {
     const offer = (state.offers || []).find(o => o.id === id && o.status === 'pending');
     if (!offer) return { error: 'Offre introuvable.' };
+    if (offer.kind === 'loan') return { error: 'Utilisez l\'offre de prêt.' };
     if (!isMercatoOpen(state)) return { error: 'Le mercato est fermé.' };
     const p = playerById(state, offer.pid);
     if (!p || p.clubId !== state.clubId) return { error: 'Joueur introuvable.' };
     if (squadOf(state).length <= 17) return { error: 'Effectif trop court : conservez au moins 17 joueurs.' };
     const buyer = D.findClub ? D.findClub(offer.clubId) : null;
+    const fee = Math.max(0, Math.round(Number(feeOverride) || Number(offer.fee) || 0));
     p.clubId = offer.clubId;
     p.contract = 3;
     p.joinedSeason = state.season;
-    state.budget += offer.fee;
-    addTx(state, 'Vente · ' + p.name, offer.fee, 'user-minus');
+    p.lastTransferDate = todayISO(state);
+    p.transferListed = false;
+    p.loanListed = false;
+    p.blockOffers = false;
+    state.budget += fee;
+    if (state.aiBudgets && state.aiBudgets[offer.clubId] != null) {
+      state.aiBudgets[offer.clubId] = Math.max(0, Number(state.aiBudgets[offer.clubId]) - fee);
+    }
+    addTx(state, 'Vente · ' + p.name, fee, 'user-minus');
     addNews(state, 'Départ de ' + p.name,
-      'Le joueur rejoint ' + (buyer ? buyer.name : 'un autre club') + ' pour ' + D.money(offer.fee) + '.', 'info');
+      'Le joueur rejoint ' + (buyer ? buyer.name : 'un autre club') + ' pour ' + D.money(fee) + '.', 'info');
     state.offers = state.offers.filter(o => o.id !== id);
     if (state.saleOffers) delete state.saleOffers[p.id];
     state.market = (state.market || []).filter(m => m.pid !== p.id);
     state.lineup = autoLineup(state);
     state.bench = autoBench(state, 7);
     if (state.captain === p.id) state.captain = pickCaptain(state);
+    offer.fee = fee;
+    state.updatedAt = Date.now();
+    return { ok: true, player: p, offer, fee };
+  }
+
+  function acceptIncomingLoan(state, id) {
+    const offer = (state.offers || []).find(o => o.id === id && o.status === 'pending');
+    if (!offer) return { error: 'Offre introuvable.' };
+    if (offer.kind !== 'loan') return { error: 'Cette offre n\'est pas un prêt.' };
+    if (!isMercatoOpen(state)) return { error: 'Le mercato est fermé.' };
+    const p = playerById(state, offer.pid);
+    if (!p || p.clubId !== state.clubId) return { error: 'Joueur introuvable.' };
+    if (p.loanFrom) return { error: 'Un joueur déjà prêté ne peut pas repartir en prêt.' };
+    if (squadOf(state).length <= 17) return { error: 'Effectif trop court : conservez au moins 17 joueurs.' };
+    const buyer = D.findClub ? D.findClub(offer.clubId) : null;
+    p.clubId = offer.clubId;
+    p.loanFrom = state.clubId;
+    p.loanOut = true;
+    p.loanShare = Math.max(0, Math.min(100, Number(offer.loanWageShare) || 100));
+    p.loanSeason = state.season;
+    p.loanClause = Math.max(0, Math.min(2, Number(offer.loanClause) || 0));
+    p.loanOptionFee = p.loanClause > 0 ? Math.max(0, Number(offer.loanOptionFee) || 0) : 0;
+    p.lastTransferDate = todayISO(state);
+    p.transferListed = false;
+    p.loanListed = false;
+    p.blockOffers = false;
+    state.offers = state.offers.filter(o => o.id !== id);
+    state.lineup = autoLineup(state);
+    state.bench = autoBench(state, 7);
+    if (state.captain === p.id) state.captain = pickCaptain(state);
+    addNews(state, 'Prêt conclu : ' + p.name,
+      (buyer ? buyer.name : 'Un club') + ' accueille le joueur en prêt. Salaire pris en charge à ' + p.loanShare + ' %' +
+      (p.loanClause === 1 ? ', option d\'achat ' + D.money(p.loanOptionFee) : p.loanClause === 2 ? ', obligation d\'achat ' + D.money(p.loanOptionFee) : '') + '.', 'good');
     state.updatedAt = Date.now();
     return { ok: true, player: p, offer };
   }
@@ -1291,6 +1411,110 @@
     offer.status = 'rejected';
     state.updatedAt = Date.now();
     return { ok: true };
+  }
+
+  function roundOfferFee(value) {
+    return Math.max(10000, Math.round((Number(value) || 0) / 10000) * 10000);
+  }
+
+  function pickWeighted(weights) {
+    const total = weights.reduce((sum, w) => sum + w, 0);
+    let roll = Math.random() * total;
+    for (let i = 0; i < weights.length; i += 1) {
+      roll -= weights[i];
+      if (roll < 0) return i;
+    }
+    return weights.length - 1;
+  }
+
+  function counterIncomingOffer(state, id, amount) {
+    const offer = (state.offers || []).find(o => o.id === id && o.status === 'pending');
+    if (!offer) return { error: 'Offre introuvable.' };
+    if (offer.kind === 'loan') return { error: 'La négociation des prêts arrivera séparément.' };
+    if (!isMercatoOpen(state)) return { error: 'Le mercato est fermé.' };
+    const p = playerById(state, offer.pid);
+    if (!p || p.clubId !== state.clubId) return { error: 'Joueur introuvable.' };
+    if (squadOf(state).length <= 17) return { error: 'Effectif trop court : conservez au moins 17 joueurs.' };
+    const ask = roundOfferFee(amount);
+    if (ask <= Number(offer.fee || 0)) {
+      const res = acceptIncomingOffer(state, id);
+      return Object.assign({}, res, {
+        accepted: true,
+        message: res.error ? res.error : 'Vente conclue pour ' + D.money(res.fee) + '.'
+      });
+    }
+    const lastAsk = Number(offer.negLastAsk) || 0;
+    if (lastAsk > 0 && ask > lastAsk) {
+      offer.status = 'rejected';
+      addNews(state, 'Négociation rompue',
+        'Vous avez augmenté votre demande : le club retire son offre pour ' + p.name + '.', 'warn');
+      state.updatedAt = Date.now();
+      return { ok: true, rejected: true, message: 'Votre demande a augmenté : le club retire son offre.' };
+    }
+    if (lastAsk > 0 && ask === lastAsk && Number(offer.negNoChange) > 0) {
+      offer.status = 'rejected';
+      addNews(state, 'Négociation rompue',
+        'Vous avez répété la même demande : le club retire son offre pour ' + p.name + '.', 'warn');
+      state.updatedAt = Date.now();
+      return { ok: true, rejected: true, message: 'Même demande répétée : le club retire son offre.' };
+    }
+
+    const pct = (1 - Number(offer.fee || 0) / Math.max(ask, 1)) * 100;
+    let weights;
+    if (pct < 5) weights = [1, 3, 16, 80];
+    else if (pct < 10) weights = [5, 10, 20, 65];
+    else if (pct < 15) weights = [10, 25, 25, 35];
+    else if (pct < 20) weights = [15, 30, 30, 25];
+    else if (pct < 25) weights = [25, 35, 25, 15];
+    else if (pct < 30) weights = [40, 30, 25, 5];
+    else if (pct < 50) weights = [60, 30, 8, 2];
+    else if (pct < 75) weights = [90, 8, 2, 0];
+    else weights = [100, 0, 0, 0];
+
+    const buyer = D.findClub ? D.findClub(offer.clubId) : null;
+    const budget = Number(state.aiBudgets && state.aiBudgets[offer.clubId]);
+    const cap = Math.max(Number(offer.fee || 0), Math.min(budget > 0 ? budget : Infinity, Number(offer.fee || 0) * 3));
+    if (ask > cap) weights = [100, 0, 0, 0];
+    const outcome = pickWeighted(weights);
+    let tension = Number(offer.negTension) || 0;
+    let counter = Number(offer.fee || 0);
+    let status = 'not_accepted';
+    if (outcome === 3) {
+      const res = acceptIncomingOffer(state, id, ask);
+      return Object.assign({}, res, {
+        accepted: true,
+        message: res.error ? res.error : 'Vente conclue pour ' + D.money(res.fee) + '.'
+      });
+    }
+    if (outcome === 2) {
+      counter = Number(offer.fee || 0) + (ask - Number(offer.fee || 0)) * (0.3 + Math.random() * 0.4);
+      status = 'good';
+    } else if (outcome === 1) {
+      counter = Number(offer.fee || 0) + (ask - Number(offer.fee || 0)) * (0.1 + Math.random() * 0.2);
+      status = 'bad';
+      tension += 0.2;
+    } else {
+      tension += 0.4;
+    }
+    tension = Math.min(1, tension);
+    offer.negTension = tension;
+    offer.negNoChange = lastAsk === ask ? (Number(offer.negNoChange) || 0) + 1 : 0;
+    offer.negLastAsk = ask;
+    if (tension >= 1) {
+      offer.status = 'rejected';
+      addNews(state, 'Négociation rompue',
+        'Le club met fin aux discussions pour ' + p.name + '.', 'warn');
+      state.updatedAt = Date.now();
+      return { ok: true, rejected: true, message: 'Le club met fin aux négociations.' };
+    }
+    offer.fee = roundOfferFee(Math.min(counter, cap));
+    state.updatedAt = Date.now();
+    const text = status === 'good'
+      ? 'Le club se rapproche : ' + D.money(offer.fee) + '.'
+      : status === 'bad'
+        ? 'Le club augmente un peu : ' + D.money(offer.fee) + '.'
+        : 'Le club maintient son offre : ' + D.money(offer.fee) + '.';
+    return { ok: true, countered: true, status, fee: offer.fee, message: text };
   }
 
   const INDIVIDUAL_FOCUS = {
@@ -2357,6 +2581,7 @@
     state.date = state.season + '-07-01';
     state.calendar = buildSeasonCalendar(state, state.season, roundsOf(state));
     state.offers = [];
+    ensurePlayerMarketFields(state);
     state.__lastOfferTick = state.date;
     processOffers(state);
     finishBackgroundCups(state);
@@ -2423,10 +2648,15 @@
   }
 
   function wageBill(state) {
-    return squadOf(state).reduce((sum, p) => {
+    const own = squadOf(state).reduce((sum, p) => {
       const share = p.loanFrom ? (p.loanShare == null ? 100 : p.loanShare) : 100;
       return sum + Math.round(p.wage * share / 100);
     }, 0);
+    const out = (state.players || []).filter(p => p.loanOut && p.loanFrom === state.clubId).reduce((sum, p) => {
+      const paidByBuyer = Math.max(0, Math.min(100, Number(p.loanShare) || 0));
+      return sum + Math.round(p.wage * (100 - paidByBuyer) / 100);
+    }, 0);
+    return own + out;
   }
 
   function ensureWageBudget(state) {
@@ -2511,7 +2741,7 @@
 
   function pendingLoanOptions(state) {
     return state.players
-      .filter(p => p.loanFrom && Number(p.loanClause) === 1 && Number(p.loanSeason) <= state.season)
+      .filter(p => p.loanFrom && !p.loanOut && Number(p.loanClause) === 1 && Number(p.loanSeason) <= state.season)
       .map(p => ({
         pid: p.id,
         name: p.name,
@@ -2530,6 +2760,45 @@
 
       const clause = Number(p.loanClause) || 0;
       const optionFee = Number(p.loanOptionFee) || 0;
+      if (p.loanOut && p.loanFrom === state.clubId) {
+        /* Prêt sortant : le club acheteur décide de lever son option. */
+        const buyerId = p.clubId;
+        const buyer = D.findClub ? D.findClub(buyerId) : null;
+        const buyerBudget = Number(state.aiBudgets && state.aiBudgets[buyerId]) || Number(buyer && buyer.budget) || 0;
+        const exercise = clause === 2 || (clause === 1 && optionFee > 0 && p.overall >= 74 && buyerBudget >= optionFee);
+        if (exercise && optionFee > 0) {
+          state.budget += optionFee;
+          if (state.aiBudgets && state.aiBudgets[buyerId] != null) {
+            state.aiBudgets[buyerId] = Math.max(0, Number(state.aiBudgets[buyerId]) - optionFee);
+          }
+          p.lastTransferDate = todayISO(state);
+          p.contract = 3;
+          p.joinedSeason = state.season;
+          delete p.loanFrom;
+          delete p.loanOut;
+          delete p.loanShare;
+          delete p.loanSeason;
+          delete p.loanClause;
+          delete p.loanOptionFee;
+          addTx(state, 'Option d\'achat · ' + p.name, optionFee, 'user-minus');
+          addNews(state, (clause === 2 ? 'Obligation d\'achat levée : ' : 'Option d\'achat levée : ') + p.name,
+            (buyer ? buyer.name : 'Le club acheteur') + ' conserve le joueur pour ' + D.money(optionFee) + '.', 'good');
+          return;
+        }
+        p.clubId = p.loanFrom;
+        p.lastTransferDate = todayISO(state);
+        delete p.loanFrom;
+        delete p.loanOut;
+        delete p.loanShare;
+        delete p.loanSeason;
+        delete p.loanClause;
+        delete p.loanOptionFee;
+        state.lineup = autoLineup(state);
+        state.bench = autoBench(state, 7);
+        addNews(state, 'Retour de prêt : ' + p.name,
+          'Le joueur revient au club après son prêt à ' + (buyer ? buyer.name : 'un autre club') + '.', 'info');
+        return;
+      }
       if (clause === 2) {
         // Obligation d'achat : le transfert devient définitif.
         state.budget -= optionFee;
@@ -2895,6 +3164,10 @@
     p.morale = 82;
     p.form = 72;
     p.joinedSeason = state.season;
+    p.lastTransferDate = todayISO(state);
+    p.transferListed = false;
+    p.loanListed = false;
+    p.blockOffers = false;
     state.market = state.market.filter(m => m.pid !== pid);
     addTx(state, 'Transfert · ' + p.name, -(fee + bonus + agent), 'user-plus');
     addNews(state, 'Transfert conclu : ' + p.name,
@@ -2957,6 +3230,10 @@
     p.loanOptionFee = clause > 0 ? optionFee : 0;
     p.clubId = state.clubId;
     p.morale = 76;
+    p.lastTransferDate = todayISO(state);
+    p.transferListed = false;
+    p.loanListed = false;
+    p.blockOffers = false;
     state.market = state.market.filter(m => m.pid !== pid);
     addTx(state, 'Prêt · ' + p.name, -upfront, 'user-plus');
     addNews(state, 'Prêt conclu : ' + p.name,
@@ -2993,6 +3270,10 @@
     p.morale = 80;
     p.form = 70;
     p.joinedSeason = state.season;
+    p.lastTransferDate = todayISO(state);
+    p.transferListed = false;
+    p.loanListed = false;
+    p.blockOffers = false;
     state.market = state.market.filter(m => m.pid !== pid);
     addTx(state, 'Agent libre · ' + p.name, -(bonus + agent), 'user-plus');
     addNews(state, 'Signature : ' + p.name,
@@ -3288,6 +3569,7 @@
         s.date = (s.round || 0) >= roundsOf(s) ? s.calendar.end : (s.calendar.league[(s.round || 0) + 1] || s.calendar.start);
       }
       if (!Array.isArray(s.offers)) s.offers = [];
+      ensurePlayerMarketFields(s);
       ensureIncomingOffers(s);
       processOffers(s);
       processLoans(s);
@@ -6072,7 +6354,7 @@
     playerById, squadOf, academyPlayers, promoteAcademy, releaseAcademy, clubOf, lineupPlayers, autoLineup, formationOf,
     pickCaptain, autoBench, recordSubstitutes,
     generateSponsorOffers, generateClubSponsors, ensureSponsorState, sponsorSlots, sponsorSlot, sponsorMatchIncome, syncSponsorMail, rejectSponsorOffer, markMailRead, markMailUnread, markAllMailRead, deleteMail, unreadMailCount, signSponsor, setTicketPrice, projectedAttendance, projectedGate, INDIVIDUAL_FOCUS,
-    generateIncomingOffers, processOffers, ensureIncomingOffers, acceptIncomingOffer, rejectIncomingOffer,
+    generateIncomingOffers, processOffers, ensureIncomingOffers, acceptIncomingOffer, acceptIncomingLoan, counterIncomingOffer, rejectIncomingOffer, setPlayerMarketFlag, ensurePlayerMarketFields,
     strengthFor, tableView, userRow, nextFixture, userFixtureForRound, formOf,
     playRound, forfeitRound, simulateMatch, newSeason,
     leagueZone, leagueLegend,

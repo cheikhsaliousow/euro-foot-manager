@@ -115,6 +115,50 @@ annoncée à l’avance** : elle apparaît le jour où le calendrier l’atteint
 une date d’expiration. Le calendrier affiche seulement le mot **OFFRE** ; le
 club acheteur, le joueur et le montant ne se découvrent qu’en ouvrant l’offre.
 
+### Statuts du joueur : le vrai mécanisme FootLord
+
+Il n’existe **aucun bouton « Vendre »** sur la liste des joueurs. Le manager
+ne vend pas directement : il choisit le statut du joueur, puis les clubs IA
+viennent d’eux-mêmes.
+
+La fiche joueur contient trois interrupteurs :
+
+| Interrupteur | Effet |
+|---|---|
+| **Liste des transferts** | Les clubs peuvent envoyer une offre d’achat. Le joueur peut être mécontent d’être listé. |
+| **Liste des prêts** | Les clubs peuvent demander le joueur en prêt. |
+| **Bloquer les offres** | Aucune approche : coupe aussi les deux listes. |
+
+Règles :
+
+- **Bloquer les offres** est exclusif avec les deux listes.
+- **Liste des transferts** et **Liste des prêts** peuvent être actifs ensemble.
+- Un joueur listé attire les clubs ; un joueur non listé peut quand même
+  recevoir une offre rare, sauf s’il est bloqué ou vient d’arriver (100 jours).
+- Un joueur prêté sortant quitte l’effectif, son salaire est partagé, puis il
+  revient à la fin de la saison sauf option/obligation d’achat levée.
+- Une offre de prêt contient : part du salaire, prêt simple / option d’achat /
+  obligation d’achat, et prix de l’option.
+
+### Ce que montre l’écran quand on ouvre une offre
+
+FootLord ouvre un écran de négociation en deux pages :
+
+1. **Fiche du joueur** : nom, photo, club acheteur, âge, poste, note, valeur,
+   salaire, statut de liste, puis bouton **NÉGOCIER** et **REFUSER**.
+2. **Négociation** : bandeau de statut, carte **INDEMNITÉ DE TRANSFERT** avec
+   *valeur marchande* et *leur offre*, sélecteur **VOTRE DEMANDE**, puis
+   **ENVOYER L’OFFRE** (ou **ACCEPTER** si la demande rejoint l’offre) et
+   **REFUSER**.
+
+Le club acheteur peut :
+
+- accepter votre demande ;
+- refuser et maintenir son offre ;
+- faire une contre-offre ;
+- rompre les négociations si la tension monte ou si vous augmentez votre
+  demande après avoir déjà négocié.
+
 ## 8. Ce qui a été repris dans EFM
 
 ### Marché dynamique
@@ -268,6 +312,22 @@ Comme dans FootLord :
   au moment où le joueur ouvre l’offre ;
 - une offre expire après **7 jours** (ou à la fermeture du mercato) ;
 - à l’arrivée, une actualité générique signale l’offre sans la révéler.
+
+### Statuts et génération
+
+- **Aucun bouton « Vendre »** : la fiche joueur propose seulement
+  *Liste des transferts*, *Liste des prêts* et *Bloquer les offres*.
+- *Bloquer les offres* est exclusif avec les deux listes ; transfert et prêt
+  peuvent être actifs ensemble.
+- Un joueur listé pour un transfert reçoit surtout des offres d’achat ; un
+  joueur listé pour un prêt reçoit des offres de prêt.
+- Un joueur non listé peut recevoir une offre rare, sauf s’il est bloqué,
+  prêté ou transféré depuis moins de 100 jours.
+- Les offres de prêt contiennent la part du salaire, le type de prêt et le
+  prix de l’option. À la fin de la saison, le joueur revient sauf si l’option
+  ou l’obligation est levée.
+- Un joueur prêté sortant quitte l’effectif et son salaire est partagé avec
+  le club acheteur.
 
 ### Cadence des offres IA
 
