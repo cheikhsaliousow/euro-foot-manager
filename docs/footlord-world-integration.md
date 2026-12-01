@@ -163,6 +163,8 @@ Les temps incluent le rendu, pas seulement le calcul.
   32 clubs avec phase de groupes puis élimination directe, qualifiées par
   pays avec des places recalculées chaque saison.
 - Le marché mondial propose les 45 622 joueurs FootLord.
+- Les sélections nationales ont des effectifs de 23 joueurs à la demande et
+  leurs compétitions se jouent automatiquement à leur date du calendrier.
 - Les retraites suivent le modèle FootLord et les clubs renouvellent leurs
   effectifs avec de jeunes joueurs.
 - Les 19 clubs fallback gardent des joueurs générés.

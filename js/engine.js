@@ -2352,6 +2352,8 @@
     state.afcon = createContinental(state, 'afcon');
     state.copa = createContinental(state, 'copa');
     state.asianCup = createContinental(state, 'asian');
+    state.euro = createEuro(state);
+    state.worldCup = createWorldCup(state);
     initContinentalState(state);
     state.caf = createClubContinental(state, 'caf');
     state.libertadores = createClubContinental(state, 'libertadores');
@@ -3257,7 +3259,7 @@
       if (!s.afcon) s.afcon = createContinental(s, 'afcon');
       if (!s.copa) s.copa = createContinental(s, 'copa');
       if (!s.asianCup) s.asianCup = createContinental(s, 'asian');
-      ['afcon', 'copa', 'asian'].forEach(kind => ensureContinentalFormat(s, kind));
+      ensureNationalFormat(s);
       if (!s.caf) s.caf = createClubContinental(s, 'caf');
       if (!s.libertadores) s.libertadores = createClubContinental(s, 'libertadores');
       if (!s.afc) s.afc = createClubContinental(s, 'afc');
@@ -4121,10 +4123,165 @@
     ]));
   }
 
+  const NATIONAL_COMPS = {
+    afcon: { cycle: 2, phase: 2026 },
+    asian: { cycle: 4, phase: 2026 },
+    copa: { cycle: 4, phase: 2027 },
+    euro: { cycle: 4, phase: 2027 },
+    wc: { cycle: 4, phase: 2029 }
+  };
+
+  function positiveMod(n, m) {
+    return ((n % m) + m) % m;
+  }
+
+  function nationalEditionInfo(kind, season) {
+    const cfg = NATIONAL_COMPS[kind];
+    if (!cfg) return { active: true, edition: season + 1, nextEdition: season + 1, editionSeason: season };
+    const diff = positiveMod(season - cfg.phase, cfg.cycle);
+    const active = diff === 0;
+    const nextSeason = active ? season + cfg.cycle : season + (cfg.cycle - diff);
+    return {
+      active,
+      edition: active ? season + 1 : nextSeason + 1,
+      nextEdition: nextSeason + 1,
+      editionSeason: active ? season : nextSeason
+    };
+  }
+
+  function nationalDates(kind, edition) {
+    const source = {
+      afcon: { groups: ['01-10', '01-14', '01-18'], r16: '01-22', qf: '01-26', sf: '01-30', final: '02-03' },
+      asian: { groups: ['01-10', '01-14', '01-18'], r16: '01-22', qf: '01-26', sf: '01-30', final: '02-03' },
+      copa: { groups: ['05-02', '05-06', '05-10'], qf: '05-18', sf: '05-22', final: '05-26' },
+      euro: { groups: ['05-02', '05-06', '05-10'], r16: '05-14', qf: '05-18', sf: '05-22', final: '05-26' },
+      wc: { groups: ['05-01', '05-05', '05-09'], r32: '05-13', r16: '05-16', qf: '05-19', sf: '05-22', final: '05-26' }
+    }[kind] || {};
+    const out = { groups: (source.groups || []).map(md => edition + '-' + md) };
+    Object.keys(source).forEach(key => {
+      if (key !== 'groups') out[key] = edition + '-' + source[key];
+    });
+    return out;
+  }
+
+  function nationalNextDate(comp) {
+    if (!comp || !comp.dates || !comp.active) return null;
+    if (comp.stage === 'groups') return (comp.dates.groups || [])[comp.matchday] || null;
+    if (comp.knockout) return comp.dates[comp.knockout.stage] || null;
+    return null;
+  }
+
+  function ensureNationalFormat(state) {
+    const season = state.season || 2026;
+    const entries = [
+      ['afcon', 'afcon'],
+      ['copa', 'copa'],
+      ['asian', 'asianCup'],
+      ['euro', 'euro'],
+      ['wc', 'worldCup']
+    ];
+    entries.forEach(([kind, key]) => {
+      const comp = state[key];
+      if (!comp) return;
+      const info = nationalEditionInfo(kind, season);
+      const progress = (comp.matchday || 0) > 0 || (comp.stage && comp.stage !== 'groups' && comp.stage !== 'waiting') || !!comp.winner;
+      const makeFresh = () => {
+        if (key === 'euro') state[key] = createEuro(state);
+        else if (key === 'worldCup') state[key] = createWorldCup(state);
+        else state[key] = createContinental(state, kind);
+      };
+
+      if (comp.active === undefined) {
+        if (progress) {
+          comp.active = true;
+          comp.edition = comp.edition || season + 1;
+          comp.nextEdition = comp.nextEdition || comp.edition + (NATIONAL_COMPS[kind].cycle || 4);
+        } else if (info.active) {
+          comp.active = true;
+          comp.edition = info.edition;
+          comp.nextEdition = info.nextEdition;
+        } else {
+          comp.active = false;
+          comp.stage = 'waiting';
+          comp.groups = [];
+          comp.fixtures = [];
+          comp.results = [[], [], []];
+          comp.knockout = null;
+          comp.winner = null;
+          comp.edition = info.nextEdition;
+          comp.nextEdition = info.nextEdition;
+          comp.dates = null;
+        }
+      } else if (!comp.active && info.active && (!comp.groups || !comp.groups.length)) {
+        makeFresh();
+        return;
+      } else if (comp.active && !info.active && !progress) {
+        comp.active = false;
+        comp.stage = 'waiting';
+        comp.groups = [];
+        comp.fixtures = [];
+        comp.results = [[], [], []];
+        comp.knockout = null;
+        comp.winner = null;
+        comp.edition = info.nextEdition;
+        comp.nextEdition = info.nextEdition;
+        comp.dates = null;
+      }
+
+      const target = state[key];
+      if (target && target.active) {
+        target.nextEdition = target.nextEdition || info.nextEdition;
+        target.edition = target.edition || info.edition;
+        if (!target.dates) target.dates = nationalDates(kind, target.edition);
+      } else if (target) {
+        target.nextEdition = target.nextEdition || info.nextEdition;
+      }
+    });
+  }
+
+  function simulateNationalTournaments(state) {
+    if (!state || state.__simulatingNationals) return;
+    state.__simulatingNationals = true;
+    try {
+      const today = todayISO(state);
+      const entries = [
+        ['afcon', 'afcon'],
+        ['copa', 'copa'],
+        ['asian', 'asianCup'],
+        ['euro', 'euro'],
+        ['wc', 'worldCup']
+      ];
+      entries.forEach(([kind, key]) => {
+        const comp = state[key];
+        if (!comp || !comp.active || comp.stage === 'waiting' || comp.stage === 'done') return;
+        let guard = 0;
+        while (comp.stage !== 'done' && guard++ < 22) {
+          const date = nationalNextDate(comp);
+          if (!date || today < date) break;
+          if (kind === 'afcon' || kind === 'copa' || kind === 'asian') playContinentalRound(state, comp);
+          else playTournamentRound(state, comp);
+        }
+      });
+    } finally {
+      state.__simulatingNationals = false;
+    }
+  }
+
+
   function createEuro(state) {
     if (!window.EFM.nations) return null;
     const season = state.season || 2026;
-    const edition = 2028 + 4 * Math.ceil(Math.max(0, season - 2028) / 4);
+    const info = nationalEditionInfo('euro', season);
+    const labels = { r16: '8es de finale', qf: 'Quarts de finale', sf: 'Demi-finales', final: 'Finale' };
+    if (!info.active) {
+      return {
+        name: 'Euro', season, edition: info.nextEdition, nextEdition: info.nextEdition,
+        active: false, stage: 'waiting', groups: [], fixtures: [], results: [[], [], []],
+        matchday: 0, knockout: null, winner: null, thirdCount: 4, firstStage: 'r16',
+        labels, newsTitle: 'Euro : vainqueur', winText: 'remporte l\'Euro', history: [], dates: null
+      };
+    }
+    const edition = info.edition;
     const codes = shuffleCodes(
       window.EFM.nations.LIST.filter(n => n.conf === 'UEFA').map(n => n.code),
       season * 3571 + 29
@@ -4135,6 +4292,9 @@
       name: 'Euro',
       season: state.season,
       edition,
+      nextEdition: info.nextEdition,
+      active: true,
+      dates: nationalDates('euro', edition),
       groups,
       fixtures: groupFixtures(groups),
       results: [[], [], []],
@@ -4144,7 +4304,7 @@
       winner: null,
       thirdCount: 4,
       firstStage: 'r16',
-      labels: { r16: '8es de finale', qf: 'Quarts de finale', sf: 'Demi-finales', final: 'Finale' },
+      labels,
       newsTitle: 'Euro : vainqueur',
       winText: 'remporte l\'Euro',
       history: []
@@ -4154,7 +4314,18 @@
   function createWorldCup(state) {
     if (!window.EFM.nations) return null;
     const season = state.season || 2026;
-    const edition = 2026 + 4 * Math.ceil(Math.max(0, season - 2026) / 4);
+    const info = nationalEditionInfo('wc', season);
+    const labels = { r32: '16es de finale', r16: '8es de finale', qf: 'Quarts de finale', sf: 'Demi-finales', final: 'Finale' };
+    if (!info.active) {
+      return {
+        name: 'Coupe du monde', season, year: info.nextEdition, edition: info.nextEdition,
+        nextEdition: info.nextEdition, active: false, stage: 'waiting', groups: [], fixtures: [],
+        results: [[], [], []], matchday: 0, knockout: null, winner: null,
+        thirdCount: 8, firstStage: 'r32', labels,
+        newsTitle: 'Coupe du monde : vainqueur', winText: 'remporte la Coupe du monde', history: [], dates: null
+      };
+    }
+    const edition = info.edition;
     const codes = shuffleCodes(
       window.EFM.nations.LIST.map(n => n.code),
       season * 7919 + 13
@@ -4165,6 +4336,10 @@
       name: 'Coupe du monde',
       season: state.season,
       year: edition,
+      edition,
+      nextEdition: info.nextEdition,
+      active: true,
+      dates: nationalDates('wc', edition),
       groups,
       fixtures: groupFixtures(groups),
       results: [[], [], []],
@@ -4174,7 +4349,7 @@
       winner: null,
       thirdCount: 8,
       firstStage: 'r32',
-      labels: { r32: '16es de finale', r16: '8es de finale', qf: 'Quarts de finale', sf: 'Demi-finales', final: 'Finale' },
+      labels,
       newsTitle: 'Coupe du monde : vainqueur',
       winText: 'remporte la Coupe du monde',
       history: []
@@ -4214,21 +4389,35 @@
     return groupTable(state.worldCup, groupIndex);
   }
 
-  function tournamentMeta(comp) {
+  function tournamentMeta(comp, state) {
     if (!comp) return null;
+    if (!comp.active || comp.stage === 'waiting') {
+      return { label: 'Prochaine édition : ' + (comp.nextEdition || comp.edition || ''), date: null, due: false, waiting: true };
+    }
     if (comp.stage === 'groups') {
-      return { label: 'Phase de groupes · Journée ' + (comp.matchday + 1) + ' / 3', due: true };
+      const date = (comp.dates && comp.dates.groups || [])[comp.matchday] || null;
+      return {
+        label: 'Phase de groupes · Journée ' + (comp.matchday + 1) + ' / 3',
+        date,
+        due: date && state ? todayISO(state) >= date : true
+      };
     }
     if (comp.stage === 'done') return null;
-    return { label: comp.knockout ? comp.knockout.label : 'Phase finale', due: true };
+    const stage = comp.knockout ? comp.knockout.stage : null;
+    const date = stage && comp.dates ? comp.dates[stage] : null;
+    return {
+      label: comp.knockout ? comp.knockout.label : 'Phase finale',
+      date,
+      due: date && state ? todayISO(state) >= date : true
+    };
   }
 
   function euroMeta(state) {
-    return tournamentMeta(state.euro);
+    return tournamentMeta(state.euro, state);
   }
 
   function worldCupMeta(state) {
-    return tournamentMeta(state.worldCup);
+    return tournamentMeta(state.worldCup, state);
   }
 
   function buildKnockout(state, comp) {
@@ -4319,7 +4508,6 @@
       return { meta: { label: k.label }, ties: k.ties };
     });
     advanceTournament(state, comp);
-    if (comp.edition && comp.edition <= state.season + 1) touchDate(state, comp.edition + '-06-09');
     state.updatedAt = Date.now();
     return result;
   }
@@ -4357,22 +4545,52 @@
               'US', 'MX', 'CA', 'CR', 'PA', 'JM'],
             winText: 'remporte la Copa América'
           };
+    const info = nationalEditionInfo(kind, season);
+    const labels = def.firstStage === 'r16'
+      ? { r16: '8es de finale', qf: 'Quarts de finale', sf: 'Demi-finales', final: 'Finale' }
+      : { qf: 'Quarts de finale', sf: 'Demi-finales', final: 'Finale' };
+    if (!info.active) {
+      return {
+        kind,
+        name: def.name,
+        conf: def.conf,
+        season,
+        edition: info.nextEdition,
+        nextEdition: info.nextEdition,
+        active: false,
+        stage: 'waiting',
+        groups: [],
+        fixtures: [],
+        results: [[], [], []],
+        matchday: 0,
+        knockout: null,
+        winner: null,
+        thirdCount: def.thirds,
+        firstStage: def.firstStage,
+        labels,
+        newsTitle: def.name + ' : vainqueur',
+        winText: def.winText,
+        history: [],
+        dates: null
+      };
+    }
+    const edition = info.edition;
     def.codes.forEach(code => {
-      const info = nationInfo(code);
-      ensureNationTeam(state, code, info.name, info.strength, info.conf);
+      const infoNation = nationInfo(code);
+      ensureNationTeam(state, code, infoNation.name, infoNation.strength, infoNation.conf);
     });
     const codes = shuffleCodes(def.codes.slice(), season * 3571 + (kind === 'afcon' ? 31 : 97));
     const groups = [];
     for (let i = 0; i < def.groups; i += 1) groups.push(codes.slice(i * 4, i * 4 + 4));
-    const labels = def.firstStage === 'r16'
-      ? { r16: '8es de finale', qf: 'Quarts de finale', sf: 'Demi-finales', final: 'Finale' }
-      : { qf: 'Quarts de finale', sf: 'Demi-finales', final: 'Finale' };
     return {
       kind,
       name: def.name,
       conf: def.conf,
       season,
-      edition: def.edition,
+      edition,
+      nextEdition: info.nextEdition,
+      active: true,
+      dates: nationalDates(kind, edition),
       groups,
       fixtures: groupFixtures(groups),
       results: [[], [], []],
@@ -4484,15 +4702,15 @@
   }
 
   function afconMeta(state) {
-    return tournamentMeta(state.afcon);
+    return tournamentMeta(state.afcon, state);
   }
 
   function copaMeta(state) {
-    return tournamentMeta(state.copa);
+    return tournamentMeta(state.copa, state);
   }
 
   function asianMeta(state) {
-    return tournamentMeta(state.asianCup);
+    return tournamentMeta(state.asianCup, state);
   }
 
   /* ── Compétitions européennes (36 clubs, 8 journées) ────── */
@@ -5553,6 +5771,7 @@
     processOffers(state);
     if (!state.__simulatingCups) simulateCups(state);
     simulateClubContinentals(state);
+    simulateNationalTournaments(state);
   }
 
   function calendarEvents(state) {
@@ -5663,6 +5882,39 @@
       });
     });
 
+    [['afcon', 'afcon'], ['copa', 'copa'], ['asian', 'asianCup'], ['euro', 'euro'], ['wc', 'worldCup']].forEach(([kind, key]) => {
+      const comp = state[key];
+      if (!comp || !comp.active || !comp.dates) return;
+      (comp.dates.groups || []).forEach((date, i) => {
+        events.push({
+          date,
+          type: 'national',
+          label: comp.name,
+          detail: 'Phase de groupes · Journée ' + (i + 1),
+          played: (comp.matchday || 0) > i,
+          mine: false,
+          note: 'Sélections'
+        });
+      });
+      const stageList = comp.firstStage === 'r32'
+        ? [['r32', '16es de finale'], ['r16', '8es de finale'], ['qf', 'Quarts de finale'], ['sf', 'Demi-finales'], ['final', 'Finale']]
+        : comp.firstStage === 'r16'
+          ? [['r16', '8es de finale'], ['qf', 'Quarts de finale'], ['sf', 'Demi-finales'], ['final', 'Finale']]
+          : [['qf', 'Quarts de finale'], ['sf', 'Demi-finales'], ['final', 'Finale']];
+      stageList.forEach(([stage, label]) => {
+        if (!comp.dates[stage]) return;
+        events.push({
+          date: comp.dates[stage],
+          type: 'national',
+          label: comp.name,
+          detail: label,
+          played: comp.stage === 'done',
+          mine: false,
+          note: 'Sélections'
+        });
+      });
+    });
+
     Object.values(state.cups || {}).filter(cup => cup.kind === 'league').forEach(cup => {
       const labels = cupRoundLabels(cup.initialSize || cup.pool.length);
       cup.dates.forEach((date, i) => {
@@ -5762,6 +6014,15 @@
       }
       const key = { r16: 'r16b', qf: 'qfb', sf: 'sfb', final: 'final' }[comp.stage];
       if (key && datesConf[key]) dates.push(datesConf[key]);
+    });
+
+    [['afcon', 'afcon'], ['copa', 'copa'], ['asian', 'asianCup'], ['euro', 'euro'], ['wc', 'worldCup']].forEach(([kind, key]) => {
+      const comp = state[key];
+      if (!comp || !comp.active || !comp.dates) return;
+      (comp.dates.groups || []).forEach(date => dates.push(date));
+      Object.keys(comp.dates).forEach(stage => {
+        if (stage !== 'groups' && comp.dates[stage]) dates.push(comp.dates[stage]);
+      });
     });
 
     cal.windows.forEach(w => {

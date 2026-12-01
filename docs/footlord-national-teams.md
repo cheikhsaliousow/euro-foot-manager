@@ -46,6 +46,21 @@ Au fil des saisons :
 
 ## 4. Affichage
 
+Les compétitions se jouent **automatiquement à leur date du calendrier** :
+il n’y a plus de bouton « Jouer la journée ». Le joueur ne gère que son club.
+
+Éditions :
+
+```text
+CAN              : 2027, 2029, 2031…
+Coupe d'Asie     : 2027, 2031, 2035…
+Copa América     : 2028, 2032, 2036…
+Euro             : 2028, 2032, 2036…
+Coupe du monde   : 2030, 2034, 2038…
+```
+
+Hors année d’édition, l’écran affiche la prochaine édition.
+
 L’écran **Sélections** affiche :
 
 - les groupes et le tableau final ;

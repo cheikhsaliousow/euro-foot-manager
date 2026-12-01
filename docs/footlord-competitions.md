@@ -147,6 +147,31 @@ reconstruit à la demande** depuis la base des 45 622 joueurs :
 La force nationale reste utilisée pour calibrer le résultat du match ; les
 23 joueurs servent surtout aux noms, aux compositions et aux buteurs.
 
+### Déclenchement automatique
+
+Les compétitions internationales ne se déclenchent plus avec un bouton :
+elles se jouent **automatiquement quand leur date arrive dans le calendrier**.
+
+```text
+CAN / Coupe d'Asie : janvier-février de l'année de l'édition
+Copa América / Euro : mai de l'année de l'édition
+Coupe du monde : mai de l'année de l'édition
+```
+
+Éditions présentes dans une carrière commençant en 2026 :
+
+| Compétition | Éditions |
+|---|---|
+| CAN | 2027, 2029, 2031, 2033… |
+| Coupe d'Asie | 2027, 2031, 2035… |
+| Copa América | 2028, 2032, 2036… |
+| Euro | 2028, 2032, 2036… |
+| Coupe du monde | 2030, 2034, 2038… |
+
+Hors année d’édition, l’écran Sélections affiche **Prochaine édition** et
+aucun match n’est créé. Le joueur n’a rien à lancer : les résultats se mettent
+à jour au fil du calendrier.
+
 Test de fiabilité sur **15 saisons** :
 
 | Contrôle | Résultat |

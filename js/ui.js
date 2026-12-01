@@ -614,8 +614,12 @@ let matchLiveHalfTimer = null;
     toast('Arrêté au ' + E.fmtDateLong(iso) + '.', 'success');
   }
 
-  function continueTime() {
+  async function continueTime() {
     if (advancing) { stopAdvance(); return; }
+    if (!window.FOOTLORD_ALL) {
+      toast('Chargement des sélections…');
+      try { await ensureScoutRows(); } catch (e) { /* noms générés en secours */ }
+    }
     if (E.leagueDue(state)) {
       toast('Un match vous attend : jouez-le avant d\'avancer.', 'warn');
       return;
@@ -3227,6 +3231,21 @@ let matchLiveHalfTimer = null;
     if (!comp) {
       return '<div class="panel"><div class="p-5 text-[11px] text-slate-600">Aucun tournoi international.</div></div>';
     }
+    if (!comp.active || comp.stage === 'waiting') {
+      const next = comp.nextEdition || comp.edition || '';
+      const conf = kind === 'wc' ? 'FIFA · Coupe du monde'
+        : kind === 'euro' ? 'UEFA · Euro'
+        : kind === 'copa' ? 'CONMEBOL · Copa América'
+        : kind === 'afcon' ? 'CAF · Coupe d\'Afrique des nations'
+        : 'AFC · Coupe d\'Asie';
+      return '<div class="panel mb-4"><div class="p-5">' +
+        '<p class="text-[9px] font-bold uppercase tracking-[.18em] text-slate-500">' + conf + '</p>' +
+        '<h3 class="text-[22px] font-bold mt-1 text-slate-900">' + esc(comp.name) + '</h3>' +
+        '<p class="text-[11px] text-slate-600 mt-2">Prochaine édition : <b>' + esc(String(next)) + '</b></p>' +
+        '<p class="text-[10px] text-slate-500 mt-1">La compétition se joue automatiquement à sa date du calendrier. Vous n’avez rien à déclencher.</p>' +
+        '<span class="chip-stat bg-slate-100 text-slate-600 mt-3 inline-block">En attente</span>' +
+        '</div></div>';
+    }
 
     const isWc = kind === 'wc';
     const isContinental = kind === 'copa' || kind === 'afcon' || kind === 'asian';
@@ -3235,7 +3254,6 @@ let matchLiveHalfTimer = null;
       : kind === 'copa' ? E.copaMeta(state)
       : kind === 'afcon' ? E.afconMeta(state)
       : E.asianMeta(state);
-    const action = isWc ? 'play-wc' : kind === 'euro' ? 'play-euro' : kind === 'copa' ? 'play-copa' : kind === 'afcon' ? 'play-afcon' : 'play-asian';
     const confLabel = isWc ? 'FIFA · Coupe du monde'
       : kind === 'euro' ? 'UEFA · Euro'
       : kind === 'copa' ? 'CONMEBOL · Copa América'
@@ -3244,7 +3262,6 @@ let matchLiveHalfTimer = null;
     const title = isWc ? 'Coupe du monde ' + comp.year
       : kind === 'euro' ? 'Euro ' + (comp.edition || comp.season)
       : comp.name + ' ' + comp.edition;
-    const canPlay = comp.stage !== 'done';
     const winner = comp.winner ? nationName(comp.winner) : null;
     const tableOf = (index) => (isWc ? E.wcGroupTable(state, index)
       : kind === 'euro' ? E.euroGroupTable(state, index)
@@ -3256,7 +3273,7 @@ let matchLiveHalfTimer = null;
       return events.filter(e => e.type === 'goal').slice(0, 6).map(e => e.min + "' ⚽ " + e.playerName).join(' · ');
     };
 
-    const groups = comp.groups.map((group, index) => {
+    const groups = (comp.groups || []).map((group, index) => {
       const table = tableOf(index);
       const rows = table.map(row =>
         '<div class="euro-row ' + (row.pos <= 2 ? 'is-top' : row.pos === 3 ? 'is-mid' : 'is-out') + '">' +
@@ -3285,7 +3302,7 @@ let matchLiveHalfTimer = null;
           '</div>'
         ).join('') + '</div></div>'
       : '';
-    const lastDay = comp.stage === 'groups' && comp.matchday > 0 ? (comp.results[comp.matchday - 1] || []) : [];
+    const lastDay = comp.stage === 'groups' && comp.matchday > 0 ? ((comp.results || [])[comp.matchday - 1] || []) : [];
     const resultsPanel = lastDay.length
       ? '<div class="panel mt-4"><div class="panel-head"><div><p class="panel-title">Résultats · Journée ' + comp.matchday + '</p><p class="panel-sub">' + lastDay.length + ' matchs</p></div></div><div class="px-4 py-2">' +
         lastDay.map(m => {
@@ -3311,11 +3328,12 @@ let matchLiveHalfTimer = null;
     return '<div class="panel mb-4"><div class="p-5"><div class="flex flex-wrap items-start justify-between gap-3">' +
         '<div><p class="text-[9px] font-bold uppercase tracking-[.18em] text-emerald-700">' + confLabel + '</p>' +
           '<h3 class="text-[22px] font-bold mt-1 text-slate-900">' + esc(title) + '</h3>' +
-          '<p class="text-[11px] text-slate-600 mt-1">' + (meta ? esc(meta.label) : 'Terminé') + ' · ' + comp.groups.length + ' groupes de 4</p>' +
+          '<p class="text-[11px] text-slate-600 mt-1">' + (meta ? esc(meta.label) : 'Terminé') + (meta && meta.date ? ' · ' + E.fmtDateLong(meta.date) : '') + ' · ' + (comp.groups || []).length + ' groupes de 4</p>' +
           (winner ? '<p class="text-[11px] font-semibold text-slate-900 mt-2">Vainqueur : ' + esc(winner) + '</p>' : '') +
         '</div>' +
         '<div class="text-right"><span class="chip-stat bg-slate-100 text-slate-700">' + (comp.stage === 'done' ? 'Terminé' : 'En cours') + '</span>' +
-          '<div class="mt-3"><button type="button" data-action="' + action + '" class="rounded-lg px-4 py-2.5 text-[11px] font-bold transition ' + (canPlay ? 'bg-slate-900 text-white hover:bg-slate-800' : 'bg-slate-100 text-slate-400 cursor-not-allowed') + '" ' + (canPlay ? '' : 'disabled') + '>Jouer ' + (comp.stage === 'groups' ? 'la journée' : 'le tour') + '</button></div>' +
+          '<p class="mt-2 text-[9px] font-semibold text-emerald-700">Simulation automatique</p>' +
+          '<p class="text-[8.5px] text-slate-400">à la date du calendrier</p>' +
         '</div>' +
       '</div></div></div>' +
       '<div class="' + columns + '">' + groups + '</div>' + resultsPanel + bracket + historyPanel;
@@ -3360,7 +3378,8 @@ let matchLiveHalfTimer = null;
   function calTypeLabel(type) {
     return {
       league: 'Championnat', cup: 'Coupe', ucl: 'LDC', uel: 'Europa',
-      supercup: 'Supercoupe', mercato: 'Mercato', break: 'Trêve', offer: 'Offre'
+      supercup: 'Supercoupe', mercato: 'Mercato', break: 'Trêve', offer: 'Offre',
+      national: 'Sélections'
     }[type] || 'Match';
   }
 
@@ -3677,8 +3696,11 @@ let matchLiveHalfTimer = null;
   }
 
   /* ── Match animé ────────────────────────────────────────── */
-  function playMatch() {
+  async function playMatch() {
     if (state.seasonOver) { toast('La saison est terminée.', 'warn'); return; }
+    if (!window.FOOTLORD_ALL) {
+      try { await ensureScoutRows(); } catch (e) { /* noms générés en secours */ }
+    }
     matchSnapshot = JSON.parse(JSON.stringify(state));
     const res = E.playRound(state);
     if (res.error) {
