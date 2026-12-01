@@ -20,6 +20,7 @@ let matchLiveHalfTimer = null;
   let postMatchData = null;
   let postMatchTab = 'summary';
   let postMatchOpenedAt = 0;
+  let confirmCallback = null;
   let squadFilter = 'all';
   let mailSelected = null;
   let mailFilter = 'all';
@@ -457,8 +458,6 @@ let matchLiveHalfTimer = null;
               : '<button type="button" data-action="continue-time" class="qa qa--primary"><i data-lucide="fast-forward" class="w-3.5 h-3.5"></i>Continuer</button>') +
         '<button type="button" data-action="nav" data-view="entrainement" class="qa"><i data-lucide="dumbbell" class="w-3.5 h-3.5"></i>Entraînement</button>' +
         '<button type="button" data-action="nav" data-view="transferts" class="qa"><i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i>Transferts</button>' +
-        '<button type="button" data-action="nav" data-view="effectif" class="qa"><i data-lucide="users" class="w-3.5 h-3.5"></i>Effectif</button>' +
-        '<button type="button" data-action="news-open" class="qa"><i data-lucide="newspaper" class="w-3.5 h-3.5"></i>Actualités</button>' +
       '</div>';
 
     const calendar = nextEvents.length
@@ -4115,7 +4114,7 @@ let matchLiveHalfTimer = null;
         '</div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Match</p><p class="panel-sub">Options de simulation</p></div></div><div class="p-4"><div class="flex items-start justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-900">Remplacements automatiques</p><p class="text-[9px] text-slate-500 mt-0.5">Le staff remplace les joueurs fatigués à la mi-temps et à la 70e minute.</p></div><button type="button" data-action="toggle-auto-subs" class="rounded-full px-3 py-1.5 text-[9.5px] font-bold ' + (state.settings && state.settings.autoSubs ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500') + '">' + (state.settings && state.settings.autoSubs ? 'Activé' : 'Désactivé') + '</button></div></div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Nouvelle carrière</p><p class="panel-sub">Cette action efface la partie en cours</p></div></div><div class="p-4"><p class="text-[10px] text-slate-500">Commencez avec un autre club ou un autre manager. La sauvegarde actuelle sera supprimée définitivement.</p><button type="button" data-action="reset-game" class="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-2 text-[10.5px] font-bold text-white"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Recommencer une carrière</button></div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 1.0</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>20 championnats européens, 379 clubs, stades et capacités réelles. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261276</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
       '</div>';
   }
 
@@ -5438,6 +5437,17 @@ let matchLiveHalfTimer = null;
   }
 
 
+  function askConfirm(title, text, okLabel, onConfirm) {
+    confirmCallback = onConfirm;
+    $('#confirm-card').innerHTML =
+      '<div class="confirm-body"><p class="confirm-title">' + esc(title) + '</p>' +
+        '<p class="confirm-text">' + esc(text) + '</p>' +
+        '<div class="confirm-actions"><button type="button" class="confirm-cancel" data-action="confirm-cancel">Annuler</button>' +
+        '<button type="button" class="confirm-ok" data-action="confirm-ok">' + esc(okLabel || 'Confirmer') + '</button></div></div>';
+    showModal('confirm-modal');
+    refreshIcons();
+  }
+
   /* ── Après-match ────────────────────────────────────────── */
   function openPostMatch() {
     const d = postMatchData;
@@ -6251,29 +6261,39 @@ let matchLiveHalfTimer = null;
             return;
           }
           case 'reset-game':
-            if (window.confirm('Effacer cette carrière et repartir de zéro ?')) {
-              E.clearSave(); state = null; selectedClubId = null; selectedCountry = '';
-              selectedLeagueId = (D.LEAGUES.find(l => l.id === 'fr') || D.LEAGUES[0] || {}).id || 'fr';
-              $('#app-header').classList.add('hidden');
-              const nav = $('#bottom-nav'); nav.classList.add('hidden'); nav.classList.remove('flex');
-              $('#start-screen').classList.remove('hidden');
-              document.body.dataset.background = '';
-              $('#manager-name').value = 'Alex Moreau';
-              $('#manager-age').value = '40';
-              const natInput = $('#manager-nat');
-              if (natInput) natInput.value = 'FR';
-              const natLabel = document.querySelector('#manager-nat-dd .efm-dd__label');
-              if (natLabel) natLabel.textContent = 'France';
-              const formInput = $('#manager-formation');
-              if (formInput) formInput.value = '4-3-3';
-              const formLabel = document.querySelector('#manager-formation-dd .efm-dd__label');
-              if (formLabel) formLabel.textContent = '4-3-3';
-              selectedManagerStyle = 'equilibre';
-              document.querySelector('[data-start-style="equilibre"]')?.click();
-              showStartStep(1);
-              window.scrollTo(0, 0);
-            }
+            askConfirm(
+              'Recommencer une carrière ?',
+              'La sauvegarde actuelle sera supprimée définitivement. Le jeu reviendra à l’écran de création de carrière.',
+              'Recommencer',
+              () => {
+                E.clearSave();
+                state = null;
+                postMatchData = null;
+                matchSnapshot = null;
+                advancing = false;
+                if (advanceTimer) clearInterval(advanceTimer);
+                advanceTimer = null;
+                if (matchLiveTimer) clearInterval(matchLiveTimer);
+                matchLiveTimer = null;
+                if (matchLiveHalfTimer) clearTimeout(matchLiveHalfTimer);
+                matchLiveHalfTimer = null;
+                /* Le rechargement garantit un écran de départ propre,
+                   sans état résiduel du match ou du calendrier. */
+                location.reload();
+              }
+            );
             return;
+          case 'confirm-cancel':
+            hideModal('confirm-modal');
+            confirmCallback = null;
+            return;
+          case 'confirm-ok': {
+            const cb = confirmCallback;
+            confirmCallback = null;
+            hideModal('confirm-modal');
+            if (cb) setTimeout(cb, 30);
+            return;
+          }
           case 'post-tab':
             if (Date.now() - postMatchOpenedAt < 450) return;
             postMatchTab = actionEl.dataset.tab || 'summary';
