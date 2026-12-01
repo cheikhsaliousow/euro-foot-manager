@@ -1725,6 +1725,11 @@ let matchLiveHalfTimer = null;
         })) +
         offerField('Prime à la signature (€)', offerInput('offer-bonus', 0, 0, 10000));
 
+    const roleField = kind === 'loan' ? '' : offerField('Rôle promis', dropdownHTML({
+      id: 'offer-role',
+      value: 'first',
+      options: [['star', 'Cadre indispensable'], ['first', 'Titulaire'], ['rotation', 'Rotation'], ['sub', 'Remplaçant'], ['prospect', 'Espoir']]
+    }));
     const askingText = kind === 'free'
       ? 'Joueur libre : aucune indemnité de transfert.'
       : 'Le club demande ' + money(entry.price) + '. Le joueur réclame ' + money(demand) + ' / semaine.';
@@ -1742,7 +1747,7 @@ let matchLiveHalfTimer = null;
         '<button type="button" data-action="offer-close" class="w-8 h-8 rounded-full grid place-items-center hover:bg-slate-100" aria-label="Fermer"><i data-lucide="x" class="w-4 h-4 text-slate-500"></i></button>' +
       '</div></div>' +
       '<div class="p-5">' +
-        '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' + feeField + wageFields + '</div>' +
+        '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' + feeField + wageFields + roleField + '</div>' +
         '<p class="text-[10px] text-slate-600 mt-3">' + esc(askingText) + '</p>' +
         '<p class="text-[9px] text-slate-500 mt-1">' + esc(agentText) + '</p>' +
         '<div class="mt-3 rounded-lg bg-slate-50 border border-slate-100 px-3 py-2 text-[9.5px] text-slate-600">' +
@@ -1773,6 +1778,8 @@ let matchLiveHalfTimer = null;
       const el = document.getElementById(id);
       return el ? Number(el.value) || 0 : 0;
     };
+    const roleEl = document.getElementById('offer-role');
+    const role = roleEl ? roleEl.value : 'first';
     let out;
     if (kind === 'loan') {
       out = E.makeLoanOffer(state, offerPid, {
@@ -1782,9 +1789,9 @@ let matchLiveHalfTimer = null;
         optionFee: val('offer-option-fee')
       });
     } else if (kind === 'free') {
-      out = E.signFreeAgent(state, offerPid, { wage: val('offer-wage'), years: val('offer-years'), bonus: val('offer-bonus') });
+      out = E.signFreeAgent(state, offerPid, { wage: val('offer-wage'), years: val('offer-years'), bonus: val('offer-bonus'), role });
     } else {
-      out = E.makeTransferOffer(state, offerPid, { fee: val('offer-fee'), wage: val('offer-wage'), years: val('offer-years'), bonus: val('offer-bonus') });
+      out = E.makeTransferOffer(state, offerPid, { fee: val('offer-fee'), wage: val('offer-wage'), years: val('offer-years'), bonus: val('offer-bonus'), role });
     }
 
     if (out.error) { offerMessage(out.error, 'bad'); return; }
@@ -1880,6 +1887,14 @@ let matchLiveHalfTimer = null;
       red: 'border-rose-200 bg-rose-50 text-rose-900'
     }[tone] || 'border-sky-200 bg-sky-50 text-sky-900';
     const clauseLabel = Number(offer.loanClause) === 2 ? 'Obligation d\'achat ' + money(offer.loanOptionFee) : Number(offer.loanClause) === 1 ? 'Option d\'achat ' + money(offer.loanOptionFee) : 'Prêt simple';
+    const tensionValue = Math.max(0, Math.min(1, Number(offer.negTension || offer.loanNegTension || 0)));
+    const tensionPct = Math.round(tensionValue * 100);
+    const tensionColor = tensionPct >= 75 ? '#e11d48' : tensionPct >= 40 ? '#f59e0b' : '#10b981';
+    const tensionBlock = '<div class="rounded-xl border border-slate-200 bg-white p-3">' +
+      '<div class="flex items-center justify-between"><span class="text-[8.5px] font-bold uppercase tracking-wider text-slate-500">Tension</span><b class="text-[10px] text-slate-800">' + tensionPct + ' %</b></div>' +
+      '<div class="mt-1.5 h-1.5 rounded-full bg-slate-100 overflow-hidden"><i class="block h-full rounded-full transition-all" style="width:' + tensionPct + '%;background:' + tensionColor + '"></i></div>' +
+      '<p class="text-[8.5px] text-slate-400 mt-1">Plus la tension monte, plus le club peut rompre les discussions.</p>' +
+    '</div>';
     const baseHero =
       '<div class="relative overflow-hidden bg-slate-900 p-5 text-white">' +
         '<button type="button" data-action="sale-close" class="absolute right-3 top-3 w-8 h-8 rounded-full grid place-items-center bg-white/10 hover:bg-white/20" aria-label="Fermer"><i data-lucide="x" class="w-4 h-4"></i></button>' +
@@ -1924,6 +1939,7 @@ let matchLiveHalfTimer = null;
       body =
         '<div class="p-5 space-y-3">' +
           '<div class="rounded-xl border ' + toneClass + ' p-3 text-[10.5px] leading-relaxed">' + statusText + '</div>' +
+          tensionBlock +
           '<div class="rounded-xl border border-slate-200 bg-white p-3">' +
             '<p class="text-[9px] font-bold uppercase tracking-[.16em] text-slate-500">Part du salaire</p>' +
             '<div class="grid grid-cols-2 gap-2 mt-2">' +
@@ -1969,6 +1985,7 @@ let matchLiveHalfTimer = null;
       body =
         '<div class="p-5 space-y-3">' +
           '<div class="rounded-xl border ' + toneClass + ' p-3 text-[10.5px] leading-relaxed">' + statusText + '</div>' +
+          tensionBlock +
           '<div class="rounded-xl border border-slate-200 bg-white p-3">' +
             '<p class="text-[9px] font-bold uppercase tracking-[.16em] text-slate-500">Indemnité de transfert</p>' +
             '<div class="grid grid-cols-2 gap-2 mt-2">' +
@@ -2160,7 +2177,7 @@ let matchLiveHalfTimer = null;
     const starters = new Set(state.lineup.filter(Boolean));
     if (!scoutIndex) {
       loadWorldMarket();
-      return transferBanner(mercato) + transferSourceTabs(E.marketList(state).length) +
+      return transferBanner(mercato) + transferOffersPanel() + transferSourceTabs(E.marketList(state).length) +
         '<div class="panel p-6 text-center"><div class="w-12 h-12 mx-auto rounded-2xl bg-emerald-50 text-emerald-700 grid place-items-center"><i data-lucide="globe-2" class="w-6 h-6"></i></div>' +
         '<p class="text-[13px] font-semibold mt-3">Chargement du marché mondial…</p>' +
         '<p class="text-[10px] text-slate-500 mt-1">45 622 joueurs FootLord. La première ouverture peut prendre quelques secondes.</p></div>';
@@ -2221,7 +2238,7 @@ let matchLiveHalfTimer = null;
         '</div>'
       : '';
     const cards = worldRows.map((m, i) => marketCard(m, mercato, i)).join('');
-    return transferBanner(mercato) + transferSourceTabs(E.marketList(state).length) + filterBar + filterPanel + pager +
+    return transferBanner(mercato) + transferOffersPanel() + transferSourceTabs(E.marketList(state).length) + filterBar + filterPanel + pager +
       '<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">' + (cards || '<p class="text-[11px] text-slate-500">Aucun joueur ne correspond à ces filtres.</p>') + '</div>';
   }
 
@@ -3815,6 +3832,7 @@ let matchLiveHalfTimer = null;
           '<span class="chip-stat bg-slate-100 text-slate-700">' + esc(D.personalityLabel(p)) + '</span>' +
           '<span class="chip-stat bg-slate-100 text-slate-700">Courbe ' + esc(D.growthLabel(p)) + '</span>' +
           '<span class="chip-stat bg-slate-100 text-slate-700">Potentiel ' + potText + '</span>' +
+          (p.rolePromise ? '<span class="chip-stat bg-sky-50 text-sky-700">Rôle promis : ' + esc({ star: 'Cadre', first: 'Titulaire', rotation: 'Rotation', sub: 'Remplaçant', prospect: 'Espoir' }[p.rolePromise] || p.rolePromise) + '</span>' : '') +
           (p.altPos && p.altPos.length ? '<span class="chip-stat bg-slate-100 text-slate-700">' + esc([p.pos].concat(p.altPos).join(' / ')) + '</span>' : '') +
         '</div>' +
         profileBar('Professionnalisme', (pers.professionalism || 10) * 5) +

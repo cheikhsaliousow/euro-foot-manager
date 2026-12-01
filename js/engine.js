@@ -1275,16 +1275,17 @@
     return { ok: true, player: p };
   }
 
-  function generateIncomingOffers(state, window, maxCount) {
+  function generateIncomingOffers(state, window, maxCount, options) {
     if (!Array.isArray(state.offers)) state.offers = [];
+    const opts = options || {};
     const win = window || incomingWindow(state);
     if (!win || !win.open || !win.close) return [];
-    const today = todayISO(state);
+    const today = opts.date || todayISO(state);
     if (today > win.close) return [];
     if (today < win.open) return [];
-    const seed = ((state.season || 2026) * 7919 + Number(String(win.open).replace(/-/g, ''))) >>> 0;
+    const seed = (((state.season || 2026) * 7919 + Number(String(win.open).replace(/-/g, '')) + (opts.date ? Number(String(opts.date).replace(/-/g, '')) : 0)) >>> 0);
     const rng = D.makeRng(seed);
-    const alreadyOffered = new Set((state.offers || []).filter(o => o.status === 'pending').map(o => o.pid));
+    const alreadyOffered = new Set((state.offers || []).filter(o => o.status === 'pending' && (!o.expire || o.expire >= today)).map(o => o.pid));
     const base = squadOf(state).filter(p => !p.loanFrom && p.age >= 18 && !alreadyOffered.has(p.id));
     const recentlyTransferred = p => Number(p.lastTransferDate) > 0 && daysBetween(p.lastTransferDate, today) < 100;
     const transferCandidates = base.filter(p => p.transferListed && !p.blockOffers && !recentlyTransferred(p));
@@ -1304,7 +1305,24 @@
       return true;
     };
 
-    if (maxCount) {
+    if (opts.daily) {
+      /* Cadence FootLord : chaque jour, 20 % par joueur listé et une
+         probabilité faible par joueur normal. */
+      const pending = (state.offers || []).filter(o => o.status === 'pending' && (!o.expire || o.expire >= today)).length;
+      const cap = 12;
+      const push = (p, kind) => {
+        if (!p || chosen.has(p.id) || pending + picked.length >= cap) return false;
+        chosen.add(p.id);
+        picked.push({ p, kind });
+        return true;
+      };
+      transferCandidates.forEach(p => { if (rng() < 0.20) push(p, 'transfer'); });
+      loanCandidates.forEach(p => { if (rng() < 0.20) push(p, 'loan'); });
+      const normalPool = normalCandidates.filter(p => !chosen.has(p.id));
+      normalPool.forEach(p => {
+        if (rng() < 1 / Math.max(1, normalPool.length * 3.5)) push(p, 'transfer');
+      });
+    } else if (maxCount) {
       /* Une journée d'avancement : un joueur listé attire les clubs. */
       pickFrom(transferCandidates, 'transfer', 0.65);
       pickFrom(loanCandidates, 'loan', 0.65);
@@ -1574,7 +1592,7 @@
       : status === 'bad'
         ? 'Le club augmente un peu : ' + D.money(offer.fee) + '.'
         : 'Le club maintient son offre : ' + D.money(offer.fee) + '.';
-    return { ok: true, countered: true, status, fee: offer.fee, message: text };
+    return { ok: true, countered: true, status, fee: offer.fee, tension, message: text };
   }
 
   function counterIncomingLoan(state, id, share, optionFee) {
@@ -1680,7 +1698,7 @@
       : finalStatus === 1
         ? 'Le club augmente un peu : ' + parts.join(' et ') + '.'
         : 'Le club maintient son offre : ' + parts.join(' et ') + '.';
-    return { ok: true, countered: true, status: finalStatus === 2 ? 'good' : finalStatus === 1 ? 'bad' : 'not_accepted', share: offer.loanWageShare, fee: offer.loanOptionFee, message: text };
+    return { ok: true, countered: true, status: finalStatus === 2 ? 'good' : finalStatus === 1 ? 'bad' : 'not_accepted', share: offer.loanWageShare, fee: offer.loanOptionFee, tension, message: text };
   }
 
   const INDIVIDUAL_FOCUS = {
@@ -3044,14 +3062,20 @@
 
       const clause = Number(p.loanClause) || 0;
       const optionFee = Number(p.loanOptionFee) || 0;
-      if (p.loanOut && p.loanFrom === state.clubId) {
+      if (p.loanOut) {
         /* Prêt sortant : le club acheteur décide de lever son option. */
         const buyerId = p.clubId;
+        const userInvolved = p.loanFrom === state.clubId;
         const buyer = D.findClub ? D.findClub(buyerId) : null;
         const buyerBudget = Number(state.aiBudgets && state.aiBudgets[buyerId]) || Number(buyer && buyer.budget) || 0;
         const exercise = clause === 2 || (clause === 1 && optionFee > 0 && p.overall >= 74 && buyerBudget >= optionFee);
         if (exercise && optionFee > 0) {
-          state.budget += optionFee;
+          if (userInvolved) {
+            state.budget += optionFee;
+            addTx(state, 'Option d\'achat · ' + p.name, optionFee, 'user-minus');
+            addNews(state, (clause === 2 ? 'Obligation d\'achat levée : ' : 'Option d\'achat levée : ') + p.name,
+              (buyer ? buyer.name : 'Le club acheteur') + ' conserve le joueur pour ' + D.money(optionFee) + '.', 'good');
+          }
           if (state.aiBudgets && state.aiBudgets[buyerId] != null) {
             state.aiBudgets[buyerId] = Math.max(0, Number(state.aiBudgets[buyerId]) - optionFee);
           }
@@ -3064,9 +3088,6 @@
           delete p.loanSeason;
           delete p.loanClause;
           delete p.loanOptionFee;
-          addTx(state, 'Option d\'achat · ' + p.name, optionFee, 'user-minus');
-          addNews(state, (clause === 2 ? 'Obligation d\'achat levée : ' : 'Option d\'achat levée : ') + p.name,
-            (buyer ? buyer.name : 'Le club acheteur') + ' conserve le joueur pour ' + D.money(optionFee) + '.', 'good');
           return;
         }
         p.clubId = p.loanFrom;
@@ -3077,10 +3098,12 @@
         delete p.loanSeason;
         delete p.loanClause;
         delete p.loanOptionFee;
-        state.lineup = autoLineup(state);
-        state.bench = autoBench(state, 7);
-        addNews(state, 'Retour de prêt : ' + p.name,
-          'Le joueur revient au club après son prêt à ' + (buyer ? buyer.name : 'un autre club') + '.', 'info');
+        if (userInvolved) {
+          state.lineup = autoLineup(state);
+          state.bench = autoBench(state, 7);
+          addNews(state, 'Retour de prêt : ' + p.name,
+            'Le joueur revient au club après son prêt à ' + (buyer ? buyer.name : 'un autre club') + '.', 'info');
+        }
         return;
       }
       if (clause === 2) {
@@ -3247,11 +3270,43 @@
       moves += 1;
     }
 
+    let loans = 0;
+    for (const buyer of clubs) {
+      if (loans >= 4) break;
+      const budget = Number(state.aiBudgets[buyer.id]) || 0;
+      if (budget < 3000000) continue;
+      const buyerSquad = state.players.filter(p => p.clubId === buyer.id && !p.loanFrom);
+      if (buyerSquad.length < 19 || buyerSquad.length >= 26) continue;
+      for (const seller of clubs) {
+        if (seller.id === buyer.id) continue;
+        const sellerSquad = state.players.filter(p => p.clubId === seller.id && !p.loanFrom && !p.loanOut);
+        if (sellerSquad.length <= 19) continue;
+        const target = sellerSquad
+          .filter(p => p.age <= 23 && p.overall >= 52 && p.overall <= 82 && p.joinedSeason !== state.season)
+          .sort((a, b) => b.potential - a.potential || b.overall - a.overall)[0];
+        if (!target) continue;
+        target.clubId = buyer.id;
+        target.loanFrom = seller.id;
+        target.loanOut = true;
+        target.loanShare = 75;
+        target.loanSeason = state.season;
+        target.loanClause = 0;
+        target.loanOptionFee = 0;
+        target.joinedSeason = state.season;
+        target.morale = 72;
+        loans += 1;
+        break;
+      }
+    }
     if (moves > 0) {
       addNews(state, 'Marché des clubs IA',
         moves + ' transfert' + (moves > 1 ? 's' : '') + ' entre clubs pendant la fenêtre de transferts.', 'info');
     }
-    return moves;
+    if (loans > 0) {
+      addNews(state, 'Prêts entre clubs IA',
+        loans + ' prêt' + (loans > 1 ? 's' : '') + ' entre clubs pendant la fenêtre de transferts.', 'info');
+    }
+    return moves + loans;
   }
 
   function marketAvailability(p, state, listed) {
@@ -3392,8 +3447,15 @@
     return null;
   }
 
-  function playerWageDecision(state, p, wage, bonus, years) {
-    const demand = wageDemandFor(state, p);
+  function playerWageDecision(state, p, wage, bonus, years, rolePromise) {
+    const rankOf = role => ({ star: 4, first: 3, rotation: 2, sub: 1, prospect: 0 })[role] ?? 3;
+    const expected = p.overall >= 82 ? 4 : p.overall >= 76 ? 3 : p.overall >= 68 ? 2 : p.overall >= 60 ? 1 : 0;
+    const promised = rankOf(rolePromise || 'first');
+    if (promised < expected - 1) {
+      return { status: 'rejected', message: p.name + ' refuse un rôle de ' + (rolePromise === 'sub' ? 'remplaçant' : rolePromise === 'rotation' ? 'rotation' : 'espoir') + ' : il attend mieux.' };
+    }
+    let demand = wageDemandFor(state, p);
+    if (promised < expected) demand = Math.max(demand, Math.round(wageDemandFor(state, p) * 1.15 / 500) * 500);
     const weeklyBonus = bonus / (52 * Math.max(1, years));
     const effective = wage + weeklyBonus;
     if (effective < demand * 0.85) {
@@ -3434,7 +3496,7 @@
       return { status: 'counter', counterFee: asking, message: 'Offre refusée. Le club accepte de discuter à ' + D.money(asking) + '.' };
     }
 
-    const playerDecision = playerWageDecision(state, p, wage, bonus, years);
+    const playerDecision = playerWageDecision(state, p, wage, bonus, years, offer.role);
     if (playerDecision.status !== 'ok') return playerDecision;
     if ((state.reputation || 70) < p.overall - 10 && Math.random() < 0.35) {
       return { status: 'rejected', message: p.name + ' souhaite rejoindre un club plus ambitieux.' };
@@ -3450,6 +3512,7 @@
     p.form = 72;
     p.joinedSeason = state.season;
     p.lastTransferDate = todayISO(state);
+    p.rolePromise = offer.role || 'first';
     p.transferListed = false;
     p.loanListed = false;
     p.blockOffers = false;
@@ -3545,7 +3608,7 @@
       return { error: 'Budget insuffisant : ' + D.money(bonus + agent) + ' de prime et commission.' };
     }
 
-    const playerDecision = playerWageDecision(state, p, wage, bonus, years);
+    const playerDecision = playerWageDecision(state, p, wage, bonus, years, offer.role);
     if (playerDecision.status !== 'ok') return playerDecision;
 
     state.budget -= bonus + agent;
@@ -3556,6 +3619,7 @@
     p.form = 70;
     p.joinedSeason = state.season;
     p.lastTransferDate = todayISO(state);
+    p.rolePromise = offer.role || 'first';
     p.transferListed = false;
     p.loanListed = false;
     p.blockOffers = false;
@@ -6323,9 +6387,6 @@
       if (before < w.open && state.date >= w.open) {
         runAiTransfers(state);
         state.market = generateMarket(state);
-        const pendingForWindow = (state.offers || []).filter(o => o.status === 'pending' && o.window === w.label).length;
-        if (pendingForWindow < 2) generateIncomingOffers(state, w);
-        state.__lastOfferTick = state.date;
         addNews(state, w.label + ' : ouverture',
           'Le ' + w.label.toLowerCase() + ' est ouvert jusqu\'au ' + fmtDateLong(w.close) + '. ' + state.market.length + ' joueurs sont disponibles.', 'good');
       }
@@ -6335,18 +6396,21 @@
       }
     });
 
-    /* Les clubs IA ne attendent pas la fin du mercato : une offre peut
-       arriver tous les 5 jours, dans la limite de 5 offres en attente. */
-    if (isMercatoOpen(state)) {
-      const lastTick = state.__lastOfferTick || '';
-      if (!lastTick || daysBetween(lastTick, state.date) >= 5) {
-        const pending = (state.offers || []).filter(o => o.status === 'pending').length;
-        if (pending < 5 && Math.random() < 0.65) {
-          generateIncomingOffers(state, incomingWindow(state), 1);
+    /* Cadence quotidienne FootLord : on simule chaque jour traversé, même
+       quand le joueur avance de plusieurs semaines d'un coup. */
+    const offerCal = ensureCalendar(state);
+    let offerDay = maxISO(state.__lastOfferTick || before || state.date, before || state.date);
+    if (offerDay < state.date) {
+      let guard = 0;
+      while (offerDay < state.date && guard++ < 800) {
+        offerDay = addDays(offerDay, 1);
+        const win = (offerCal.windows || []).find(w => offerDay >= w.open && offerDay <= w.close);
+        if (win) {
+          generateIncomingOffers(state, { label: win.label, open: win.open, close: win.close }, 0, { daily: true, date: offerDay });
         }
-        state.__lastOfferTick = state.date;
       }
     }
+    state.__lastOfferTick = state.date;
 
     processOffers(state);
     if (!state.__simulatingCups) simulateCups(state);

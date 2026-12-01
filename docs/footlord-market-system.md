@@ -359,10 +359,50 @@ ouverte, puis rejoint l’effectif si le transfert est accepté.
 
 ### Cadence des offres IA
 
-Les offres n’arrivent plus uniquement à l’ouverture du mercato. Tous les 5
-jours, il y a 65 % de chances qu’un club fasse une offre, dans la limite de
-5 offres en attente. C’est plus vivant, sans noyer le joueur. Chaque offre
-créée est datée du jour courant : elle n’existe pas avant.
+La cadence est maintenant **quotidienne**, comme FootLord :
+
+- **20 % par jour** pour chaque joueur sur la liste des transferts ;
+- **20 % par jour** pour chaque joueur sur la liste des prêts ;
+- probabilité faible pour les joueurs non listés : `1 / (effectif × 3,5)` ;
+- aucune offre pour les joueurs bloqués, prêtés ou transférés depuis moins
+  de 100 jours ;
+- maximum 12 offres en attente ;
+- chaque offre est datée du jour courant et expire après 7 jours.
+
+Quand le joueur avance de plusieurs semaines, chaque jour traversé est
+simulé, pas seulement le jour d’arrivée.
+
+### Jauge de tension
+
+L’écran de négociation affiche une jauge de tension :
+
+- verte : discussion calme ;
+- orange : le club commence à perdre patience ;
+- rouge : risque de rupture.
+
+La tension monte après un refus ou une mauvaise contre-offre. Elle est
+également utilisée pour les négociations de prêt.
+
+### Rôle promis
+
+Lors d’une offre d’achat ou d’une signature d’agent libre, le manager choisit
+le rôle promis :
+
+- Cadre indispensable ;
+- Titulaire ;
+- Rotation ;
+- Remplaçant ;
+- Espoir.
+
+Un joueur trop fort pour le rôle promis peut refuser ou exiger un salaire
+plus élevé. Le rôle est enregistré sur le joueur après signature.
+
+### Prêts entre clubs IA
+
+Les clubs IA effectuent aussi des prêts entre eux pendant le mercato :
+jeunes joueurs, part de salaire et retour en fin de saison. Ces prêts
+n’apparaissent pas dans l’effectif du joueur mais renouvellent les effectifs
+et les compositions IA.
 
 ## 9. Tests avant implémentation
 
