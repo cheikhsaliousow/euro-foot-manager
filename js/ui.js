@@ -45,6 +45,7 @@ let matchLiveHalfTimer = null;
     entrainement: ['Entraînement', 'Faites progresser votre groupe'],
     club: ['Mon club', 'Infrastructures, objectif et histoire'],
     carriere: ['Carrière', 'Contrat, confiance et offres des clubs'],
+    social: ['Réseaux', 'Supporters, presse et réactions'],
     coupes: ['Coupes', 'Les 66 coupes nationales et les coupes de la Ligue'],
     europe: ['Europe', 'La Ligue des champions, journée après journée'],
     monde: ['Monde', 'CAF, Libertadores, AFC et CONCACAF'],
@@ -52,7 +53,7 @@ let matchLiveHalfTimer = null;
     selections: ['Sélections', 'L\'Euro et la Coupe du monde des nations'],
     parametres: ['Paramètres', 'Sauvegarde et préférences']
   };
-  const MORE_VIEWS = ['plus', 'calendrier', 'transferts', 'mail', 'classement', 'finances', 'entrainement', 'club', 'carriere', 'coupes', 'europe', 'monde', 'selections', 'recompenses', 'parametres'];
+  const MORE_VIEWS = ['plus', 'calendrier', 'transferts', 'mail', 'classement', 'finances', 'entrainement', 'club', 'carriere', 'social', 'coupes', 'europe', 'monde', 'selections', 'recompenses', 'parametres'];
 
   /* ── Petits helpers ─────────────────────────────────────── */
   const $ = (sel) => document.querySelector(sel);
@@ -308,6 +309,7 @@ let matchLiveHalfTimer = null;
       case 'entrainement': renderEntrainement(); break;
       case 'club': renderClub(); break;
       case 'carriere': renderCarriere(); break;
+      case 'social': renderSocial(); break;
       case 'coupes': renderCoupes(); break;
       case 'europe': renderEurope(); break;
       case 'monde': renderMonde(); break;
@@ -1220,6 +1222,7 @@ let matchLiveHalfTimer = null;
       ['entrainement', 'dumbbell', 'violet', 'Entraînement', 'Progression mensuelle automatique du groupe.', 'Prochain point dans ' + Math.max(0, E.daysBetween(E.todayISO(state), E.addDays(state.lastTrainingDate || state.date, 30))) + ' j'],
       ['club', 'shield', 'indigo', 'Mon club', 'Infrastructures, objectif du président et historique.', 'Stade niveau ' + state.facilities.stade],
       ['carriere', 'briefcase-business', 'amber', 'Carrière', 'Contrat, confiance du conseil, offres et démission.', 'Confiance ' + E.managerConfidence(state) + ' % · contrat jusqu\'en ' + (E.managerContractInfo(state) || {}).endSeason],
+      ['social', 'message-circle', 'blue', 'Réseaux', 'Supporters, presse et réactions après les matchs.', 'Ambiance ' + (E.ensureSocial(state).fanMood) + ' %'],
       ['coupes', 'trophy', 'amber', 'Coupes', 'Les 66 coupes nationales et les coupes de la Ligue.', state.cup ? state.cup.name : 'Coupe nationale'],
       ['europe', 'globe', 'blue', 'Europe', 'La Ligue des champions : phase de ligue et phase finale.', state.europe ? (state.europe.stage === 'league' ? 'Journée ' + (state.europe.matchday + 1) + ' / 8' : state.europe.stage === 'done' ? 'Terminée' : 'Phase finale') : 'Ligue des champions'],
       ['monde', 'globe', 'emerald', 'Monde', 'CAF, Libertadores, AFC et CONCACAF : groupes puis phase finale.', state.caf && state.caf.stage !== 'done' ? (state.caf.stage === 'groups' ? 'CAF · J' + Math.min((state.caf.matchday || 0) + 1, 6) + ' / 6' : 'CAF · ' + state.caf.stage.toUpperCase()) : 'Compétitions continentales'],
@@ -3682,6 +3685,44 @@ let matchLiveHalfTimer = null;
       '</div>';
   }
 
+  /* ── Réseaux sociaux & presse ───────────────────────────── */
+  function renderSocial() {
+    const social = E.ensureSocial(state);
+    const mood = social.fanMood;
+    const moodTone = mood >= 70 ? 'emerald' : mood >= 45 ? 'amber' : 'rose';
+    const moodClass = { emerald: 'text-emerald-600', amber: 'text-amber-600', rose: 'text-rose-600' }[moodTone];
+    const moodBar = { emerald: 'bar--emerald', amber: 'bar--amber', rose: 'bar--rose' }[moodTone];
+    const q = social.question;
+    const canOpen = !q && (state.round || 0) - (social.lastPressRound || -1) >= 3;
+
+    const pressPanel = q
+      ? '<div class="panel mb-4 border-2 border-indigo-200"><div class="panel-head"><div><p class="panel-title">Conférence de presse</p><p class="panel-sub">Votre réponse a un impact</p></div><span class="chip-stat bg-indigo-50 text-indigo-700">Presse</span></div>' +
+          '<div class="p-4"><p class="text-[12px] font-semibold text-slate-900 leading-snug">' + esc(q.q) + '</p>' +
+            '<div class="mt-3 space-y-1.5">' + q.answers.map((a, i) => '<button type="button" data-action="press-answer" data-index="' + i + '" class="w-full rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-3 py-2.5 text-left text-[10px] font-semibold text-slate-800">' + esc(a.text) + '</button>').join('') + '</div>' +
+          '</div></div>'
+      : '<div class="panel mb-4"><div class="panel-head"><div><p class="panel-title">Conférence de presse</p><p class="panel-sub">Prochaine prise de parole</p></div></div><div class="p-4 text-[9.5px] text-slate-500">' +
+          (canOpen ? 'La presse vous attend. <button type="button" data-action="press-open" class="ml-1 rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-1.5 text-[9px] font-bold text-white">Ouvrir la conférence</button>' : 'Une conférence est proposée tous les 3 matchs. Continuez à jouer.') +
+        '</div></div>';
+
+    const posts = social.posts.length
+      ? social.posts.map(p => '<div class="flex items-start gap-2.5 py-2.5 border-b border-slate-100 last:border-0">' +
+          '<span class="w-8 h-8 rounded-full grid place-items-center shrink-0 ' + (p.tone === 'good' ? 'bg-emerald-50 text-emerald-700' : p.tone === 'bad' ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-600') + '"><i data-lucide="' + (p.tone === 'bad' ? 'flame' : p.tone === 'good' ? 'sparkles' : 'message-circle') + '" class="w-3.5 h-3.5"></i></span>' +
+          '<div class="min-w-0 flex-1"><p class="text-[10px] font-bold text-slate-900">' + esc(p.author) + ' <span class="font-normal text-slate-400">' + esc(p.handle) + '</span> <span class="font-normal text-slate-400">· ' + E.fmtDateShort(p.date) + '</span></p>' +
+            '<p class="text-[10px] text-slate-700 mt-0.5 leading-snug">' + esc(p.text) + '</p>' +
+            '<p class="text-[8px] text-slate-400 mt-1 flex items-center gap-1"><i data-lucide="heart" class="w-3 h-3"></i>' + p.likes + ' j\'aime</p></div>' +
+        '</div>').join('')
+      : '<p class="py-4 text-[10px] text-slate-500">Aucune publication pour le moment. Jouez un match pour lancer les débats.</p>';
+
+    $('#view-social').innerHTML =
+      '<div class="grid grid-cols-2 xl:grid-cols-4 gap-2.5 mb-4">' +
+        '<div class="panel p-3.5 col-span-2"><div class="flex items-center justify-between"><p class="text-[8.5px] font-semibold uppercase tracking-wider text-slate-500">Ambiance des supporters</p><b class="text-[16px] font-bold ' + moodClass + '">' + mood + ' %</b></div><div class="mt-2">' + bar(mood, moodBar) + '</div><p class="text-[8px] text-slate-400 mt-1">' + (mood >= 70 ? 'La ferveur est là.' : mood >= 45 ? 'Les supporters attendent plus.' : 'La colère monte dans les tribunes.') + '</p></div>' +
+        '<div class="panel p-3.5"><p class="text-[8.5px] font-semibold uppercase tracking-wider text-slate-500">Publications</p><p class="text-[16px] font-bold text-slate-900 mt-0.5">' + social.posts.length + '</p><p class="text-[8px] text-slate-400">dans le fil</p></div>' +
+        '<div class="panel p-3.5"><p class="text-[8.5px] font-semibold uppercase tracking-wider text-slate-500">Dernière conférence</p><p class="text-[16px] font-bold text-slate-900 mt-0.5">' + (social.lastPressRound >= 0 ? 'J' + social.lastPressRound : '—') + '</p><p class="text-[8px] text-slate-400">tous les 3 matchs</p></div>' +
+      '</div>' +
+      pressPanel +
+      '<div class="panel"><div class="panel-head"><div><p class="panel-title">Fil du club</p><p class="panel-sub">Supporters, presse et consultants</p></div><span class="chip-stat bg-slate-100 text-slate-600">' + social.posts.length + '</span></div><div class="px-4 py-1">' + posts + '</div></div>';
+  }
+
   /* ── Carrière du manager ────────────────────────────────── */
   function renderCarriere() {
     const club = clubOf(state.clubId);
@@ -4995,7 +5036,7 @@ let matchLiveHalfTimer = null;
         '</div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Match</p><p class="panel-sub">Options de simulation</p></div></div><div class="p-4"><div class="flex items-start justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-900">Remplacements automatiques</p><p class="text-[9px] text-slate-500 mt-0.5">Le staff remplace les joueurs fatigués à la mi-temps et à la 70e minute.</p></div><button type="button" data-action="toggle-auto-subs" class="rounded-full px-3 py-1.5 text-[9.5px] font-bold ' + (state.settings && state.settings.autoSubs ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500') + '">' + (state.settings && state.settings.autoSubs ? 'Activé' : 'Désactivé') + '</button></div></div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Nouvelle carrière</p><p class="panel-sub">Cette action efface la partie en cours</p></div></div><div class="p-4"><p class="text-[10px] text-slate-500">Commencez avec un autre club ou un autre manager. La sauvegarde actuelle sera supprimée définitivement.</p><button type="button" data-action="reset-game" class="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-2 text-[10.5px] font-bold text-white"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Recommencer une carrière</button></div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261293</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261294</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
       '</div>';
   }
 
@@ -7057,6 +7098,21 @@ let matchLiveHalfTimer = null;
             const card2 = document.getElementById('player-modal-card');
             if (card2) card2.scrollTop = scroll;
             toast('Rôle : ' + (E.SQUAD_ROLES.find(r => r.key === res.player.squadRole) || {}).label + '.');
+            return;
+          }
+          case 'press-answer': {
+            const res = E.answerPress(state, Number(actionEl.dataset.index));
+            if (res.error) { toast(res.error, 'warn'); return; }
+            save();
+            renderCurrent();
+            toast('Conférence : conseil ' + (res.answer.board >= 0 ? '+' : '') + res.answer.board + ' · moral ' + (res.answer.morale >= 0 ? '+' : '') + res.answer.morale + ' · supporters ' + (res.answer.fan >= 0 ? '+' : '') + (res.answer.fan * 2) + '.');
+            return;
+          }
+          case 'press-open': {
+            const q = E.maybePressQuestion(state);
+            save();
+            renderCurrent();
+            toast(q ? 'Conférence de presse ouverte.' : 'Pas encore de conférence disponible.', q ? 'success' : 'warn');
             return;
           }
           case 'staff-offer': openStaffOffer(actionEl.dataset.id); return;

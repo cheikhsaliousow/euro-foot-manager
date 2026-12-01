@@ -205,6 +205,7 @@
     ensureTactics(state);
     ensureMoraleState(state);
     ensureSquadRoles(state);
+    ensureSocial(state);
     processOffers(state);
 
     addNews(state, 'Bienvenue sur le banc !',
@@ -1778,7 +1779,9 @@
     const capacity = stadiumCapacity(state, club);
     const benefits = structureBenefitsForClub(state, state.clubId);
     const boost = 1 + clamp(Number(benefits.attendance) || 0, 0, 120) / 100;
-    return Math.min(capacity, Math.round(capacity * 0.78 * demand * boost));
+    const fanMood = state.social ? clamp(Number(state.social.fanMood) || 65, 0, 100) : 65;
+    const fanFactor = 0.92 + fanMood / 800;
+    return Math.min(capacity, Math.round(capacity * 0.78 * demand * boost * fanFactor));
   }
 
   function projectedGate(state) {
@@ -2014,6 +2017,7 @@
     addTx(state, 'Vente · ' + p.name, fee, 'user-minus');
     addNews(state, 'Départ de ' + p.name,
       'Le joueur rejoint ' + (buyer ? buyer.name : 'un autre club') + ' pour ' + D.money(fee) + '.', 'info');
+    socialTransferPost(state, p, fee, 'out');
     state.offers = state.offers.filter(o => o.id !== id);
     if (state.saleOffers) delete state.saleOffers[p.id];
     state.market = (state.market || []).filter(m => m.pid !== p.id);
@@ -2952,6 +2956,8 @@
       recordCareer.record = recordCareer.record || { w: 0, d: 0, l: 0 };
       recordCareer.record[win ? 'w' : draw ? 'd' : 'l'] += 1;
     }
+    socialMatchPost(state, opponent && opponent.name ? opponent.name : 'l\'adversaire', gf, ga);
+    maybePressQuestion(state);
 
     const lineup = lineupPlayers(state).filter(Boolean);
     const goalsByPlayer = {};
@@ -3289,6 +3295,7 @@
 
     if (me.pos === 1) {
       addNews(state, 'CHAMPIONS ! 🏆', 'Votre club remporte l\'Euro Ligue ' + seasonLabel(state) + '. Le président vous remercie et la ville est en fête.', 'good');
+      socialTrophyPost(state, 'Champion ' + seasonLabel(state));
     } else {
       addNews(state, 'Saison terminée — ' + ordPlace(me.pos) + ' place',
         'Vous terminez avec ' + me.pts + ' points. Objectif fixé : ' + state.objective.label + '. Prime de classement : ' + D.money(prize) + '.', me.pos <= state.objective.target ? 'good' : 'bad');
@@ -4497,6 +4504,7 @@
     addNews(state, 'Transfert conclu : ' + p.name,
       D.ROLE_NAMES[p.pos] + ' de ' + p.age + ' ans (' + p.overall + ' OVR) signe ' + years + ' ans pour ' + D.money(fee) +
       (bonus ? ' + ' + D.money(bonus) + ' de prime' : '') + '. Salaire : ' + D.money(wage) + ' / semaine.', 'good');
+    socialTransferPost(state, p, fee, 'in');
     state.lineup = autoLineup(state);
     state.updatedAt = Date.now();
     return { status: 'accepted', fee, wage, years, bonus, agent, player: p };
@@ -4910,6 +4918,7 @@
       ensureTactics(s);
       ensureMoraleState(s);
       ensureSquadRoles(s);
+      ensureSocial(s);
       if (!s.training) s.training = { focus: 'attaque', intensity: 'normal', usedRound: -1, sessions: 0, plans: {} };
       if (!s.training.plans) s.training.plans = {};
       if (!s.facilities) s.facilities = { stade: 1, entrainement: 1, formation: 1, medical: 1 };
@@ -5261,6 +5270,7 @@
           addTx(state, 'Prime de vainqueur · ' + cup.name, 3000000, 'trophy');
           state.history.push({ season: state.season, cup: cup.name, pos: 1, prize: 3000000 });
           addNews(state, 'Coupe remportée !', 'Votre club soulève la ' + cup.name + '. Le président est ravi.', 'good');
+          socialTrophyPost(state, cup.name);
         }
       }
     } else if (userResult && userResult.winner === state.clubId) {
@@ -8637,6 +8647,7 @@
           addNews(state, 'Blessure · ' + p.name,
             p.name + ' est blessé : ' + out.label + ', absent ' + injuryDurationText(out.days) +
             ' (jusqu\'au ' + fmtDateLong(p.injuryEnd) + '). Cause : ' + cause.toLowerCase() + '.', 'bad');
+          socialInjuryPost(state, p, out.label, out.days);
           const latest = state.news[0];
           if (latest) { latest.pid = p.id; latest.injury = true; }
         }
@@ -8855,6 +8866,170 @@
     return { status: 'accepted', staff: signed, salary, years, bonus };
   }
 
+  /* ── Réseaux sociaux et presse (FootLord) ───────────────── */
+  function ensureSocial(state) {
+    if (!state) return null;
+    if (!state.social || typeof state.social !== 'object') {
+      state.social = { posts: [], fanMood: 65, lastPressRound: -1, question: null };
+    }
+    const s = state.social;
+    if (!Array.isArray(s.posts)) s.posts = [];
+    s.fanMood = clamp(Number(s.fanMood) || 65, 0, 100);
+    if (s.lastPressRound == null) s.lastPressRound = -1;
+    return s;
+  }
+
+  function fanMoodShift(state, delta) {
+    const s = ensureSocial(state);
+    s.fanMood = clamp(Math.round(s.fanMood + Number(delta || 0)), 0, 100);
+    return s.fanMood;
+  }
+
+  function addSocialPost(state, post) {
+    const s = ensureSocial(state);
+    s.posts.unshift({
+      id: 'post-' + uid(),
+      date: todayISO(state),
+      likes: Math.max(0, Math.round(Number(post.likes) || 0)),
+      tone: post.tone || 'info',
+      author: post.author || 'Supporters',
+      handle: post.handle || '@' + String(post.author || 'club').toLowerCase().replace(/[^a-z0-9]+/g, ''),
+      text: post.text || ''
+    });
+    s.posts = s.posts.slice(0, 40);
+    return s.posts[0];
+  }
+
+  function socialMatchPost(state, opponent, gf, ga) {
+    const win = gf > ga;
+    const draw = gf === ga;
+    const s = ensureSocial(state);
+    if (win) {
+      fanMoodShift(state, 4);
+      addSocialPost(state, {
+        author: 'Ultras', tone: 'good', likes: 180 + Math.floor(Math.random() * 260),
+        text: 'Grosse ambiance ! ' + gf + '-' + ga + ' contre ' + opponent + ', on y croit. 🔥'
+      });
+      addSocialPost(state, {
+        author: 'Le Consultant', tone: 'good', likes: 60 + Math.floor(Math.random() * 120),
+        text: 'Victoire maîtrisée face à ' + opponent + '. Le projet avance.'
+      });
+    } else if (draw) {
+      fanMoodShift(state, -1);
+      addSocialPost(state, {
+        author: 'Supporters', tone: 'info', likes: 40 + Math.floor(Math.random() * 80),
+        text: 'Match nul ' + gf + '-' + ga + ' contre ' + opponent + '. Il manque un déclic.'
+      });
+    } else {
+      fanMoodShift(state, -4);
+      addSocialPost(state, {
+        author: 'La Tribune', tone: 'bad', likes: 120 + Math.floor(Math.random() * 180),
+        text: 'Défaite ' + gf + '-' + ga + ' contre ' + opponent + '. Le vestiaire doit réagir, vite.'
+      });
+    }
+    return s.fanMood;
+  }
+
+  function socialTransferPost(state, player, fee, direction) {
+    if (!player) return;
+    if (direction === 'in') {
+      fanMoodShift(state, 3);
+      addSocialPost(state, {
+        author: 'Mercato Live', tone: 'good', likes: 200 + Math.floor(Math.random() * 300),
+        text: player.name + ' signe pour ' + D.money(fee) + '. Belle recrue pour le club !'
+      });
+    } else {
+      fanMoodShift(state, -3);
+      addSocialPost(state, {
+        author: 'Mercato Live', tone: 'bad', likes: 90 + Math.floor(Math.random() * 160),
+        text: player.name + ' quitte le club pour ' + D.money(fee) + '. Les supporters sont partagés.'
+      });
+    }
+  }
+
+  function socialInjuryPost(state, player, label, days) {
+    if (!player) return;
+    addSocialPost(state, {
+      author: 'Infirmerie', tone: 'bad', likes: 30 + Math.floor(Math.random() * 70),
+      text: player.name + ' est blessé (' + label + ', ' + injuryDurationText(days) + '). Coup dur pour le groupe.'
+    });
+  }
+
+  function socialTrophyPost(state, name) {
+    fanMoodShift(state, 10);
+    addSocialPost(state, {
+      author: 'Club', tone: 'good', likes: 600 + Math.floor(Math.random() * 400),
+      text: '🏆 ' + name + ' ! Merci aux supporters pour cette saison incroyable.'
+    });
+  }
+
+  const PRESS_QUESTIONS = [
+    {
+      when: 'win',
+      q: 'Votre équipe vient d\'enchaîner une bonne performance. Quel est l\'objectif maintenant ?',
+      answers: [
+        { text: 'Rester humble et continuer à travailler.', board: 3, morale: 2, fan: 1 },
+        { text: 'On vise clairement le titre.', board: 1, morale: 3, fan: 4 },
+        { text: 'Le calendrier va être difficile, prudence.', board: 2, morale: 0, fan: 0 }
+      ]
+    },
+    {
+      when: 'loss',
+      q: 'La pression monte après cette défaite. Comment comptez-vous réagir ?',
+      answers: [
+        { text: 'Je protège mes joueurs, on va travailler.', board: 2, morale: 4, fan: -2 },
+        { text: 'Certains joueurs doivent se remettre en question.', board: 1, morale: -4, fan: 3 },
+        { text: 'Le problème est collectif, je assume.', board: 4, morale: -1, fan: 1 }
+      ]
+    },
+    {
+      when: 'any',
+      q: 'Les supporters attendent des renforts. Quelle est votre position sur le mercato ?',
+      answers: [
+        { text: 'Nous allons nous renforcer intelligemment.', board: 2, morale: 1, fan: 3 },
+        { text: 'Je fais confiance à l\'effectif actuel.', board: -1, morale: 3, fan: -2 },
+        { text: 'Le budget décidera, pas moi.', board: 1, morale: -2, fan: 0 }
+      ]
+    }
+  ];
+
+  function maybePressQuestion(state) {
+    const s = ensureSocial(state);
+    if (s.question) return s.question;
+    if ((state.round || 0) - (s.lastPressRound || -1) < 3) return null;
+    const win = state.stats && state.stats.wins > state.stats.losses;
+    const pool = PRESS_QUESTIONS.filter(p => p.when === 'any' || (win ? p.when === 'win' : p.when === 'loss'));
+    const chosen = pool[Math.floor(Math.random() * pool.length)] || PRESS_QUESTIONS[2];
+    s.question = {
+      id: 'press-' + uid(),
+      date: todayISO(state),
+      q: chosen.q,
+      answers: chosen.answers.slice(),
+      round: state.round || 0
+    };
+    return s.question;
+  }
+
+  function answerPress(state, index) {
+    const s = ensureSocial(state);
+    const question = s.question;
+    if (!question) return { error: 'Aucune conférence de presse en cours.' };
+    const answer = question.answers[Number(index)];
+    if (!answer) return { error: 'Réponse invalide.' };
+    state.board = clamp((Number(state.board) || 60) + Number(answer.board || 0), 5, 99);
+    state.morale = clamp((Number(state.morale) || 60) + Number(answer.morale || 0), 5, 99);
+    fanMoodShift(state, Number(answer.fan || 0) * 2);
+    addSocialPost(state, {
+      author: 'Presse', tone: Number(answer.fan) >= 0 ? 'good' : 'bad',
+      likes: 40 + Math.floor(Math.random() * 120),
+      text: '« ' + answer.text + ' » — conférence de presse.'
+    });
+    s.lastPressRound = question.round;
+    s.question = null;
+    state.updatedAt = Date.now();
+    return { ok: true, answer };
+  }
+
   /* ── Export ─────────────────────────────────────────────── */
   window.EFM.engine = {
     ROUNDS, roundsFor, roundsOf, SAVE_KEY, TRAINING_FOCUS, FACILITIES, splitInfo, leagueFormatOf,
@@ -8893,6 +9068,8 @@
     TACTIC_STYLES, TACTIC_MENTALITY_LABELS, ensureTactics, tacticMentalityValue, tacticModsFor,
     SQUAD_ROLES, squadRoleOf, ensureSquadRoles, moraleLevel, moraleComponents, ensureMoraleState,
     tickMorale, pendingPlayerRequests, acceptPlayerRequest, refusePlayerRequest, setSquadRole,
+    ensureSocial, addSocialPost, fanMoodShift, socialMatchPost, socialTransferPost, socialInjuryPost,
+    socialTrophyPost, maybePressQuestion, answerPress,
     save, load, clearSave
   };
 })();
