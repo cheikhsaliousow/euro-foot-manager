@@ -5522,12 +5522,13 @@
     let last = D.pick(rng, lastPool);
     let name = first + ' ' + last;
     let guard = 0;
-    while (usedNames.has(name) && guard++ < 40) {
+    while ((usedNames.has(name) || usedNames.has('#' + last)) && guard++ < 80) {
       first = D.pick(rng, firstPool);
       last = D.pick(rng, lastPool);
       name = first + ' ' + last;
     }
     usedNames.add(name);
+    usedNames.add('#' + last);
 
     const gk = pos === 'GK';
     const attrs = {
@@ -5620,6 +5621,7 @@
         p.wage = D.playerWage(p);
         if (!used.has(p.name)) {
           used.add(p.name);
+          p._natReal = true;
           candidates.push(p);
         }
       });
@@ -5637,6 +5639,7 @@
       });
       if (!used.has(clone.name)) {
         used.add(clone.name);
+        clone._natReal = true;
         candidates.push(clone);
       }
     });
@@ -5651,7 +5654,11 @@
       }
     }
 
-    const pool = candidates.slice().sort((a, b) => nationalScore(b) - nationalScore(a));
+    const pool = candidates.slice().sort((a, b) => {
+      const ra = a._natReal ? 1 : 0;
+      const rb = b._natReal ? 1 : 0;
+      return rb - ra || nationalScore(b) - nationalScore(a);
+    });
     const picked = [];
     const take = (cat, count) => {
       let n = 0;
@@ -5684,6 +5691,11 @@
       if (p.posCat === 'GK') { p.shirt = [1, 12, 23][gkShirt++] || 1; }
     });
     return picked;
+  }
+
+  function resetNationalSquads() {
+    nationalSquadCache = new Map();
+    nationalSquadSeason = null;
   }
 
   function nationalSquadFor(state, code) {
@@ -9100,6 +9112,139 @@
     return [].concat(pick('GK', 1), pick('DEF', 4), pick('MIL', 3), pick('ATT', 3));
   }
 
+  /* ── Sélection nationale : offres et convocations ────────── */
+  function nationalJobOf(state) {
+    return state.nationalJob || null;
+  }
+
+  function nationalSkillOf(state) {
+    const mc = ensureManagerCareer(state);
+    return clamp(Number(mc && mc.skill) || 65, 20, 95);
+  }
+
+  function nationalOffersList(state) {
+    return Array.isArray(state.nationalOffers) ? state.nationalOffers : [];
+  }
+
+  function generateNationalOffers(state) {
+    ensureNations(state);
+    const nations = (window.EFM.nations && window.EFM.nations.LIST) || [];
+    const skill = nationalSkillOf(state);
+    const current = nationalJobOf(state);
+    const pool = nations
+      .filter(n => n && n.code && (!current || n.code !== current.code))
+      .map(n => ({ code: n.code, name: n.name, conf: n.conf, strength: Number(n.strength) || 70 }))
+      .filter(n => n.strength <= skill + 4 && n.strength >= skill - 28);
+    const strong = pool.filter(n => n.strength <= skill && n.strength > skill - 6).sort(() => Math.random() - 0.5).slice(0, 4);
+    const low = pool.filter(n => n.strength < skill - 6).sort((a, b) => b.strength - a.strength).slice(0, 5);
+    const offers = [];
+    strong.concat(low).forEach((n, i) => {
+      const seasons = n.strength >= skill - 2 ? 2 : 1;
+      offers.push({
+        id: 'nat-' + n.code + '-' + (state.season || 0) + '-' + i,
+        code: n.code,
+        name: n.name,
+        conf: n.conf,
+        strength: n.strength,
+        seasons,
+        date: todayISO(state),
+        expire: addDays(todayISO(state), 45),
+        status: 'pending'
+      });
+    });
+    state.nationalOffers = offers;
+    state.nationalOfferSeason = state.season;
+    state.updatedAt = Date.now();
+    return offers;
+  }
+
+  function acceptNationalJob(state, code) {
+    const offer = nationalOffersList(state).find(o => o.code === code && o.status === 'pending');
+    if (!offer) return { error: 'Offre de sélection introuvable.' };
+    if (nationalJobOf(state)) return { error: 'Vous entraînez déjà une sélection.' };
+    state.nationalJob = {
+      code: offer.code,
+      name: offer.name,
+      conf: offer.conf,
+      since: todayISO(state),
+      startSeason: state.season,
+      seasons: offer.seasons,
+      confidence: 62,
+      strength: offer.strength
+    };
+    state.nationalOffers = [];
+    state.nationalCallups = [];
+    ensureNationalCallups(state, true);
+    updateNationalStrength(state);
+    addNews(state, 'Nouvelle sélection : ' + offer.name,
+      'Vous devenez sélectionneur de ' + offer.name + '. Composez votre liste de 23 joueurs depuis l\'onglet Sélections.', 'good');
+    state.updatedAt = Date.now();
+    return { ok: true, job: state.nationalJob };
+  }
+
+  function resignNationalJob(state) {
+    const job = nationalJobOf(state);
+    if (!job) return { error: 'Vous n\'entraînez aucune sélection.' };
+    addNews(state, 'Sélection quittée', 'Vous quittez le poste de sélectionneur de ' + job.name + '.', 'info');
+    state.nationalJob = null;
+    state.nationalCallups = [];
+    state.updatedAt = Date.now();
+    return { ok: true };
+  }
+
+  function nationalCallupPool(state) {
+    const job = nationalJobOf(state);
+    if (!job) return [];
+    return nationalSquadFor(state, job.code)
+      .slice()
+      .sort((a, b) => (b.overall || 0) - (a.overall || 0));
+  }
+
+  function ensureNationalCallups(state, force) {
+    const job = nationalJobOf(state);
+    if (!job) return [];
+    if (!Array.isArray(state.nationalCallups)) state.nationalCallups = [];
+    if (!force && state.nationalCallupSeason === state.season && state.nationalCallups.length) return state.nationalCallups;
+    const pool = nationalCallupPool(state);
+    state.nationalCallups = pool.slice(0, 23).map(p => p.id);
+    state.nationalCallupSeason = state.season;
+    return state.nationalCallups;
+  }
+
+  function toggleNationalCallup(state, pid) {
+    const job = nationalJobOf(state);
+    if (!job) return { error: 'Aucune sélection.' };
+    ensureNationalCallups(state);
+    const id = String(pid);
+    const list = state.nationalCallups.map(String);
+    const index = list.indexOf(id);
+    if (index >= 0) {
+      if (list.length <= 16) return { error: 'Gardez au moins 16 joueurs convoqués.' };
+      state.nationalCallups = list.filter((_, i) => i !== index);
+    } else {
+      if (list.length >= 23) return { error: '23 joueurs maximum.' };
+      state.nationalCallups = list.concat(id);
+    }
+    updateNationalStrength(state);
+    state.updatedAt = Date.now();
+    return { ok: true, callups: state.nationalCallups };
+  }
+
+  function updateNationalStrength(state) {
+    const job = nationalJobOf(state);
+    if (!job || !state.nations || !state.nations[job.code]) return;
+    const pool = nationalCallupPool(state);
+    const picked = (state.nationalCallups || []).map(String);
+    const squad = pool.filter(p => picked.indexOf(String(p.id)) >= 0);
+    if (squad.length < 11) return;
+    const top11 = squad.slice(0, 11);
+    const avg = top11.reduce((sum, p) => sum + (Number(p.overall) || 65), 0) / top11.length;
+    const base = Number(state.nations[job.code].strength) || 70;
+    const next = clamp(Math.round(base * 0.35 + avg * 0.65), 40, 96);
+    state.nations[job.code].strength = next;
+    job.strength = next;
+  }
+
   /* ── Export ─────────────────────────────────────────────── */
   window.EFM.engine = {
     ROUNDS, roundsFor, roundsOf, SAVE_KEY, TRAINING_FOCUS, FACILITIES, splitInfo, leagueFormatOf,
@@ -9141,6 +9286,9 @@
     ensureSocial, addSocialPost, fanMoodShift, socialMatchPost, socialTransferPost, socialInjuryPost,
     socialTrophyPost, maybePressQuestion, answerPress,
     clubRecords, recordClubLegends, hallOfFame, teamOfSeason,
+    nationalJobOf, nationalSkillOf, nationalOffersList, generateNationalOffers,
+    acceptNationalJob, resignNationalJob, nationalCallupPool, ensureNationalCallups,
+    toggleNationalCallup, updateNationalStrength, resetNationalSquads,
     save, load, clearSave
   };
 })();

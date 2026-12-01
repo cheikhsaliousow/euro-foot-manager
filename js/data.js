@@ -1078,9 +1078,10 @@ window.EFM = window.EFM || {};
   }
 
   function footlordRowsByNation() {
-    if (_flByNation) return _flByNation;
+    const allRows = footlordRows();
+    if (_flByNation && (_flByNation.size || allRows.length === 0)) return _flByNation;
     const map = new Map();
-    footlordRows().forEach(row => {
+    allRows.forEach(row => {
       if (!row.nat) return;
       if (!map.has(row.nat)) map.set(row.nat, []);
       map.get(row.nat).push(row);
@@ -1088,6 +1089,7 @@ window.EFM = window.EFM || {};
     map.forEach(rows => {
       rows.sort((a, b) => (b.o || 0) - (a.o || 0) || (a.a || 0) - (b.a || 0));
     });
+    _flNamePools.clear();
     _flByNation = map;
     return map;
   }

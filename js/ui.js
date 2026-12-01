@@ -1808,6 +1808,19 @@ let matchLiveHalfTimer = null;
     return window.innerWidth < 900 ? 10 : 20;
   }
 
+  let nationalDataLoading = false;
+  function ensureNationalData() {
+    if (window.FOOTLORD_ALL && window.FOOTLORD_ALL.length) return;
+    if (nationalDataLoading) return;
+    nationalDataLoading = true;
+    ensureScoutRows().then(() => {
+      E.resetNationalSquads();
+      if (state.nationalJob) E.ensureNationalCallups(state, true);
+      nationalDataLoading = false;
+      if (currentView === 'selections' || currentView === 'carriere') renderCurrent();
+    }).catch(() => { nationalDataLoading = false; });
+  }
+
   async function ensureScoutRows() {
     if (window.FOOTLORD_ALL && window.FOOTLORD_ALL.length) {
       const rows = scoutDataRows();
@@ -3732,6 +3745,7 @@ let matchLiveHalfTimer = null;
   function renderCarriere() {
     const club = clubOf(state.clubId);
     const row = E.userRow(state) || { pos: 0, pts: 0 };
+    if (state.nationalJob) ensureNationalData();
     const career = E.managerContractInfo(state) || { seasons: 2, endSeason: state.season + 1, seasonsLeft: 2, status: 'active', confidence: state.board, skill: 65 };
     const mc = E.ensureManagerCareer(state);
     const offers = E.pendingManagerOffers(state);
@@ -3842,6 +3856,26 @@ let matchLiveHalfTimer = null;
               '<button type="button" data-action="resign-manager" class="mt-3 w-full rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[9.5px] font-bold text-rose-700 hover:bg-rose-100 ' + (blocker ? 'opacity-50' : '') + '">Démissionner</button>') +
         '</div></div>';
 
+    const nationalJob = E.nationalJobOf(state);
+    const nationalOffers = E.nationalOffersList(state).filter(o => o.status === 'pending');
+    const nationalPanel =
+      '<div class="panel"><div class="panel-head"><div><p class="panel-title">Sélection nationale</p><p class="panel-sub">' +
+        (nationalJob ? 'Sélectionneur en poste' : 'Devenir sélectionneur') + '</p></div>' +
+        '<span class="chip-stat ' + (nationalJob ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600') + '">' + (nationalJob ? esc(nationalJob.code) : '—') + '</span></div>' +
+        '<div class="p-4">' +
+          (nationalJob
+            ? '<p class="text-[12px] font-bold text-slate-900">' + esc(nationalJob.name) + '</p>' +
+              '<p class="text-[9px] text-slate-500 mt-0.5">Force ' + Math.round(nationalJob.strength || 70) + ' · depuis ' + esc(String(nationalJob.startSeason || state.season)) + '</p>' +
+              '<div class="mt-2 flex items-center gap-2"><button type="button" data-action="national-manage" class="rounded-lg bg-slate-900 px-3 py-2 text-[9px] font-bold text-white">Gérer la sélection</button>' +
+              '<button type="button" data-action="national-resign" class="rounded-lg border border-rose-200 px-3 py-2 text-[9px] font-semibold text-rose-600">Démissionner</button></div>'
+            : (nationalOffers.length
+              ? nationalOffers.map(o => '<div class="flex items-center gap-2 py-2 border-b border-slate-100 last:border-0">' +
+                  '<div class="min-w-0 flex-1"><p class="text-[10px] font-bold text-slate-900">' + esc(o.name) + '</p><p class="text-[8px] text-slate-500">Force ' + Math.round(o.strength) + ' · ' + o.seasons + ' saison' + (o.seasons > 1 ? 's' : '') + '</p></div>' +
+                  '<button type="button" data-action="national-accept" data-code="' + esc(o.code) + '" class="rounded-lg bg-slate-900 px-2.5 py-1.5 text-[8.5px] font-bold text-white">Accepter</button></div>').join('')
+              : '<p class="text-[9.5px] text-slate-500">Aucune offre en cours.</p>' +
+                '<button type="button" data-action="national-search" class="mt-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[9px] font-semibold text-slate-700">Chercher une sélection</button>')) +
+        '</div></div>';
+
     const history = (mc.history || []).slice().reverse();
     const historyRows = history.length
       ? history.map(h => '<div class="mini-row"><span class="mini-row__tag">' + esc(String(h.season || '')) + '</span><div class="min-w-0 flex-1"><p class="mini-row__main">' + esc(h.fromName || '—') + ' → ' + esc(h.toName || '—') + '</p><p class="mini-row__sub">' + E.fmtDateLong(h.date) + '</p></div></div>').join('')
@@ -3854,7 +3888,7 @@ let matchLiveHalfTimer = null;
       banner +
       '<div class="grid grid-cols-1 xl:grid-cols-3 gap-4">' +
         '<div class="xl:col-span-2 space-y-4">' + identity + profilePanel + offersPanel + '</div>' +
-        '<div class="space-y-4">' + recordPanel + objectivesPanel + honoursPanel + resignPanel + historyPanel + '</div>' +
+        '<div class="space-y-4">' + recordPanel + objectivesPanel + nationalPanel + honoursPanel + resignPanel + historyPanel + '</div>' +
       '</div>';
   }
 
@@ -4934,14 +4968,63 @@ let matchLiveHalfTimer = null;
       '<div class="' + columns + '">' + groups + '</div>' + resultsPanel + bracket + historyPanel;
   }
 
+  function nationalCoachPanel(job) {
+    E.ensureNationalCallups(state);
+    const pool = E.nationalCallupPool(state);
+    const called = (state.nationalCallups || []).map(String);
+    const squad = pool.filter(p => called.indexOf(String(p.id)) >= 0);
+    const top = squad.slice(0, 11);
+    return '<div class="panel mb-4"><div class="panel-head"><div><p class="panel-title">Votre sélection · ' + esc(job.name) + '</p>' +
+        '<p class="panel-sub">' + squad.length + ' convoqués · force ' + Math.round(job.strength || 70) + '</p></div>' +
+        '<button type="button" data-action="callups-open" class="rounded-lg bg-slate-900 px-3 py-2 text-[9px] font-bold text-white">Composer la liste</button></div>' +
+      '<div class="px-4 py-2 text-[9.5px] text-slate-600">' + top.map(p => esc(p.name) + ' (' + (p.overall || 0) + ')').join(' · ') + '</div>' +
+    '</div>';
+  }
+
   function renderSelections() {
+    ensureNationalData();
     const kind = selectionsTab;
     const comp = kind === 'wc' ? state.worldCup
       : kind === 'euro' ? state.euro
       : kind === 'copa' ? state.copa
       : kind === 'afcon' ? state.afcon
       : state.asianCup;
-    $('#view-selections').innerHTML = selTabs() + renderTournament(comp, kind);
+    const job = E.nationalJobOf(state);
+    $('#view-selections').innerHTML = (job ? nationalCoachPanel(job) : '') + selTabs() + renderTournament(comp, kind);
+  }
+
+  function openCallups() {
+    const job = E.nationalJobOf(state);
+    if (!job) { toast('Vous n\'entraînez aucune sélection.', 'warn'); return; }
+    E.ensureNationalCallups(state);
+    renderCallups();
+    showModal('callups-modal');
+    refreshIcons();
+  }
+
+  function renderCallups() {
+    const job = E.nationalJobOf(state);
+    if (!job) return;
+    const pool = E.nationalCallupPool(state).slice(0, 40);
+    const called = (state.nationalCallups || []).map(String);
+    const rows = pool.map(p => {
+      const on = called.indexOf(String(p.id)) >= 0;
+      return '<label data-action="callup-toggle" data-pid="' + p.id + '" class="flex items-center gap-2.5 py-2 border-b border-slate-100 last:border-0 cursor-pointer">' +
+        '<span class="w-5 h-5 rounded-md border-2 ' + (on ? 'border-emerald-600 bg-emerald-600' : 'border-slate-300 bg-white') + ' grid place-items-center shrink-0">' + (on ? '<i data-lucide="check" class="w-3 h-3 text-white"></i>' : '') + '</span>' +
+        ovrBadge(p.overall) + posBadge(p.pos) +
+        '<span class="min-w-0 flex-1"><span class="block text-[10px] font-semibold text-slate-900 truncate">' + esc(p.name) + '</span>' +
+        '<span class="block text-[8px] text-slate-400">' + esc(clubOf(p.clubId) ? clubOf(p.clubId).name : '') + ' · ' + p.age + ' ans</span></span>' +
+      '</label>';
+    }).join('');
+    $('#callups-card').innerHTML =
+      '<div class="p-5 border-b border-slate-100"><div class="flex items-start justify-between gap-3"><div>' +
+        '<p class="text-[9px] font-bold uppercase tracking-[.16em] text-emerald-700">Liste des convoqués</p>' +
+        '<h3 class="text-[18px] font-bold text-slate-900 mt-1">' + esc(job.name) + '</h3>' +
+        '<p class="text-[10px] text-slate-500 mt-0.5">' + called.length + ' / 23 · la force de la sélection suit les 11 meilleurs.</p></div>' +
+        '<button type="button" data-action="callups-close" class="w-8 h-8 rounded-full grid place-items-center hover:bg-slate-100" aria-label="Fermer"><i data-lucide="x" class="w-4 h-4 text-slate-500"></i></button></div></div>' +
+      '<div class="p-4 max-h-[60vh] overflow-y-auto">' + rows + '</div>' +
+      '<div class="p-4 border-t border-slate-100 flex items-center justify-end gap-2"><button type="button" data-action="callups-close" class="rounded-lg bg-slate-900 px-4 py-2.5 text-[11px] font-bold text-white">Valider</button></div>';
+    refreshIcons();
   }
 
   async function playTournamentAction(kind) {
@@ -5154,7 +5237,7 @@ let matchLiveHalfTimer = null;
         '</div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Match</p><p class="panel-sub">Options de simulation</p></div></div><div class="p-4"><div class="flex items-start justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-900">Remplacements automatiques</p><p class="text-[9px] text-slate-500 mt-0.5">Le staff remplace les joueurs fatigués à la mi-temps et à la 70e minute.</p></div><button type="button" data-action="toggle-auto-subs" class="rounded-full px-3 py-1.5 text-[9.5px] font-bold ' + (state.settings && state.settings.autoSubs ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500') + '">' + (state.settings && state.settings.autoSubs ? 'Activé' : 'Désactivé') + '</button></div></div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Nouvelle carrière</p><p class="panel-sub">Cette action efface la partie en cours</p></div></div><div class="p-4"><p class="text-[10px] text-slate-500">Commencez avec un autre club ou un autre manager. La sauvegarde actuelle sera supprimée définitivement.</p><button type="button" data-action="reset-game" class="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-2 text-[10.5px] font-bold text-white"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Recommencer une carrière</button></div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261298</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261300</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
       '</div>';
   }
 
@@ -7577,6 +7660,41 @@ let matchLiveHalfTimer = null;
             return;
           }
           case 'new-season': openEndOfSeason(); return;
+          case 'national-search': {
+            const offers = E.generateNationalOffers(state);
+            save();
+            renderCurrent();
+            toast(offers.length ? offers.length + ' sélection(s) vous proposent un poste.' : 'Aucune sélection disponible pour le moment.', offers.length ? 'success' : 'warn');
+            return;
+          }
+          case 'national-accept': {
+            const res = E.acceptNationalJob(state, actionEl.dataset.code);
+            if (res.error) { toast(res.error, 'warn'); return; }
+            save();
+            renderCurrent();
+            toast('Vous êtes sélectionneur de ' + res.job.name + '.');
+            return;
+          }
+          case 'national-resign': {
+            askConfirm('Quitter la sélection ?', 'Vous abandonnerez votre poste de sélectionneur.', 'Démissionner', () => {
+              const res = E.resignNationalJob(state);
+              if (res.error) { toast(res.error, 'warn'); return; }
+              save();
+              renderCurrent();
+              toast('Vous avez quitté la sélection.');
+            });
+            return;
+          }
+          case 'national-manage': showView('selections'); return;
+          case 'callups-open': openCallups(); return;
+          case 'callups-close': hideModal('callups-modal'); showView('selections'); return;
+          case 'callup-toggle': {
+            const res = E.toggleNationalCallup(state, actionEl.dataset.pid);
+            if (res.error) { toast(res.error, 'warn'); return; }
+            save();
+            renderCallups();
+            return;
+          }
           case 'prematch-start': startDueMatch(); return;
           case 'prematch-close': hideModal('prematch-modal'); return;
           case 'prematch-tactics': hideModal('prematch-modal'); showView('tactique'); return;
