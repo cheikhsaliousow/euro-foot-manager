@@ -3368,6 +3368,12 @@ let matchLiveHalfTimer = null;
     const slotText = slotMap
       ? Object.keys(slotMap).sort((a, b) => slotMap[b] - slotMap[a] || a.localeCompare(b)).map(country => esc(country) + ' ' + slotMap[country]).join(' · ')
       : '';
+    const coeffMap = (state.countryCoefficients && state.countryCoefficients[comp.continent]) || {};
+    const coeffText = Object.keys(coeffMap)
+      .sort((a, b) => coeffMap[b] - coeffMap[a] || a.localeCompare(b))
+      .slice(0, 8)
+      .map(country => esc(country) + ' ' + Math.round(coeffMap[country]))
+      .join(' · ');
     const tieText = tie
       ? (tie.a === state.clubId ? 'vs ' + ((clubOf(tie.b) || {}).name || '') : '@ ' + ((clubOf(tie.a) || {}).name || ''))
       : '';
@@ -3384,7 +3390,8 @@ let matchLiveHalfTimer = null;
       '</div></div></div></div>' +
       body +
       '<div class="panel mt-4 p-4 text-[9.5px] text-slate-500">Les meilleurs clubs du continent sont qualifiés. Phase de groupes puis élimination directe (aller-retour, finale sèche). Prime : ' + money(defs[mondeTab].prize) + ' pour le vainqueur.' +
-        (slotText ? '<p class="mt-2 text-[9px] text-slate-400">Places par pays (recalculées chaque saison) : ' + slotText + '</p>' : '') + '</div>';
+        (slotText ? '<p class="mt-2 text-[9px] text-slate-400">Places par pays (recalculées chaque saison) : ' + slotText + '</p>' : '') +
+        (coeffText ? '<p class="mt-1 text-[9px] text-slate-400">Coefficient sur 5 saisons : ' + coeffText + '</p>' : '') + '</div>';
   }
 
   function playMondeAction(kind) {
