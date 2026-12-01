@@ -4259,6 +4259,30 @@ let matchLiveHalfTimer = null;
 
     const hg = result.hg;
     const ag = result.ag;
+    const addedFirst = clamp(Number(result.addedFirst) || 1, 1, 6);
+    const addedSecond = clamp(Number(result.addedSecond) || 2, 2, 8);
+    const halfEndAbs = 45 + addedFirst;
+    const fullAbs = 90 + addedFirst + addedSecond;
+    const eventOrder = e => (Number(e && e.min) || 0) + (Number(e && e.added) || 0) / 100;
+    const minuteLabel = e => (Number(e && e.added) > 0
+      ? (Number(e.min) || 0) + '+' + Number(e.added)
+      : String(Number(e && e.min) || 0)) + "'";
+    const clockAt = (abs) => {
+      const a = Math.max(0, Math.min(fullAbs, Number(abs) || 0));
+      if (a <= 45) {
+        return { label: a + "'", order: a, phase: '1re mi-temps', added: false, minute: a };
+      }
+      if (a <= halfEndAbs) {
+        const n = a - 45;
+        return { label: '45+' + n + "'", order: 45 + n / 100, phase: 'Temps additionnel', added: true, minute: 45 };
+      }
+      const second = a - addedFirst;
+      if (second <= 90) {
+        return { label: second + "'", order: second, phase: '2e mi-temps', added: false, minute: second };
+      }
+      const n = second - 90;
+      return { label: '90+' + n + "'", order: 90 + n / 100, phase: 'Temps additionnel', added: true, minute: 90 };
+    };
     const xgH = Number(result.xgH) || 0;
     const xgA = Number(result.xgA) || 0;
     const homeLineup = (result.homeLineup && result.homeLineup.length ? result.homeLineup : (userHome ? E.lineupPlayers(state) : [])).filter(Boolean);
@@ -4299,9 +4323,9 @@ let matchLiveHalfTimer = null;
     (result.events || []).forEach(e => {
       if (!e || !e.type) return;
       if (e.type === 'goal') {
-        addEvent({ min: e.min, side: e.side, type: 'goal', visible: true, playerName: e.playerName, assistName: e.assistName });
+        addEvent({ min: e.min, added: e.added || 0, half: e.half || (e.min <= 45 ? 1 : 2), side: e.side, type: 'goal', visible: true, playerName: e.playerName, assistName: e.assistName });
       } else if (e.type === 'yellow' || e.type === 'red' || e.type === 'injury') {
-        addEvent({ min: e.min, side: e.side, type: e.type, visible: true, playerName: e.playerName });
+        addEvent({ min: e.min, added: e.added || 0, side: e.side, type: e.type, visible: true, playerName: e.playerName });
       }
     });
 
@@ -4323,24 +4347,70 @@ let matchLiveHalfTimer = null;
 
     for (let i = 0; i < cornersH; i += 1) addEvent({ min: rand(2, 89), side: 'home', type: 'corner', visible: true });
     for (let i = 0; i < cornersA; i += 1) addEvent({ min: rand(2, 89), side: 'away', type: 'corner', visible: true });
+
+    /* Quelques actions dans le temps additionnel pour que le temps
+       annoncé soit réellement joué dans le fil. */
+    const addStoppageFlavor = (half, added) => {
+      if (!added) return;
+      const count = 1 + (rng() < 0.55 ? 1 : 0);
+      for (let i = 0; i < count; i += 1) {
+        const side = rng() < 0.5 ? 'home' : 'away';
+        const lineup = side === 'home' ? homeLineup : awayLineup;
+        const shooter = shooterOf(lineup);
+        const type = rng() < 0.55 ? 'corner' : 'miss';
+        addEvent({
+          min: half === 1 ? 45 : 90,
+          added: 1 + Math.floor(rng() * added),
+          half,
+          side,
+          type,
+          visible: true,
+          playerName: shooter ? shooter.name : '',
+          variant: 'wide'
+        });
+      }
+    };
+    addStoppageFlavor(1, addedFirst);
+    addStoppageFlavor(2, addedSecond);
     for (let i = 0; i < foulsH; i += 1) addEvent({ min: rand(2, 89), side: 'home', type: 'foul', visible: false });
     for (let i = 0; i < foulsA; i += 1) addEvent({ min: rand(2, 89), side: 'away', type: 'foul', visible: false });
     for (let i = 0; i < offsidesH; i += 1) addEvent({ min: rand(2, 89), side: 'home', type: 'offside', visible: false });
     for (let i = 0; i < offsidesA; i += 1) addEvent({ min: rand(2, 89), side: 'away', type: 'offside', visible: false });
 
-    addEvent({ min: 45, type: 'half', visible: true });
-    addEvent({ min: 90, type: 'full', visible: true });
+    addEvent({ min: 45, added: addedFirst, half: 1, type: 'added', visible: true });
+    addEvent({ min: 45, added: addedFirst, half: 1, type: 'half', visible: true });
+    addEvent({ min: 90, added: addedSecond, half: 2, type: 'added', visible: true });
+    addEvent({ min: 90, added: addedSecond, half: 2, type: 'full', visible: true });
 
     const priority = (e) => {
       if (e.type === 'kickoff') return 0;
       if (e.type === 'goal') return 1;
+      if (e.type === 'added') return 8;
       if (e.type === 'half' || e.type === 'full') return 9;
       return 5;
     };
-    timeline.sort((a, b) => (a.min - b.min) || (priority(a) - priority(b)));
+    timeline.sort((a, b) => (eventOrder(a) - eventOrder(b)) || (priority(a) - priority(b)));
 
     let formationHome = userHome ? state.tactics.formation : '4-3-3';
     let formationAway = userAway ? state.tactics.formation : '4-3-3';
+
+    /* Autres matchs de la journée : scores révélés au fil de la rencontre.
+       Même logique que l'onglet « Live » de FootLord. */
+    const roundNo = res.fixture.round;
+    const otherMatches = state.fixtures
+      .filter(f => f.round === roundNo && !(f.home === res.fixture.home && f.away === res.fixture.away))
+      .map((f, index) => {
+        const h = clubOf(f.home);
+        const a = clubOf(f.away);
+        if (!h || !a) return null;
+        const rr = D.makeRng(((state.season || 2026) * 7919 + roundNo * 131 + index * 37) >>> 0);
+        const goals = [];
+        for (let i = 0; i < (Number(f.hg) || 0); i += 1) goals.push({ min: 1 + Math.floor(rr() * 90), side: 'home' });
+        for (let i = 0; i < (Number(f.ag) || 0); i += 1) goals.push({ min: 1 + Math.floor(rr() * 90), side: 'away' });
+        goals.sort((x, y) => x.min - y.min);
+        return { home: h, away: a, hg: Number(f.hg) || 0, ag: Number(f.ag) || 0, goals };
+      })
+      .filter(Boolean);
 
     card.innerHTML =
       '<div class="ml-head">' +
@@ -4360,6 +4430,7 @@ let matchLiveHalfTimer = null;
         '<div class="ml-rail">' +
           '<div class="ml-tabs">' +
             '<button type="button" class="ml-tab is-on" data-ml-tab="feed">Fil du match<span class="ml-tab__dot hidden" id="ml-feed-dot"></span></button>' +
+            '<button type="button" class="ml-tab" data-ml-tab="others">Direct</button>' +
             '<button type="button" class="ml-tab" data-ml-tab="stats">Statistiques</button>' +
             '<button type="button" class="ml-tab" data-ml-tab="lineups">Compositions</button>' +
             '<button type="button" class="ml-tab" data-ml-tab="tactics">Tactique</button>' +
@@ -4375,6 +4446,7 @@ let matchLiveHalfTimer = null;
             '</div>' +
             '<div class="ml-feed" id="ml-feed"></div>' +
           '</div>' +
+          '<div class="ml-pane hidden" data-pane="others"><div class="ml-others" id="ml-others"></div></div>' +
           '<div class="ml-pane hidden" data-pane="stats"><div class="ml-stats" id="ml-stats"></div></div>' +
           '<div class="ml-pane hidden" data-pane="lineups"><div class="ml-lineups" id="ml-lineups"></div></div>' +
           '<div class="ml-pane hidden" data-pane="tactics"><div class="ml-tactics" id="ml-tactics"></div></div>' +
@@ -4417,6 +4489,7 @@ let matchLiveHalfTimer = null;
     const possABar = $('#ml-poss-a');
     const liveEl = $('#ml-live');
     const dot = $('#ml-feed-dot');
+    const othersPane = $('#ml-others');
     const statsPane = $('#ml-stats');
     const lineupsPane = $('#ml-lineups');
     const notesPane = $('#ml-notes-pane');
@@ -4424,6 +4497,7 @@ let matchLiveHalfTimer = null;
     const pauseBtn = $('#ml-pause');
 
     let minute = 0;
+    let absMinute = 0;
     let sh = 0;
     let sa = 0;
     let htDone = false;
@@ -4445,11 +4519,11 @@ let matchLiveHalfTimer = null;
     let activeCaptain = state.captain;
     let autoSubsDone70 = false;
 
-    const scoreAt = (m) => {
+    const scoreAt = (order) => {
       let h = 0;
       let a = 0;
       timeline.forEach(e => {
-        if (e.min > m || e.type !== 'goal') return;
+        if (eventOrder(e) > order || e.type !== 'goal') return;
         if (e.side === 'home') h += 1;
         else if (e.side === 'away') a += 1;
       });
@@ -4466,6 +4540,7 @@ let matchLiveHalfTimer = null;
         case 'miss': return ['TIR', 'miss'];
         case 'corner': return ['CORNER', 'corner'];
         case 'sub': return ['REMPL.', 'sub'];
+        case 'added': return ['TEMPS ADD.', 'added'];
         case 'kickoff': return ['DÉBUT', 'neutral'];
         case 'resume': return ['REPRISE', 'neutral'];
         case 'half': return ['MI-TEMPS', 'half'];
@@ -4485,10 +4560,11 @@ let matchLiveHalfTimer = null;
         case 'miss': return e.variant === 'post' ? esc(e.playerName || '') + ' trouve le poteau' : esc(e.playerName || '') + ' manque le cadre';
         case 'corner': return 'Corner';
         case 'sub': return '<b>' + esc(e.playerName || '') + '</b> remplace ' + esc(e.outName || '');
+        case 'added': return '+' + Number(e.added) + ' minute' + (Number(e.added) > 1 ? 's' : '') + ' de temps additionnel';
         case 'kickoff': return "Coup d'envoi";
         case 'resume': return 'Reprise du match';
-        case 'half': return 'Mi-temps · ' + scoreAt(45);
-        case 'full': return 'Fin du match · ' + scoreAt(90);
+        case 'half': return 'Mi-temps · ' + scoreAt(eventOrder(e));
+        case 'full': return 'Fin du match · ' + scoreAt(eventOrder(e));
         default: return '';
       }
     };
@@ -4497,8 +4573,8 @@ let matchLiveHalfTimer = null;
       const team = e.side === 'home' ? home : e.side === 'away' ? away : null;
       const badge = badgeFor(e);
       if (!team) {
-        return '<div class="ml-fe ml-fe--neutral">' +
-          '<span class="ml-fe__neutral"><em>' + e.min + "'</em> <b>" + badge[0] + '</b> ' + eventText(e) + '</span>' +
+        return '<div class="ml-fe ml-fe--neutral' + (e.type === 'added' ? ' ml-fe--added' : '') + '">' +
+          '<span class="ml-fe__neutral"><em>' + minuteLabel(e) + '</em> <b>' + badge[0] + '</b> ' + eventText(e) + '</span>' +
         '</div>';
       }
       /* Même sens que le score et les compositions : l'équipe à domicile
@@ -4510,7 +4586,7 @@ let matchLiveHalfTimer = null;
       '</div>';
       return '<div class="ml-fe ' + (isHome ? 'ml-fe--home' : 'ml-fe--away') + '">' +
         '<div class="ml-fe__side ml-fe__side--left">' + (isHome ? card : '') + '</div>' +
-        '<div class="ml-fe__min">' + e.min + "'</div>" +
+        '<div class="ml-fe__min">' + minuteLabel(e) + '</div>' +
         '<div class="ml-fe__side ml-fe__side--right">' + (isHome ? '' : card) + '</div>' +
       '</div>';
     };
@@ -4534,7 +4610,7 @@ let matchLiveHalfTimer = null;
     };
 
     const applyUntil = (target) => {
-      while (eventIndex < timeline.length && timeline[eventIndex].min <= target) {
+      while (eventIndex < timeline.length && eventOrder(timeline[eventIndex]) <= target) {
         const e = timeline[eventIndex];
         eventIndex += 1;
         if (e.type === 'goal') {
@@ -4567,9 +4643,10 @@ let matchLiveHalfTimer = null;
       matchLiveTimer = setInterval(tick, speedMs());
     };
 
-    const statsAt = (m) => {
-      const prog = clamp(m / 90, 0, 1);
-      const ev = timeline.filter(e => e.min <= m);
+    const statsAt = (abs) => {
+      const view = clockAt(abs);
+      const prog = clamp(abs / fullAbs, 0, 1);
+      const ev = timeline.filter(e => eventOrder(e) <= view.order);
       const count = (side, types) => ev.filter(e => e.side === side && types.indexOf(e.type) >= 0).length;
       const goalsHNow = count('home', ['goal']);
       const goalsANow = count('away', ['goal']);
@@ -4577,7 +4654,7 @@ let matchLiveHalfTimer = null;
       const shotsANow = count('away', ['goal', 'save', 'miss']);
       const onTargetHNow = count('home', ['goal', 'save']);
       const onTargetANow = count('away', ['goal', 'save']);
-      const possHNow = Math.round(clamp(50 + (possH - 50) * prog + (m < 90 ? Math.sin(m / 8) * 1.8 : 0), 30, 70));
+      const possHNow = Math.round(clamp(50 + (possH - 50) * prog + (view.minute < 90 ? Math.sin(view.minute / 8) * 1.8 : 0), 30, 70));
       return {
         goalsHNow,
         goalsANow,
@@ -4609,13 +4686,13 @@ let matchLiveHalfTimer = null;
     };
 
     const updatePossession = () => {
-      const poss = statsAt(minute).possHNow;
+      const poss = statsAt(absMinute).possHNow;
       if (possHBar) possHBar.style.width = poss + '%';
       if (possABar) possABar.style.width = (100 - poss) + '%';
     };
 
     const updateStats = () => {
-      const s = statsAt(minute);
+      const s = statsAt(absMinute);
       const ratio = (h, a) => {
         const total = Math.abs(h) + Math.abs(a);
         return total > 0 ? (Math.abs(h) / total) * 100 : 50;
@@ -4689,6 +4766,36 @@ let matchLiveHalfTimer = null;
         '</div>' +
       '</div>';
     };
+
+    const renderOthers = () => {
+      if (!othersPane) return;
+      if (!otherMatches.length) {
+        othersPane.innerHTML = '<p class="ml-others__empty">Aucun autre match dans cette journée.</p>';
+        return;
+      }
+      const liveMinute = finished ? 90 : minute;
+      othersPane.innerHTML = otherMatches.map(m => {
+        let h = 0;
+        let a = 0;
+        if (finished) {
+          h = m.hg;
+          a = m.ag;
+        } else {
+          m.goals.forEach(g => {
+            if (g.min > liveMinute) return;
+            if (g.side === 'home') h += 1;
+            else a += 1;
+          });
+        }
+        const leader = h > a ? 'is-home' : a > h ? 'is-away' : '';
+        return '<div class="ml-other ' + leader + '">' +
+          '<span class="ml-other__team ml-other__team--h">' + esc(m.home.name) + crest(m.home, 'xs') + '</span>' +
+          '<span class="ml-other__score">' + h + ' <i>-</i> ' + a + '</span>' +
+          '<span class="ml-other__team ml-other__team--a">' + crest(m.away, 'xs') + esc(m.away.name) + '</span>' +
+        '</div>';
+      }).join('');
+    };
+    renderOthers();
 
     const renderLineups = () => {
       const benchHTML = '<div class="ml-bench">' +
@@ -4907,6 +5014,7 @@ let matchLiveHalfTimer = null;
       card.querySelectorAll('[data-ml-tab]').forEach(b => b.classList.toggle('is-on', b.dataset.mlTab === name));
       card.querySelectorAll('.ml-pane').forEach(p => p.classList.toggle('hidden', p.dataset.pane !== name));
       if (name === 'stats') updateStats();
+      if (name === 'others') renderOthers();
       if (name === 'feed' && dot) {
         unreadFeed = 0;
         dot.classList.add('hidden');
@@ -4950,13 +5058,15 @@ let matchLiveHalfTimer = null;
       const halfway = document.getElementById('ml-halftime');
       if (halfway) halfway.remove();
       atHalf = false;
+      absMinute = fullAbs;
       minute = 90;
-      applyUntil(90);
+      applyUntil(clockAt(fullAbs).order);
       sh = hg;
       sa = ag;
       scoreH.textContent = String(sh);
       scoreA.textContent = String(sa);
-      clockEl.textContent = "90'";
+      clockEl.textContent = clockAt(fullAbs).label;
+      clockEl.classList.add('is-added');
       bar.style.width = '100%';
       phaseEl.textContent = 'Terminé';
       phaseEl.className = 'ml-phase is-over';
@@ -4964,6 +5074,7 @@ let matchLiveHalfTimer = null;
       liveEl.innerHTML = 'Terminé';
       updateStats();
       updatePossession();
+      renderOthers();
       buildNotes();
       $('#ml-tab-notes').classList.remove('hidden');
       $('#ml-controls').classList.add('hidden');
@@ -4977,18 +5088,22 @@ let matchLiveHalfTimer = null;
 
     const tick = () => {
       if (finished || paused || atHalf) return;
-      if (minute >= 90) { finish(); return; }
-      minute += 1;
-      clockEl.textContent = minute + "'";
-      bar.style.width = (minute / 90 * 100) + '%';
-      applyUntil(minute);
+      if (absMinute >= fullAbs) { finish(); return; }
+      absMinute += 1;
+      const view = clockAt(absMinute);
+      minute = view.minute;
+      clockEl.textContent = view.label;
+      clockEl.classList.toggle('is-added', !!view.added);
+      bar.style.width = (absMinute / fullAbs * 100) + '%';
+      applyUntil(view.order);
       updatePossession();
       if (mlTab === 'stats') updateStats();
+      if (mlTab === 'others') renderOthers();
       if (minute === 70 && !autoSubsDone70) {
         autoSubsDone70 = true;
         tryAutoSubs();
       }
-      if (minute >= 45 && !htDone) {
+      if (absMinute >= halfEndAbs && !htDone) {
         htDone = true;
         stopTimer();
         atHalf = true;
@@ -4999,7 +5114,14 @@ let matchLiveHalfTimer = null;
         showHalftimeBanner();
         return;
       }
-      if (minute >= 90) finish();
+      if (absMinute >= fullAbs) finish();
+      else if (!view.added) {
+        phaseEl.textContent = view.phase;
+        phaseEl.className = 'ml-phase';
+      } else {
+        phaseEl.textContent = 'Temps additionnel';
+        phaseEl.className = 'ml-phase is-added';
+      }
     };
 
     card.querySelectorAll('[data-ml-tab]').forEach(btn => {

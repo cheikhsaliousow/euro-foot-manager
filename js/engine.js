@@ -2416,13 +2416,15 @@
     const goalWeight = p => p.posCat === 'ATT' ? 9 : p.posCat === 'MIL' ? 3.4 : p.posCat === 'DEF' ? 1.1 : 0.02;
     const assistWeight = p => p.posCat === 'MIL' ? 5 : p.posCat === 'ATT' ? 3 : p.posCat === 'GK' ? 0.08 : 1.4;
 
-    const addGoal = (minute, side) => {
+    const addGoal = (minute, side, added, half) => {
       const lineup = side === 'home' ? homeLineup : awayLineup;
       const scorer = weightedPick(lineup, goalWeight);
       const assistPool = lineup.filter(p => !scorer || p.id !== scorer.id);
       const assist = Math.random() < (side === 'home' ? 0.72 : 0.68) ? weightedPick(assistPool, assistWeight) : null;
       events.push({
         min: minute,
+        added: added || 0,
+        half: half || 1,
         side,
         type: 'goal',
         playerId: scorer ? scorer.id : null,
@@ -2436,8 +2438,8 @@
       if (scorer) own[scorer.id] += 0.35;
       if (assist) own[assist.id] += 0.3;
     };
-    homeGoalMinutes.forEach(m => addGoal(m, 'home'));
-    awayGoalMinutes.forEach(m => addGoal(m, 'away'));
+    homeGoalMinutes.forEach(m => addGoal(m.min != null ? m.min : m, 'home', m.added || 0, m.half || 1));
+    awayGoalMinutes.forEach(m => addGoal(m.min != null ? m.min : m, 'away', m.added || 0, m.half || 1));
 
     const addCards = (lineup, side) => {
       const count = Math.random() < 0.62 ? 1 + Math.floor(Math.random() * 3) : 0;
@@ -2475,6 +2477,38 @@
     addShots(homeLineup, 'home', awayLineup, lambdaH);
     addShots(awayLineup, 'away', homeLineup, lambdaA);
 
+    /* ── Temps additionnel ───────────────────────────────────
+       FootLord n'a pas de système de temps additionnel. EFM en ajoute un,
+       calculé sur les faits du match : buts, cartons, blessures et écart
+       au score. Les buts marqués dans ce temps comptent réellement. */
+    const firstGoals = events.filter(e => e.type === 'goal' && e.min <= 45).length;
+    const firstCards = events.filter(e => (e.type === 'yellow' || e.type === 'red') && e.min <= 45).length;
+    const secondGoals = events.filter(e => e.type === 'goal' && e.min > 45).length;
+    const secondCards = events.filter(e => (e.type === 'yellow' || e.type === 'red') && e.min > 45).length;
+    const addedFirst = clamp(1 + firstGoals + Math.floor(firstCards / 2) + (Math.random() < 0.25 ? 1 : 0), 1, 6);
+    const addedSecond = clamp(
+      2 + secondGoals + Math.floor(secondCards / 2) + (Math.abs(hg - ag) <= 1 ? 1 : 0) + (Math.random() < 0.35 ? 1 : 0),
+      2,
+      8
+    );
+
+    const addStoppageGoals = (side, lambda, half, added) => {
+      let goals = side === 'home' ? hg : ag;
+      for (let i = 1; i <= added; i += 1) {
+        const chance = (lambda / 90) * 0.42 * Math.pow(0.667, goals);
+        if (Math.random() >= chance) continue;
+        goals += 1;
+        const minute = half === 1 ? 45 : 90;
+        if (side === 'home') hg += 1;
+        else ag += 1;
+        addGoal(minute, side, i, half);
+      }
+    };
+    addStoppageGoals('home', lambdaH, 1, addedFirst);
+    addStoppageGoals('away', lambdaA, 1, addedFirst);
+    addStoppageGoals('home', lambdaH, 2, addedSecond);
+    addStoppageGoals('away', lambdaA, 2, addedSecond);
+
     const cleanSheet = (side, conceded) => {
       if (conceded !== 0) return;
       const lineup = side === 'home' ? homeLineup : awayLineup;
@@ -2495,6 +2529,7 @@
 
     return {
       hg, ag, events, homeLineup, awayLineup, ratings,
+      addedFirst, addedSecond,
       xgH: Math.round(lambdaH * 10) / 10,
       xgA: Math.round(lambdaA * 10) / 10,
       homeId, awayId
