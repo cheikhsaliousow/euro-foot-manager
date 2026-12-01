@@ -1012,3 +1012,19 @@ input[type="range"].efm-range::-moz-range-thumb {
 @keyframes busy-spin {
   to { transform: rotate(360deg); }
 }
+
+/* Badges de la barre du haut : maintenus à l'intérieur de la pastille. */
+#header-actions .count-badge {
+  top: 3px;
+  right: 3px;
+  min-width: 14px;
+  height: 14px;
+  font-size: 7.5px;
+  padding: 0 3px;
+}
+
+.mail-avatar--info { background: #e0f2fe; color: #0284c7; }
+.mail-avatar--good { background: #dcfce7; color: #15803d; }
+.mail-avatar--bad { background: #ffe4e6; color: #be123c; }
+.mail-avatar--sm i { width: 14px; height: 14px; }
+.mail-avatar--md i { width: 18px; height: 18px; }

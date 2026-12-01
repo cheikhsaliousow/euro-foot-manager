@@ -1201,7 +1201,7 @@
   }
 
   function addNews(state, title, body, tone) {
-    state.news.unshift({ id: uid(), round: state.round, season: state.season, title, body, tone: tone || 'info', read: false });
+    state.news.unshift({ id: uid(), round: state.round, season: state.season, date: state.date, title, body, tone: tone || 'info', read: false });
     if (state.news.length > 45) state.news.length = 45;
   }
   function unreadCount(state) { return state.news.filter(n => !n.read).length; }

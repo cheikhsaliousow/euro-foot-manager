@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="css/profile.css">
   <link rel="stylesheet" href="css/start.css">
   <link rel="stylesheet" href="css/pages.css?v=3">
-  <link rel="stylesheet" href="css/result.css?v=20261284">
+  <link rel="stylesheet" href="css/result.css?v=20261285">
   <link rel="stylesheet" href="css/hero.css">
   <link rel="stylesheet" href="css/dropdown.css">
 </head>
@@ -196,8 +196,8 @@
     <span id="mobile-view-title" class="md:hidden text-[12px] font-semibold text-slate-900 truncate">Accueil</span>
 
     <div class="ml-auto flex items-center gap-2">
-      <div class="flex items-center rounded-xl border border-slate-200 bg-white/85 backdrop-blur shadow-sm overflow-hidden shrink-0">
-        <button type="button" id="top-clock" data-action="nav" data-view="calendrier" class="flex items-center gap-2 px-2.5 sm:px-3 py-1.5 hover:bg-slate-50 transition" title="Ouvrir le calendrier">
+      <div id="header-actions" class="flex items-center rounded-xl border border-slate-200 bg-white/85 backdrop-blur shadow-sm shrink-0">
+        <button type="button" id="top-clock" data-action="nav" data-view="calendrier" class="flex items-center gap-2 px-2.5 sm:px-3 py-1.5 hover:bg-slate-50 transition">
           <i data-lucide="calendar-days" class="w-3.5 h-3.5 text-slate-500"></i>
           <div class="flex flex-col items-start leading-none">
             <span id="gameClock" class="text-[7.5px] font-bold uppercase tracking-wider text-slate-400">J1</span>
@@ -205,15 +205,11 @@
           </div>
         </button>
         <span class="w-px h-7 bg-slate-200"></span>
-        <button type="button" data-action="nav" data-view="mail" class="relative w-9 h-9 grid place-items-center hover:bg-slate-50 transition" aria-label="Messagerie" title="Messagerie">
+        <button type="button" data-action="nav" data-view="mail" class="relative w-9 h-9 grid place-items-center hover:bg-slate-50 transition" aria-label="Messagerie">
           <i data-lucide="mail" class="w-4 h-4 text-slate-600"></i>
           <span id="mail-badge" class="count-badge hidden"></span>
         </button>
-        <button type="button" data-action="news-open" class="relative w-9 h-9 grid place-items-center hover:bg-slate-50 transition" aria-label="Actualités" title="Actualités">
-          <i data-lucide="newspaper" class="w-4 h-4 text-slate-600"></i>
-          <span id="news-badge" class="count-badge hidden"></span>
-        </button>
-        <button type="button" id="gift-btn" data-view="recompenses" class="relative w-9 h-9 grid place-items-center hover:bg-slate-50 transition" aria-label="Récompenses" title="Récompenses">
+        <button type="button" id="gift-btn" data-view="recompenses" class="relative w-9 h-9 grid place-items-center hover:bg-slate-50 transition" aria-label="Récompenses">
           <i data-lucide="gift" class="w-4 h-4 text-amber-600"></i>
         </button>
       </div>
@@ -351,15 +347,15 @@
 <script src="js/cups.js"></script>
 <script src="js/data-real.js"></script>
 <script src="js/data-club-logos.js"></script>
-<script src="js/data-footlord-world.js?v=20261284"></script>
+<script src="js/data-footlord-world.js?v=20261285"></script>
 <script src="js/footlord-db.js?v=20261201"></script>
-<script src="js/data.js?v=20261284"></script>
-<script src="js/fl-academy.js?v=20261284"></script>
+<script src="js/data.js?v=20261285"></script>
+<script src="js/fl-academy.js?v=20261285"></script>
 <script src="js/data-nations.js"></script>
 <script src="js/data-world.js"></script>
 <script src="js/data-sponsors.js"></script>
-<script src="js/engine.js?v=20261284"></script>
-<script src="js/ui.js?v=20261284"></script>
+<script src="js/engine.js?v=20261285"></script>
+<script src="js/ui.js?v=20261285"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

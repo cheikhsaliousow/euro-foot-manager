@@ -234,9 +234,11 @@ let matchLiveHalfTimer = null;
     if (budgetEl) budgetEl.textContent = money(state.budget);
     const unread = E.unreadCount(state);
     const badge = $('#news-badge');
-    badge.textContent = unread;
-    badge.classList.toggle('hidden', unread === 0);
-    const unreadMail = E.unreadMailCount(state);
+    if (badge) {
+      badge.textContent = unread;
+      badge.classList.toggle('hidden', unread === 0);
+    }
+    const unreadMail = E.unreadMailCount(state) + unread;
     const mailBadge = $('#mail-badge');
     if (mailBadge) {
       mailBadge.textContent = unreadMail;
@@ -441,10 +443,10 @@ let matchLiveHalfTimer = null;
 
     const heroStat = (label, value, sub, tone) =>
       '<div class="hero-stat"><p class="hero-stat__label">' + label + '</p><p class="hero-stat__value ' + (tone || '') + '">' + value + '</p><p class="hero-stat__sub">' + sub + '</p></div>';
-    const posTone = row.pos <= (objective ? objective.target : 6) ? 'text-emerald-600' : row.pos <= (objective ? objective.target : 6) + 5 ? 'text-amber-600' : 'text-rose-600';
+    const posTone = row.pos <= (objective ? objective.target : 6) ? 'text-violet-600' : row.pos <= (objective ? objective.target : 6) + 5 ? 'text-amber-600' : 'text-rose-600';
     const budgetTone = state.budget < 0 ? 'text-rose-600' : state.budget < 5000000 ? 'text-amber-600' : 'text-emerald-600';
-    const moraleTone = state.morale >= 70 ? 'text-emerald-600' : state.morale >= 45 ? 'text-amber-600' : 'text-rose-600';
-    const boardTone = state.board >= 60 ? 'text-emerald-600' : state.board >= 45 ? 'text-amber-600' : 'text-rose-600';
+    const moraleTone = state.morale >= 70 ? 'text-sky-600' : state.morale >= 45 ? 'text-amber-600' : 'text-rose-600';
+    const boardTone = state.board >= 60 ? 'text-amber-600' : state.board >= 45 ? 'text-orange-600' : 'text-rose-600';
 
     const hero =
       '<div class="hero p-4 md:p-5 mb-4 fade-up">' +
@@ -2765,10 +2767,47 @@ let matchLiveHalfTimer = null;
     return years + ' saison' + (years > 1 ? 's' : '');
   }
 
+  function newsDateOf(n) {
+    if (n.date) return n.date;
+    const cal = E.ensureCalendar(state);
+    if (Number(n.season) === Number(state.season) && cal.league && cal.league[n.round]) return cal.league[n.round];
+    return n.season === state.season ? E.todayISO(state) : (n.season || state.season) + '-07-01';
+  }
+
+  function newsIconOf(n) {
+    const t = String(n.title || '').toLowerCase();
+    if (/(but|victoire|défaite|nul|match|forfait|journée|résultat)/.test(t)) return 'circle-dot';
+    if (/(transfert|mercato|recrue|vente|prêt|contrat|prolong)/.test(t)) return 'arrow-left-right';
+    if (/(prime|budget|finance|salair|sponsor|recette|bénéfice)/.test(t)) return 'wallet';
+    if (/(troph|champion|vainqueur|coupe|supercoupe)/.test(t)) return 'trophy';
+    if (/(bless|moral|vestiaire|jeune|académ|staff)/.test(t)) return 'users';
+    if (/(limog|conseil|direction|président|objectif|démission)/.test(t)) return 'briefcase-business';
+    return 'info';
+  }
+
+  function newsToneClass(n) {
+    return n.tone === 'bad' ? 'mail-avatar--bad' : n.tone === 'good' ? 'mail-avatar--good' : 'mail-avatar--info';
+  }
+
   function renderMail() {
     const view = $('#view-mail');
-    const all = (state.mail || []).slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.id).localeCompare(String(a.id)));
-    const unread = all.filter(m => !m.read && m.status === 'pending').length;
+    const announcements = (state.news || []).map(n => ({
+      id: 'news-' + n.id,
+      kind: 'news',
+      from: 'Club',
+      subject: n.title,
+      body: n.body,
+      date: newsDateOf(n),
+      status: 'annonce',
+      read: !!n.read,
+      tone: n.tone,
+      icon: newsIconOf(n),
+      sector: 'Annonce',
+      newsId: n.id
+    }));
+    const all = (state.mail || []).concat(announcements)
+      .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.id).localeCompare(String(a.id)));
+    const unread = all.filter(m => !m.read && (m.status === 'pending' || m.kind === 'news')).length;
     const pending = all.filter(m => m.status === 'pending').length;
     const counts = { all: all.length, unread, pending, history: all.length - pending };
     const filters = [
@@ -2784,7 +2823,7 @@ let matchLiveHalfTimer = null;
 
     const q = mailQuery.trim().toLowerCase();
     const filtered = all.filter(m => {
-      if (mailFilter === 'unread' && (m.read || m.status !== 'pending')) return false;
+      if (mailFilter === 'unread' && (m.read || (m.status !== 'pending' && m.kind !== 'news'))) return false;
       if (mailFilter === 'pending' && m.status !== 'pending') return false;
       if (mailFilter === 'history' && m.status === 'pending') return false;
       if (q && !((m.from + ' ' + m.subject + ' ' + (m.body || '') + ' ' + (m.sector || '')).toLowerCase().includes(q))) return false;
@@ -2802,17 +2841,24 @@ let matchLiveHalfTimer = null;
 
     const rowFor = (m) => {
       const on = selected && selected.id === m.id;
-      const isUnread = !m.read && m.status === 'pending';
+      const isNews = m.kind === 'news';
+      const isUnread = isNews ? !m.read : (!m.read && m.status === 'pending');
       const preview = String(m.body || '').replace(/\s+/g, ' ').trim();
       const slot = sponsorSlot(m.slot);
+      const avatar = isNews
+        ? '<span class="mail-avatar mail-avatar--sm ' + newsToneClass(m) + '"><i data-lucide="' + m.icon + '"></i></span>'
+        : mailAvatar(m, 'sm');
+      const side = isNews
+        ? (isUnread ? '<span class="mail-unread-dot" title="Non lu"></span>' : '') + '<span class="mail-slot-badge">Annonce</span>'
+        : '<span class="mail-slot-badge">' + esc(slot.badge || slot.short) + '</span><span class="mail-label mail-label--' + m.status + '">' + mailStatusLabel(m.status) + '</span>';
       return '<button type="button" data-action="mail-select" data-id="' + m.id + '" class="mail-row' + (on ? ' is-on' : '') + (isUnread ? ' is-unread' : '') + '">' +
-        mailAvatar(m, 'sm') +
+        avatar +
         '<span class="mail-row__body">' +
-          '<span class="mail-row__top"><span class="mail-row__from">' + esc(m.from) + '</span><span class="mail-row__date">' + E.fmtDateShort(m.date) + '</span></span>' +
+          '<span class="mail-row__top"><span class="mail-row__from">' + esc(isNews ? 'Annonce du club' : m.from) + '</span><span class="mail-row__date">' + E.fmtDateShort(m.date) + '</span></span>' +
           '<span class="mail-row__subject">' + esc(m.subject) + '</span>' +
           '<span class="mail-row__preview">' + esc(preview) + '</span>' +
         '</span>' +
-        '<span class="mail-row__side">' + (isUnread ? '<span class="mail-unread-dot" title="Non lu"></span>' : '') + '<span class="mail-slot-badge">' + esc(slot.badge || slot.short) + '</span><span class="mail-label mail-label--' + m.status + '">' + mailStatusLabel(m.status) + '</span></span>' +
+        '<span class="mail-row__side">' + side + '</span>' +
       '</button>';
     };
 
@@ -2876,6 +2922,25 @@ let matchLiveHalfTimer = null;
       '</section>';
 
     const readerFor = (m) => {
+      if (m.kind === 'news') {
+        return '<section class="mail-reader">' +
+          '<div class="mail-reader__bar">' +
+            '<button type="button" class="mail-iconbtn mail-back" data-action="mail-back" title="Retour à la boîte"><i data-lucide="arrow-left"></i></button>' +
+            '<span class="mail-reader__crumb">Annonces du club</span>' +
+            '<div class="mail-reader__tools">' +
+              '<button type="button" class="mail-iconbtn mail-iconbtn--danger" data-action="mail-delete" data-id="' + m.id + '" title="Supprimer l\'annonce"><i data-lucide="trash-2"></i></button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="mail-reader__scroll"><div class="mail-reader__content">' +
+            '<div class="mail-subjectrow"><h2 class="mail-subject">' + esc(m.subject) + '</h2><div class="mail-subjectrow__tags"><span class="mail-slot-chip"><i data-lucide="' + m.icon + '"></i> Annonce</span></div></div>' +
+            '<div class="mail-senderrow"><span class="mail-avatar mail-avatar--md ' + newsToneClass(m) + '"><i data-lucide="' + m.icon + '"></i></span>' +
+              '<div class="mail-senderrow__main"><p class="mail-senderrow__name">' + esc(m.from) + '<span class="mail-senderrow__mail">&lt;club@eurofootmanager.app&gt;</span></p>' +
+                '<p class="mail-senderrow__meta">À : moi <span>·</span> ' + E.fmtDateLong(m.date) + '</p></div>' +
+              '<span class="mail-senderrow__sector">Annonce</span>' +
+            '</div>' +
+            '<div class="mail-body"><p>' + esc(m.body || '') + '</p></div>' +
+          '</div></div></section>';
+      }
       const offer = (state.sponsorOffers || []).find(o => o.id === m.offerId);
       const slot = sponsorSlot(m.slot || (offer && offer.slot));
       const years = Number(m.years || (offer && offer.years) || 1);
@@ -4345,7 +4410,7 @@ let matchLiveHalfTimer = null;
         '</div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Match</p><p class="panel-sub">Options de simulation</p></div></div><div class="p-4"><div class="flex items-start justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-900">Remplacements automatiques</p><p class="text-[9px] text-slate-500 mt-0.5">Le staff remplace les joueurs fatigués à la mi-temps et à la 70e minute.</p></div><button type="button" data-action="toggle-auto-subs" class="rounded-full px-3 py-1.5 text-[9.5px] font-bold ' + (state.settings && state.settings.autoSubs ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500') + '">' + (state.settings && state.settings.autoSubs ? 'Activé' : 'Désactivé') + '</button></div></div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Nouvelle carrière</p><p class="panel-sub">Cette action efface la partie en cours</p></div></div><div class="p-4"><p class="text-[10px] text-slate-500">Commencez avec un autre club ou un autre manager. La sauvegarde actuelle sera supprimée définitivement.</p><button type="button" data-action="reset-game" class="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-2 text-[10.5px] font-bold text-white"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Recommencer une carrière</button></div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261284</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261285</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
       '</div>';
   }
 
@@ -6404,21 +6469,49 @@ let matchLiveHalfTimer = null;
             mailMobileOpen = false;
             renderCurrent();
             return;
-          case 'mail-select':
-            mailSelected = actionEl.dataset.id;
+          case 'mail-select': {
+            const id = actionEl.dataset.id;
+            mailSelected = id;
             mailMobileOpen = true;
-            E.markMailRead(state, mailSelected);
-            save();
+            if (id.indexOf('news-') === 0) {
+              const n = (state.news || []).find(x => x.id === id.slice(5));
+              if (n) n.read = true;
+              save();
+            } else {
+              E.markMailRead(state, id);
+              save();
+            }
             renderCurrent();
             return;
-          case 'mail-unread':
-            E.markMailUnread(state, actionEl.dataset.id);
-            save();
+          }
+          case 'mail-unread': {
+            const id = actionEl.dataset.id;
+            if (id.indexOf('news-') === 0) {
+              const n = (state.news || []).find(x => x.id === id.slice(5));
+              if (n) n.read = false;
+              save();
+            } else {
+              E.markMailUnread(state, id);
+              save();
+            }
             renderCurrent();
             toast('Message marqué comme non lu.');
             return;
+          }
           case 'mail-delete': {
-            const mail = (state.mail || []).find(m => m.id === actionEl.dataset.id);
+            const id = actionEl.dataset.id;
+            if (id.indexOf('news-') === 0) {
+              state.news = (state.news || []).filter(n => n.id !== id.slice(5));
+              if (mailSelected === id) {
+                mailSelected = null;
+                mailMobileOpen = false;
+              }
+              save();
+              renderCurrent();
+              toast('Annonce supprimée.');
+              return;
+            }
+            const mail = (state.mail || []).find(m => m.id === id);
             if (!mail) return;
             const res = E.deleteMail(state, mail.id);
             if (res.error) { toast(res.error, 'warn'); return; }
@@ -6433,6 +6526,7 @@ let matchLiveHalfTimer = null;
           }
           case 'mail-markall':
             E.markAllMailRead(state);
+            (state.news || []).forEach(n => { n.read = true; });
             save();
             renderCurrent();
             toast('Tous les messages sont marqués comme lus.');
