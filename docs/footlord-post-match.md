@@ -67,7 +67,41 @@ fenêtre **Après-match** :
 Le MVP est calculé sur les notes officielles du moteur de match. Les buts et
 passes sont comptés depuis les événements, temps additionnel inclus.
 
-## 3. Tests téléphone
+## 3. Plein écran mobile
+
+La fenêtre après-match est maintenant réellement plein écran en paysage :
+
+```text
+.post-panel {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-height: none;
+  border-radius: 0;
+  padding: env(safe-area-inset-*);
+  display: flex;
+  flex-direction: column;
+}
+```
+
+Sur le TECNO KE5, 800 × 360 :
+
+| Zone | Hauteur |
+|---|---:|
+| Carte | 800 × 360 |
+| En-tête | 69 px |
+| Onglets | 27 px |
+| Corps | 221 px |
+| Pied | 44 px |
+
+Le corps est le seul élément qui défile. Le classement complet (20 lignes)
+défile dans ces 221 px sans être coupé.
+
+Un garde de **450 ms** empêche le double événement tactile de refermer
+immédiatement la fenêtre après le clic sur « Retour au vestiaire ».
+
+## 4. Tests téléphone
 
 Match Newcastle 3-2 Arsenal :
 
@@ -83,7 +117,7 @@ Match Newcastle 3-2 Arsenal :
 | Continuer | retour à l’accueil |
 | Sauvegarde | restaurée à l’octet près après tests |
 
-## 4. Fichiers
+## 5. Fichiers
 
 | Fichier | Rôle |
 |---|---|

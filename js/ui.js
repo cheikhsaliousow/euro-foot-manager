@@ -19,6 +19,7 @@ let matchLiveHalfTimer = null;
   let matchSnapshot = null;
   let postMatchData = null;
   let postMatchTab = 'summary';
+  let postMatchOpenedAt = 0;
   let squadFilter = 'all';
   let mailSelected = null;
   let mailFilter = 'all';
@@ -5525,6 +5526,8 @@ let matchLiveHalfTimer = null;
       '<div class="post-body">' + panes[tab] + '</div>' +
       '<div class="post-foot"><button type="button" class="post-continue" data-action="post-close">Continuer</button></div>';
 
+    const postModal = document.getElementById('post-match-modal');
+    if (postModal && postModal.classList.contains('hidden')) postMatchOpenedAt = Date.now();
     showModal('post-match-modal');
     refreshIcons();
   }
@@ -6272,10 +6275,14 @@ let matchLiveHalfTimer = null;
             }
             return;
           case 'post-tab':
+            if (Date.now() - postMatchOpenedAt < 450) return;
             postMatchTab = actionEl.dataset.tab || 'summary';
             openPostMatch();
             return;
           case 'post-close':
+            /* Évite le double événement tactile qui referme la fenêtre
+               immédiatement après le clic sur « Retour au vestiaire ». */
+            if (Date.now() - postMatchOpenedAt < 450) return;
             hideModal('post-match-modal');
             postMatchData = null;
             postMatchTab = 'summary';
