@@ -2468,7 +2468,7 @@ let matchLiveHalfTimer = null;
         }
         return '<div class="mini-row"><span class="mini-row__tag">' + esc(round.label.slice(0, 9)) + '</span><div class="min-w-0 flex-1"><p class="mini-row__main">' + esc(round.label) + '</p><p class="mini-row__sub">' + detail + '</p></div></div>';
       }).join('')
-      : '<p class="py-3 text-[10px] text-slate-500">' + (cup.winner && winnerClub ? 'Vainqueur : ' + esc(winnerClub.name) + ' (coupe simulée en fin de saison).' : 'La coupe n\'a pas encore commencé.') + '</p>';
+      : '<p class="py-3 text-[10px] text-slate-500">' + (cup.winner && winnerClub ? 'Vainqueur : ' + esc(winnerClub.name) + ' (coupe simulée tour par tour).' : (cup.roundIndex ? 'Tour ' + cup.roundIndex + ' / ' + (cup.totalRounds || '?') + ' · suite automatique.' : 'La coupe n\'a pas encore commencé.')) + '</p>';
 
     const palmares = ids.map(id => {
       const c = cups[id];
