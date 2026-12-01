@@ -210,7 +210,38 @@ note officielle :
 - gardien divisé par 1,5 ;
 - variation finale bornée à ±0,1 par match.
 
-## 6. Ce qui a été repris dans EFM
+## 6. Compétitions de jeunes et prêts de jeunes
+
+Le reverse ne montre **aucune compétition de jeunes** dans FootLord :
+
+- pas de championnat U19/U21 ;
+- pas de coupe de jeunes ;
+- pas de calendrier séparé pour l’académie.
+
+L’académie est une réserve d’entraînement, pas une équipe engagée.
+
+Les jeunes ne sont **ni transférables ni prêtables** :
+
+- `transfer_helper.gd` exclut tous les joueurs `academy == 1` ;
+- `transfers_screen.gd` les masque du marché ;
+- les écrans de prêt ne les proposent jamais ;
+- un jeune doit d’abord être promu pour apparaître dans le marché.
+
+À la fin de saison, les jeunes de plus de 21 ans passent par un écran dédié
+(`academy_retirements_screen.gd`) :
+
+- onglet **Libérer** ;
+- onglet **Promouvoir** ;
+- le joueur bascule d’un onglet à l’autre ;
+- la confirmation applique les choix, puis la nouvelle saison peut avancer.
+
+EFM reprend ce comportement :
+
+- panneau **Fin de formation** dans Mon club → Académie ;
+- promotion ou libération obligatoire avant de lancer la nouvelle saison ;
+- les jeunes sont exclus du marché des transferts et des prêts.
+
+## 7. Ce qui a été repris dans EFM
 
 - 22 installations, 20 niveaux, coûts et effets FootLord.
 - Intégrité sur 1 825 jours, réparation au prorata.
@@ -220,6 +251,12 @@ note officielle :
 - Progression tous les 30 jours, plafond 50 jours.
 - Progression par note de match pour les titulaires.
 - Les clubs IA utilisent le niveau estimé à partir de leur valeur.
+- Exclusion des jeunes du marché des transferts et des prêts.
+- Panneau **Fin de formation** pour les plus de 21 ans, avec blocage de la
+  nouvelle saison tant que la situation n’est pas résolue.
+- Quand l’effectif professionnel passe sous 20 joueurs, l’académie est
+  sollicitée en premier : gardien prioritaire, puis les plus âgés, comme
+  `Team.ensure_squad_valid` dans FootLord.
 
 Adaptations mobiles :
 
@@ -231,7 +268,7 @@ Adaptations mobiles :
 - les écrans sont regroupés dans **Mon club → Infrastructures / Académie /
   Staff** pour éviter 22 écrans séparés.
 
-## 7. Fichiers
+## 8. Fichiers
 
 | Fichier | Rôle |
 |---|---|

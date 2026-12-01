@@ -3281,9 +3281,47 @@
     return { removed, userRetired, promoted, academy };
   }
 
-  function academyOverage(state) {
+  function academyOveragePlayers(state) {
     if (!state.players) return [];
-    const overage = state.players.filter(p => p.clubId === state.clubId && p.academy && (p.age || 0) > 21);
+    return state.players
+      .filter(p => p.clubId === state.clubId && p.academy && (p.age || 0) > 21)
+      .sort((a, b) => (b.potential || b.overall || 0) - (a.potential || a.overall || 0));
+  }
+
+  function promoteAcademyForSquad(state, maxCount) {
+    const limit = Math.max(0, Number(maxCount) || 0);
+    if (!limit) return [];
+    const candidates = academyPlayers(state)
+      .filter(p => (p.age || 0) >= 16)
+      .sort((a, b) => {
+        const ga = a.pos === 'GK' ? 1 : 0;
+        const gb = b.pos === 'GK' ? 1 : 0;
+        if (ga !== gb) return gb - ga;
+        if ((b.age || 0) !== (a.age || 0)) return (b.age || 0) - (a.age || 0);
+        return (b.overall || 0) - (a.overall || 0);
+      })
+      .slice(0, limit);
+    const promoted = [];
+    candidates.forEach(p => {
+      if (squadOf(state).length >= 25) return;
+      p.academy = false;
+      p.youth = (p.age || 18) <= 19;
+      p.contract = Math.max(2, p.contract || 0);
+      p.settlingFactor = 0.9;
+      p.joinedSeason = state.season;
+      p.wage = D.playerWage(p);
+      promoted.push(p);
+    });
+    if (promoted.length) {
+      addNews(state, 'Jeunes promus dans l\'effectif',
+        promoted.map(p => p.name + ' (' + p.pos + ', ' + p.age + ' ans, ' + p.overall + ' OVR)').join(' · ') +
+        ' intègre' + (promoted.length > 1 ? 'nt' : '') + ' le groupe professionnel pour compléter l\'effectif.', 'good');
+    }
+    return promoted;
+  }
+
+  function academyOverage(state) {
+    const overage = academyOveragePlayers(state);
     if (!overage.length) return [];
     const promoted = [];
     const released = [];
@@ -3342,13 +3380,20 @@
     if (!clubs.length) D.CLUBS.forEach(club => clubs.push(club));
     clubs.forEach((club, ci) => {
       const isUser = club.id === state.clubId;
-      const firstTeam = state.players.filter(p => p.clubId === club.id && !p.academy).length;
-      const room = Math.max(0, 25 - firstTeam);
+      let firstTeam = state.players.filter(p => p.clubId === club.id && !p.academy).length;
       /* Tous les clubs de la pyramide nationale gardent un effectif jouable,
          y compris après une montée/descente. */
       const minimum = 20;
       const needed = Math.max(0, minimum - firstTeam);
-      const count = Math.min(room, isUser ? needed : (needed > 0 ? needed + (Math.random() < 0.35 ? 1 : 0) : 0));
+      /* FootLord complète d'abord l'effectif avec les jeunes de l'académie
+         (gardiens puis joueurs les plus âgés) avant de générer de nouveaux
+         joueurs. */
+      if (isUser && needed > 0) {
+        firstTeam += promoteAcademyForSquad(state, needed).length;
+      }
+      const room = Math.max(0, 25 - firstTeam);
+      const stillNeeded = Math.max(0, minimum - firstTeam);
+      const count = Math.min(room, isUser ? stillNeeded : (needed > 0 ? needed + (Math.random() < 0.35 ? 1 : 0) : 0));
       for (let i = 0; i < count; i += 1) {
         const r = D.makeRng((state.season * 7919 + ci * 131 + i * 17) >>> 0);
         const pos = youthPosition(state, club.id);
@@ -3907,6 +3952,7 @@
       String(p.clubId).indexOf('nt-') !== 0 &&
       !p.marketOnly &&
       !p.loanFrom &&
+      !p.academy &&
       p.age >= 16 && p.age <= 40 &&
       p.overall >= 48
     );
@@ -7293,7 +7339,7 @@
   window.EFM.engine = {
     ROUNDS, roundsFor, roundsOf, SAVE_KEY, TRAINING_FOCUS, FACILITIES, splitInfo, leagueFormatOf,
     newGame, seasonLabel, objectiveFor, computeAwards, applyCallups, developPlayers, youthIntake, createAllCups, cupMetaFor, cupUserTieFor, simulateCups,
-    processRetirements, academyOverage, applyPromotionRelegation, divisionIds, divisionClubs, promotionTiers, playPromotionPlayoffRound, createUserPromotionPlayoff, nationalSquadFor,
+    processRetirements, academyOverage, academyOveragePlayers, applyPromotionRelegation, divisionIds, divisionClubs, promotionTiers, playPromotionPlayoffRound, createUserPromotionPlayoff, nationalSquadFor,
     ensureCalendar, todayISO, fmtDateLong, fmtDateShort, parseISO, isoOf, addDays, daysBetween,
     leagueDue, nextStopDate, advanceTo,
     calendarEvents, nextEvent, mercatoInfo, isMercatoOpen, touchDate, createNations, ensureNations, createEuro, createWorldCup, euroGroupTable, wcGroupTable, euroMeta, worldCupMeta, playEuroRound, playWorldCupRound, createContinental, playAfconRound, playCopaRound, playAsianRound, afconGroupTable, copaGroupTable, asianGroupTable, afconMeta, copaMeta, asianMeta, createCup, cupCurrentMeta, cupUserTie, playCupRound, createEurope, createEuropa, europeTable, europeMeta, europeUserMatch, playEuropeRound, europaTable, europaMeta, europaUserMatch, playEuropaRound, superCupInfo, playSuperCup,
@@ -7310,7 +7356,7 @@
     structureBenefitsForClub, structureEffectText, upgradeStructure, repairStructure, checkStructureIntegrity,
     STAFF_TYPES: FL.STAFF_TYPES, SCOUT_ROLES: FL.SCOUT_ROLES, SKILL_KEYS: FL.SKILL_KEYS,
     ensureStaffState, staffAverageSkills, staffWageMonthly, hireStaff, releaseStaff, setScoutNation, setScoutRoles,
-    ACADEMY_LIMIT, academyCount, initUserAcademy, generateScoutCandidates, signAcademyCandidate, discardAcademyCandidate, runMonthlyTraining,
+    ACADEMY_LIMIT, academyCount, initUserAcademy, generateScoutCandidates, signAcademyCandidate, discardAcademyCandidate, promoteAcademyForSquad, runMonthlyTraining,
     marketList, generateMarket, marketEntryFor,
     transferValueFor, wageDemandFor, wageBill, ensureWageBudget, loanCount, stadiumCapacity, facilityEffect,
     makeTransferOffer, makeLoanOffer, signFreeAgent, renewContract, generateSaleOffers, acceptSaleOffer, processLoans, pendingLoanOptions,

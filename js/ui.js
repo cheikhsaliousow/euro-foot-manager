@@ -2931,7 +2931,22 @@ let matchLiveHalfTimer = null;
     const facilities = structureCatTabs + '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-3">' + structures + '</div>';
 
     const stadiumCap = E.stadiumCapacity(state, club);
-    const academy = E.academyPlayers(state).slice().sort((a, b) => (b.potential || 0) - (a.potential || 0));
+    const allAcademy = E.academyPlayers(state).slice().sort((a, b) => (b.potential || 0) - (a.potential || 0));
+    const overage = E.academyOveragePlayers(state);
+    const overageIds = new Set(overage.map(p => p.id));
+    const academy = allAcademy.filter(p => !overageIds.has(p.id));
+    const overageRows = overage.map(p =>
+      '<div class="flex items-center gap-2 py-2 border-b border-amber-100 last:border-0">' +
+        ovrBadge(p.overall) + posBadge(p.pos) +
+        '<span class="min-w-0 flex-1"><span class="block text-[10.5px] font-semibold text-slate-900 truncate">' + esc(p.name) + '</span>' +
+        '<span class="block text-[8.5px] text-amber-700">' + p.age + ' ans · potentiel ' + (p.potential || p.overall) + ' · ' + D.ROLE_NAMES[p.pos] + ' · plus de 21 ans</span></span>' +
+        '<button type="button" data-action="promote-academy" data-pid="' + p.id + '" class="rounded-lg bg-slate-900 px-2.5 py-1.5 text-[8.5px] font-bold text-white">Promouvoir</button>' +
+        '<button type="button" data-action="release-academy" data-pid="' + p.id + '" class="rounded-lg border border-amber-300 px-2.5 py-1.5 text-[8.5px] font-semibold text-amber-700">Libérer</button>' +
+      '</div>'
+    ).join('');
+    const overagePanel = overage.length
+      ? '<div class="panel border-2 border-amber-300"><div class="panel-head bg-amber-50"><div><p class="panel-title text-amber-900">Fin de formation</p><p class="panel-sub text-amber-700">' + overage.length + ' jeune' + (overage.length > 1 ? 's' : '') + ' de plus de 21 ans · à résoudre avant la nouvelle saison</p></div><span class="ml-auto chip-stat bg-amber-100 text-amber-800">Action requise</span></div><div class="px-4 py-1">' + overageRows + '</div><div class="px-4 pb-3 text-[8.5px] text-amber-700">Comme dans FootLord, ces joueurs doivent être promus en équipe première ou libérés. La nouvelle saison reste bloquée tant qu\'il en reste.</div></div>'
+      : '';
     const academyRows = academy.map(p =>
       '<div class="flex items-center gap-2 py-2 border-b border-slate-100 last:border-0">' +
         ovrBadge(p.overall) + posBadge(p.pos) +
@@ -2956,10 +2971,11 @@ let matchLiveHalfTimer = null;
     }).join('');
     const academyPanel =
       '<div class="space-y-4">' +
+        overagePanel +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Scouting</p><p class="panel-sub">' + scoutCount + ' scout' + (scoutCount > 1 ? 's' : '') + ' · 3 candidats par scout · rapport ' + (reportDone ? 'rendu' : 'à lancer') + '</p></div><button type="button" data-action="scout-report" class="ml-auto rounded-lg px-2.5 py-1.5 text-[9px] font-bold ' + (reportDone || !scoutCount ? 'bg-slate-100 text-slate-400' : 'bg-slate-900 text-white') + '" ' + (reportDone || !scoutCount ? 'disabled' : '') + '>' + (reportDone ? 'Rapport rendu' : 'Lancer le scouting') + '</button></div>' +
           '<div class="px-4 py-1">' + (candidateRows || '<p class="py-3 text-[10px] text-slate-500">' + (reportDone ? 'Aucun candidat en attente. Signez les joueurs qui vous intéressent dès le prochain rapport.' : 'Lancez le scouting pour recevoir trois candidats par scout.') + '</p>') + '</div>' +
           '<div class="px-4 pb-3 text-[8.5px] text-slate-400">Les candidats sont gratuits. L\'académie est limitée à ' + E.ACADEMY_LIMIT + ' joueurs et les jeunes de plus de 21 ans doivent partir.</div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Centre de formation</p><p class="panel-sub">' + academy.length + ' / ' + E.ACADEMY_LIMIT + ' jeunes · terrain niv. ' + E.structureLevel(state, 'academy_pitch') + '</p></div><span class="ml-auto chip-stat bg-emerald-50 text-emerald-700">' + esc(E.structureEffectText(state, 'academy_pitch').split(' · ')[0]) + '</span></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Centre de formation</p><p class="panel-sub">' + allAcademy.length + ' / ' + E.ACADEMY_LIMIT + ' jeunes · terrain niv. ' + E.structureLevel(state, 'academy_pitch') + '</p></div><span class="ml-auto chip-stat bg-emerald-50 text-emerald-700">' + esc(E.structureEffectText(state, 'academy_pitch').split(' · ')[0]) + '</span></div>' +
           '<div class="px-4 py-1 max-h-[420px] overflow-y-auto">' + (academyRows || '<div class="py-3"><p class="text-[10px] text-slate-500">Aucun jeune pour l\'instant. Créez une première génération ou lancez le scouting.</p><button type="button" data-action="seed-academy" class="mt-2 rounded-lg bg-slate-900 px-3 py-2 text-[9px] font-bold text-white">Créer la première génération (15 jeunes)</button></div>') + '</div>' +
           '<div class="px-4 pb-3 text-[8.5px] text-slate-400">Les jeunes ne comptent pas dans les 25 places de l\'effectif professionnel. Ils progressent chaque mois avec les installations de l\'académie.</div></div>' +
       '</div>';
@@ -3020,10 +3036,11 @@ let matchLiveHalfTimer = null;
         : '<p class="text-[10px] text-slate-500 mt-2">Aucun sponsor sous contrat.</p><div class="mt-2 flex flex-wrap gap-2"><button type="button" data-action="nav" data-view="mail" class="rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-2 text-[9px] font-bold text-white">Ouvrir la messagerie</button><button type="button" data-action="nav" data-view="finances" class="rounded-lg border border-slate-300 bg-white/55 hover:bg-white px-3 py-2 text-[9px] font-semibold text-slate-700">Voir les emplacements</button></div>') +
       '</div>';
 
+    const academyAlerts = E.academyOveragePlayers(state).length;
     const clubTabs = [
       ['club', 'Club'],
       ['infrastructures', 'Infrastructures'],
-      ['academie', 'Académie'],
+      ['academie', 'Académie' + (academyAlerts ? ' · ' + academyAlerts : '')],
       ['staff', 'Staff']
     ].map(item => '<button type="button" data-action="club-tab" data-tab="' + item[0] + '" class="euro-tab ' + (clubTab === item[0] ? 'is-on' : '') + '">' + item[1] + '</button>').join('');
     const clubHome =
@@ -5758,6 +5775,12 @@ let matchLiveHalfTimer = null;
           }
           case 'new-season':
             if (state.promotionPending) { toast('Jouez d\'abord les barrages de promotion.', 'warn'); renderCurrent(); return; }
+            if (E.academyOveragePlayers(state).length) {
+              clubTab = 'academie';
+              showView('club');
+              toast('Résolvez d\'abord la fin de formation des jeunes de plus de 21 ans.', 'warn');
+              return;
+            }
             if (openLoanOptions()) return;
             E.newSeason(state); E.save(state); renderCurrent(); toast('Nouvelle saison lancée !'); return;
           case 'loan-options-close': hideModal('loan-options-modal'); return;

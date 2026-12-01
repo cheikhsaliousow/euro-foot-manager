@@ -193,9 +193,11 @@ nécessaires.
   lisibilité mobile.
 - La dégradation d’intégrité est conservée, mais la réparation reste
   volontaire et signalée dans l’interface.
-- Les 4 niveaux de stade et 10 niveaux de capacité : remplacés par un niveau
-  de stade unique, plus lisible.
-- Les compétitions de jeunes et les prêts de jeunes.
+- Les 4 niveaux de stade et 10 niveaux de capacité : remplacés par les
+  installations de stade (pelouse, éclairage, tribunes, services).
+- Les compétitions de jeunes et les prêts de jeunes : FootLord n’en a pas,
+  EFM ne les invente donc pas. Les jeunes sont exclus du marché et résolus
+  via le panneau **Fin de formation**.
 
 ## 6. Fichiers
 
