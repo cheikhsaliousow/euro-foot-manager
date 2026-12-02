@@ -990,13 +990,45 @@ let matchLiveHalfTimer = null;
   }
   /* ── Tactique ───────────────────────────────────────────── */
   function openFormations() {
-    const current = state.tactics.formation;
-    const cards = Object.keys(D.FORMATIONS).map(key => '<button type="button" data-action="set-formation" data-formation="' + key + '" class="rounded-xl border px-3 py-2.5 text-left transition ' + (key === current ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700') + '"><span class="block text-[12.5px] font-bold">' + key + '</span><span class="block text-[8px] ' + (key === current ? 'text-slate-300' : 'text-slate-500') + '">' + D.FORMATIONS[key].desc.split('·')[0].trim() + '</span></button>').join('');
-    $('#formation-modal-card').innerHTML =
-      '<div class="p-5 border-b border-slate-100"><div class="flex items-start justify-between gap-3"><div><p class="text-[9px] font-bold uppercase tracking-[.16em] text-blue-700">Tactique</p><h3 class="text-[18px] font-bold text-slate-900 mt-1">Système de jeu</h3><p class="text-[10px] text-slate-500 mt-0.5">' + Object.keys(D.FORMATIONS).length + ' dispositifs · cliquez pour appliquer</p></div><button type="button" data-action="formation-close" class="w-8 h-8 rounded-full grid place-items-center hover:bg-slate-100" aria-label="Fermer"><i data-lucide="x" class="w-4 h-4 text-slate-500"></i></button></div></div>' +
-      '<div class="p-3 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 max-h-[65vh] overflow-y-auto">' + cards + '</div>';
+    formationChoice = state.tactics.formation;
+    renderFormations();
     showModal('formation-modal');
+  }
+
+  function renderFormations() {
+    const current = D.FORMATIONS[formationChoice] ? formationChoice : state.tactics.formation;
+    const keys = Object.keys(D.FORMATIONS);
+    const cards = keys.map(key => {
+      const on = key === current;
+      return '<button type="button" data-action="formation-pick" data-formation="' + key + '" aria-pressed="' + (on ? 'true' : 'false') + '" class="rounded-lg border py-4 text-center transition ' + (on ? 'border-slate-900 bg-slate-900 text-white shadow-sm' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50') + '">' +
+        '<span class="block text-[12px] font-bold tabular-nums">' + key + '</span>' +
+        '<span class="mt-0.5 block text-[7.5px] font-semibold uppercase tracking-wider ' + (on ? 'text-slate-300' : 'text-slate-400') + '">' + (on ? 'Actuel' : '') + '</span>' +
+      '</button>';
+    }).join('');
+    $('#formation-modal-card').innerHTML =
+      '<div class="p-5 border-b border-slate-100"><div class="flex items-start justify-between gap-3">' +
+        '<div><p class="text-[9px] font-bold uppercase tracking-[.16em] text-blue-700">Tactique</p>' +
+          '<h3 class="text-[18px] font-bold text-slate-900 mt-1">Système de jeu</h3>' +
+          '<p class="text-[10px] text-slate-500 mt-0.5">' + keys.length + ' dispositifs · choisissez puis appliquez</p></div>' +
+        '<button type="button" data-action="formation-close" class="w-8 h-8 rounded-full grid place-items-center hover:bg-slate-100" aria-label="Fermer"><i data-lucide="x" class="w-4 h-4 text-slate-500"></i></button>' +
+      '</div></div>' +
+      '<div class="p-3 grid grid-cols-3 sm:grid-cols-5 gap-2 max-h-[62vh] overflow-y-auto">' + cards + '</div>' +
+      '<div class="p-4 border-t border-slate-100 flex items-center justify-end gap-2">' +
+        '<button type="button" data-action="formation-close" class="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-[10px] font-semibold text-slate-700">Annuler</button>' +
+        '<button type="button" data-action="formation-confirm" class="rounded-lg bg-slate-900 px-5 py-2.5 text-[11px] font-bold text-white">Appliquer</button>' +
+      '</div>';
     refreshIcons();
+  }
+
+  function applyFormation(formation) {
+    if (!D.FORMATIONS[formation]) return;
+    state.tactics.formation = formation;
+    state.lineup = E.autoLineup(state);
+    save();
+    hideModal('formation-modal');
+    renderCurrent();
+    refreshPrematchIfOpen();
+    toast('Système : ' + formation);
   }
 
   function renderTactique() {
@@ -1401,6 +1433,7 @@ let matchLiveHalfTimer = null;
   let staffRenewId = null;
   let prematchDue = null;
   let prematchTacticsOpen = false;
+  let formationChoice = null;
   let salePid = null;
   let incomingOfferId = null;
   let incomingOfferStep = 0;
@@ -5480,7 +5513,7 @@ let matchLiveHalfTimer = null;
         '</div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Match</p><p class="panel-sub">Options de simulation</p></div></div><div class="p-4"><div class="flex items-start justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-900">Remplacements automatiques</p><p class="text-[9px] text-slate-500 mt-0.5">Le staff remplace les joueurs fatigués à la mi-temps et à la 70e minute.</p></div><button type="button" data-action="toggle-auto-subs" class="rounded-full px-3 py-1.5 text-[9.5px] font-bold ' + (state.settings && state.settings.autoSubs ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500') + '">' + (state.settings && state.settings.autoSubs ? 'Activé' : 'Désactivé') + '</button></div></div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Nouvelle carrière</p><p class="panel-sub">Cette action efface la partie en cours</p></div></div><div class="p-4"><p class="text-[10px] text-slate-500">Commencez avec un autre club ou un autre manager. La sauvegarde actuelle sera supprimée définitivement.</p><button type="button" data-action="reset-game" class="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-2 text-[10.5px] font-bold text-white"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Recommencer une carrière</button></div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261311</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261312</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
       '</div>';
   }
 
@@ -7429,6 +7462,8 @@ let matchLiveHalfTimer = null;
           case 'nav': showView(actionEl.dataset.view); return;
           case 'open-formations': openFormations(); return;
           case 'formation-close': hideModal('formation-modal'); return;
+          case 'formation-pick': formationChoice = actionEl.dataset.formation; renderFormations(); return;
+          case 'formation-confirm': applyFormation(formationChoice || state.tactics.formation); return;
           case 'continue-time': continueTime(); return;
           case 'stop-time': stopAdvance(); return;
           case 'market-source':
@@ -7547,9 +7582,7 @@ let matchLiveHalfTimer = null;
           case 'assign-bench': assignBench(Number(actionEl.dataset.slot), actionEl.dataset.pid); return;
           case 'auto-lineup':
             state.lineup = E.autoLineup(state); state.bench = E.autoBench(state, 7); state.captain = E.pickCaptain(state); save(); renderCurrent(); toast('Composition automatique appliquée.'); return;
-          case 'set-formation':
-            state.tactics.formation = actionEl.dataset.formation;
-            state.lineup = E.autoLineup(state); save(); hideModal('formation-modal'); renderCurrent(); refreshPrematchIfOpen(); toast('Système : ' + state.tactics.formation); return;
+          case 'set-formation': applyFormation(actionEl.dataset.formation); return;
           case 'set-mentality':
             state.tactics.mentality = actionEl.dataset.mentality;
             save(); renderCurrent(); return;
