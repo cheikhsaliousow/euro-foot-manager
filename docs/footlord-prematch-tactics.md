@@ -32,7 +32,9 @@ Désormais :
 - les changements sont appliqués et sauvegardés immédiatement ;
 - **Retour** ramène au résumé de l'avant-match ;
 - **Coup d'envoi** lance le match depuis ce panneau ;
-- aucun changement de page n'est effectué.
+- aucun changement de page n'est effectué ;
+- la fenêtre est **élargie** (jusqu'à 920 px) et organisée en **deux
+  colonnes** pour éviter une page étroite et interminable.
 
 L'onglet **Tactique** du match en direct reste également dans la
 fenêtre du match.

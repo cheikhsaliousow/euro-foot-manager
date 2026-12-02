@@ -866,6 +866,8 @@ input[type="range"].efm-range::-moz-range-thumb {
   scrollbar-width: thin;
 }
 .modal-panel--match { width: min(560px, calc(100% - 24px)); }
+#prematch-card { width: min(680px, calc(100% - 24px)); max-width: 680px; }
+#prematch-card.prematch-card--tactics { width: min(920px, calc(100% - 24px)); max-width: 920px; }
 #scout-modal-card { width: min(760px, calc(100% - 16px)); }
 .confirm-panel { width: min(420px, calc(100% - 24px)); padding: 0; overflow: hidden; }
 .confirm-body { padding: 18px; }
