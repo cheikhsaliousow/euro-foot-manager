@@ -27,8 +27,13 @@ Désormais :
 
 - **Tactique** affiche un panneau de tactique **dans la fenêtre
   d'avant-match** ;
-- le système, le style de jeu, l'état d'esprit, les tirs et les
-  remplacements sont modifiables sur place ;
+- les **20 systèmes** sont affichés directement dans le panneau : plus
+  besoin du bouton « Changer » ni d'ouvrir une autre fenêtre ;
+- l'**état d'esprit** est suivi du **style de jeu**, puis des tirs et
+  des remplacements ;
+- chaque famille a sa couleur : systèmes défensifs en bleu, équilibrés
+  en vert, possession en turquoise, offensifs en rose ; styles, états
+  d'esprit, tirs et remplacements sont également colorés ;
 - les changements sont appliqués et sauvegardés immédiatement ;
 - **Retour** ramène au résumé de l'avant-match ;
 - **Coup d'envoi** lance le match depuis ce panneau ;

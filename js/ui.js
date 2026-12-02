@@ -1000,9 +1000,12 @@ let matchLiveHalfTimer = null;
     const keys = Object.keys(D.FORMATIONS);
     const cards = keys.map(key => {
       const on = key === current;
-      return '<button type="button" data-action="formation-pick" data-formation="' + key + '" aria-pressed="' + (on ? 'true' : 'false') + '" class="rounded-lg border py-4 text-center transition ' + (on ? 'border-slate-900 bg-slate-900 text-white shadow-sm' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50') + '">' +
-        '<span class="block text-[12px] font-bold tabular-nums">' + key + '</span>' +
-        '<span class="mt-0.5 block text-[7.5px] font-semibold uppercase tracking-wider ' + (on ? 'text-slate-300' : 'text-slate-400') + '">' + (on ? 'Actuel' : '') + '</span>' +
+      const tone = formationTone(key);
+      return '<button type="button" data-action="formation-pick" data-formation="' + key + '" aria-pressed="' + (on ? 'true' : 'false') + '" class="rounded-lg border py-4 text-center transition hover:shadow-sm ' + (on ? tone.active + ' shadow-sm' : tone.idle) + '">' +
+        '<span class="flex items-center justify-center gap-1.5 text-[12px] font-bold tabular-nums">' +
+          '<span class="inline-block w-2 h-2 rounded-full ' + (on ? 'bg-white/80' : tone.dot) + '"></span>' + key +
+        '</span>' +
+        '<span class="mt-0.5 block text-[7.5px] font-semibold uppercase tracking-wider ' + (on ? 'text-white/80' : 'text-slate-400') + '">' + (on ? 'Actuel' : '') + '</span>' +
       '</button>';
     }).join('');
     $('#formation-modal-card').innerHTML =
@@ -1434,6 +1437,33 @@ let matchLiveHalfTimer = null;
   let prematchDue = null;
   let prematchTacticsOpen = false;
   let formationChoice = null;
+
+  const UI_TONES = {
+    sky: { idle: 'border-sky-200 bg-sky-50 text-sky-800', active: 'border-sky-600 bg-sky-600 text-white', dot: 'bg-sky-500', icon: 'text-sky-500', chip: 'border-sky-200 bg-sky-50 text-sky-700' },
+    emerald: { idle: 'border-emerald-200 bg-emerald-50 text-emerald-800', active: 'border-emerald-600 bg-emerald-600 text-white', dot: 'bg-emerald-500', icon: 'text-emerald-500', chip: 'border-emerald-200 bg-emerald-50 text-emerald-700' },
+    teal: { idle: 'border-teal-200 bg-teal-50 text-teal-800', active: 'border-teal-600 bg-teal-600 text-white', dot: 'bg-teal-500', icon: 'text-teal-500', chip: 'border-teal-200 bg-teal-50 text-teal-700' },
+    amber: { idle: 'border-amber-200 bg-amber-50 text-amber-800', active: 'border-amber-500 bg-amber-500 text-white', dot: 'bg-amber-500', icon: 'text-amber-500', chip: 'border-amber-200 bg-amber-50 text-amber-700' },
+    orange: { idle: 'border-orange-200 bg-orange-50 text-orange-800', active: 'border-orange-600 bg-orange-600 text-white', dot: 'bg-orange-500', icon: 'text-orange-500', chip: 'border-orange-200 bg-orange-50 text-orange-700' },
+    rose: { idle: 'border-rose-200 bg-rose-50 text-rose-800', active: 'border-rose-600 bg-rose-600 text-white', dot: 'bg-rose-500', icon: 'text-rose-500', chip: 'border-rose-200 bg-rose-50 text-rose-700' },
+    blue: { idle: 'border-blue-200 bg-blue-50 text-blue-800', active: 'border-blue-600 bg-blue-600 text-white', dot: 'bg-blue-500', icon: 'text-blue-500', chip: 'border-blue-200 bg-blue-50 text-blue-700' },
+    indigo: { idle: 'border-indigo-200 bg-indigo-50 text-indigo-800', active: 'border-indigo-600 bg-indigo-600 text-white', dot: 'bg-indigo-500', icon: 'text-indigo-500', chip: 'border-indigo-200 bg-indigo-50 text-indigo-700' },
+    violet: { idle: 'border-violet-200 bg-violet-50 text-violet-800', active: 'border-violet-600 bg-violet-600 text-white', dot: 'bg-violet-500', icon: 'text-violet-500', chip: 'border-violet-200 bg-violet-50 text-violet-700' },
+    slate: { idle: 'border-slate-200 bg-slate-50 text-slate-700', active: 'border-slate-800 bg-slate-800 text-white', dot: 'bg-slate-500', icon: 'text-slate-500', chip: 'border-slate-200 bg-slate-100 text-slate-700' }
+  };
+  const STYLE_TONES = { contre: 'sky', possession: 'emerald', direct: 'amber', pressing: 'rose', equilibre: 'slate', long: 'violet', tikitaka: 'teal', bus: 'blue' };
+  const MENTALITY_TONES = ['blue', 'sky', 'amber', 'orange', 'rose'];
+  const SHOT_TONES = { bas: 'sky', equilibre: 'amber', haut: 'rose' };
+  const SUBS_TONES = { tot: 'amber', normal: 'indigo', tardif: 'violet', jamais: 'slate' };
+  function uiTone(name) { return UI_TONES[name] || UI_TONES.slate; }
+  function styleTone(key) { return uiTone(STYLE_TONES[key] || 'slate'); }
+  function formationTone(key) {
+    const style = (D.FORMATIONS[key] || {}).style;
+    return uiTone({ defensif: 'blue', equilibre: 'emerald', possession: 'teal', offensif: 'rose' }[style] || 'slate');
+  }
+  function pillTone(on, name) {
+    const tone = uiTone(name);
+    return 'rounded-lg border px-2 py-1.5 text-[8.5px] font-bold transition ' + (on ? tone.active : tone.idle + ' hover:shadow-sm');
+  }
   let salePid = null;
   let incomingOfferId = null;
   let incomingOfferStep = 0;
@@ -4958,7 +4988,22 @@ let matchLiveHalfTimer = null;
       const mentality = t.mentalityLevel != null ? Number(t.mentalityLevel) : 2;
       const shots = t.shots || 'equilibre';
       const subs = t.subs || 'normal';
-      const pill = (on) => 'rounded-lg border px-2 py-1.5 text-[8.5px] font-bold transition ' + (on ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50');
+      const formationButtons = Object.keys(D.FORMATIONS).map(key => {
+        const on = key === t.formation;
+        const tone = formationTone(key);
+        return '<button type="button" data-action="prematch-formation" data-formation="' + key + '" aria-pressed="' + (on ? 'true' : 'false') + '" class="rounded-lg border px-1 py-2.5 text-center text-[10px] font-bold transition hover:shadow-sm ' + (on ? tone.active : tone.idle) + '">' +
+          '<span class="flex items-center justify-center gap-1"><span class="inline-block w-1.5 h-1.5 rounded-full ' + (on ? 'bg-white/80' : tone.dot) + '"></span>' + key + '</span></button>';
+      }).join('');
+      const styleButtons = E.TACTIC_STYLES.map(s => {
+        const tone = styleTone(s.key);
+        return '<button type="button" data-action="set-tactic-style" data-style="' + s.key + '" class="flex items-center gap-1.5 rounded-lg border px-2.5 py-2.5 text-left transition hover:shadow-sm ' + (style === s.key ? tone.active : tone.idle) + '"><i data-lucide="' + s.icon + '" class="w-3.5 h-3.5 ' + (style === s.key ? 'text-white/80' : tone.icon) + '"></i><span class="text-[9.5px] font-semibold truncate">' + s.label + '</span></button>';
+      }).join('');
+      const mentalButtons = E.TACTIC_MENTALITY_LABELS.map((label, i) =>
+        '<button type="button" data-action="set-tactic-mentality" data-level="' + i + '" class="' + pillTone(mentality === i, MENTALITY_TONES[i]) + '">' + label + '</button>').join('');
+      const shotButtons = [['bas', 'Bas'], ['equilibre', 'Équilibré'], ['haut', 'Haut']].map(x =>
+        '<button type="button" data-action="set-tactic-shots" data-shots="' + x[0] + '" class="' + pillTone(shots === x[0], SHOT_TONES[x[0]]) + '">' + x[1] + '</button>').join('');
+      const subButtons = [['tot', 'Tôt'], ['normal', 'Normal'], ['tardif', 'Tardif'], ['jamais', 'Jamais']].map(x =>
+        '<button type="button" data-action="set-tactic-subs" data-subs="' + x[0] + '" class="' + pillTone(subs === x[0], SUBS_TONES[x[0]]) + '">' + x[1] + '</button>').join('');
       $('#prematch-card').innerHTML =
         '<div class="p-5 border-b border-slate-100"><div class="flex items-start justify-between gap-3">' +
           '<div><p class="text-[9px] font-bold uppercase tracking-[.16em] text-blue-700">Avant-match · Tactique</p>' +
@@ -4966,29 +5011,26 @@ let matchLiveHalfTimer = null;
             '<p class="text-[10px] text-slate-500 mt-0.5">' + esc(due.label) + (due.date ? ' · ' + E.fmtDateLong(due.date) : '') + '</p></div>' +
           '<button type="button" data-action="prematch-close" class="w-8 h-8 rounded-full grid place-items-center hover:bg-slate-100" aria-label="Fermer"><i data-lucide="x" class="w-4 h-4 text-slate-500"></i></button>' +
         '</div></div>' +
-        '<div class="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">' +
-          '<div class="space-y-3">' +
-            '<div class="flex items-center gap-3 rounded-xl border border-slate-100 bg-slate-50 p-3">' +
-              '<div class="min-w-0 flex-1"><p class="text-[8px] font-bold uppercase tracking-wider text-slate-400">Système</p><p class="text-[15px] font-bold text-slate-900">' + t.formation + '</p><p class="text-[8.5px] text-slate-500">' + esc(formation.desc || '') + '</p></div>' +
-              '<button type="button" data-action="open-formations" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-[9.5px] font-bold text-slate-700">Changer</button>' +
+        '<div class="p-5 space-y-4">' +
+          '<div>' +
+            '<div class="flex items-center justify-between gap-2 mb-1.5">' +
+              '<p class="text-[8px] font-bold uppercase tracking-wider text-slate-400">Système de jeu</p>' +
+              '<span class="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[8px] font-bold text-indigo-700">' + t.formation + ' · ' + esc(formation.desc || '') + '</span>' +
             '</div>' +
-            '<div><p class="text-[8px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Style de jeu</p><div class="grid grid-cols-2 gap-1.5">' +
-              E.TACTIC_STYLES.map(s => '<button type="button" data-action="set-tactic-style" data-style="' + s.key + '" class="flex items-center gap-1.5 rounded-lg border px-2.5 py-2.5 text-left ' + (style === s.key ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-700') + '"><i data-lucide="' + s.icon + '" class="w-3.5 h-3.5 ' + (style === s.key ? 'text-amber-300' : 'text-slate-400') + '"></i><span class="text-[9.5px] font-semibold truncate">' + s.label + '</span></button>').join('') +
-            '</div></div>' +
+            '<div class="grid grid-cols-3 sm:grid-cols-5 gap-1.5">' + formationButtons + '</div>' +
           '</div>' +
-          '<div class="space-y-3">' +
-            '<div><p class="text-[8px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">État d\'esprit</p><div class="flex flex-wrap gap-1">' +
-              E.TACTIC_MENTALITY_LABELS.map((label, i) => '<button type="button" data-action="set-tactic-mentality" data-level="' + i + '" class="' + pill(mentality === i) + '">' + label + '</button>').join('') +
-            '</div></div>' +
-            '<div class="grid grid-cols-2 gap-3">' +
-              '<div><p class="text-[8px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Tirs</p><div class="flex flex-wrap gap-1">' +
-                [['bas', 'Bas'], ['equilibre', 'Équilibré'], ['haut', 'Haut']].map(x => '<button type="button" data-action="set-tactic-shots" data-shots="' + x[0] + '" class="' + pill(shots === x[0]) + '">' + x[1] + '</button>').join('') +
-              '</div></div>' +
-              '<div><p class="text-[8px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Remplacements</p><div class="flex flex-wrap gap-1">' +
-                [['tot', 'Tôt'], ['normal', 'Normal'], ['tardif', 'Tardif'], ['jamais', 'Jamais']].map(x => '<button type="button" data-action="set-tactic-subs" data-subs="' + x[0] + '" class="' + pill(subs === x[0]) + '">' + x[1] + '</button>').join('') +
-              '</div></div>' +
+          '<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">' +
+            '<div class="space-y-3">' +
+              '<div><p class="text-[8px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">État d\'esprit</p><div class="flex flex-wrap gap-1">' + mentalButtons + '</div></div>' +
+              '<div><p class="text-[8px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Style de jeu</p><div class="grid grid-cols-2 gap-1.5">' + styleButtons + '</div></div>' +
             '</div>' +
-            '<p class="text-[8.5px] leading-relaxed text-slate-500">Les réglages sont appliqués immédiatement et conservés pour ce match et les suivants.</p>' +
+            '<div class="space-y-3">' +
+              '<div class="grid grid-cols-2 gap-3">' +
+                '<div><p class="text-[8px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Tirs</p><div class="flex flex-wrap gap-1">' + shotButtons + '</div></div>' +
+                '<div><p class="text-[8px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Remplacements</p><div class="flex flex-wrap gap-1">' + subButtons + '</div></div>' +
+              '</div>' +
+              '<p class="text-[8.5px] leading-relaxed text-slate-500">Les réglages sont appliqués immédiatement et conservés pour ce match et les suivants.</p>' +
+            '</div>' +
           '</div>' +
         '</div>' +
         '<div class="p-4 border-t border-slate-100 flex items-center gap-2">' +
@@ -5010,6 +5052,9 @@ let matchLiveHalfTimer = null;
     const styleLabel = (E.TACTIC_STYLES.find(s => s.key === (state.tactics.style || 'equilibre')) || {}).label || 'Équilibré';
     const mentalLabel = E.TACTIC_MENTALITY_LABELS[state.tactics.mentalityLevel != null ? state.tactics.mentalityLevel : 2] || 'Neutre';
     const subsLabel = ({ tot: 'Tôt', normal: 'Normal', tardif: 'Tardif', jamais: 'Jamais' })[state.tactics.subs || 'normal'] || 'Normal';
+    const styleToneObj = styleTone(state.tactics.style || 'equilibre');
+    const mentalToneObj = uiTone(MENTALITY_TONES[state.tactics.mentalityLevel != null ? state.tactics.mentalityLevel : 2]);
+    const subsToneObj = uiTone(SUBS_TONES[state.tactics.subs || 'normal']);
 
     $('#prematch-card').innerHTML =
       '<div class="p-5 border-b border-slate-100"><div class="flex items-start justify-between gap-3">' +
@@ -5025,19 +5070,19 @@ let matchLiveHalfTimer = null;
           teamCol(away, myRow && !userHome ? myRow : (oppRow && userHome ? oppRow : null), !userHome ? keyMine : keyOpp, 'away') +
         '</div>' +
         '<div class="grid grid-cols-3 gap-2 mt-4 text-center">' +
-          '<div class="rounded-lg bg-slate-50 py-2"><p class="text-[13px] font-bold text-slate-900">' + avg(squad) + '</p><p class="text-[7px] font-semibold uppercase tracking-wider text-slate-400">Votre OVR</p></div>' +
-          '<div class="rounded-lg bg-slate-50 py-2"><p class="text-[13px] font-bold text-slate-900">' + state.tactics.formation + '</p><p class="text-[7px] font-semibold uppercase tracking-wider text-slate-400">Système</p></div>' +
-          '<div class="rounded-lg bg-slate-50 py-2"><p class="text-[13px] font-bold text-slate-900">' + out.length + '</p><p class="text-[7px] font-semibold uppercase tracking-wider text-slate-400">Indisponibles</p></div>' +
+          '<div class="rounded-lg border border-blue-100 bg-blue-50 py-2"><p class="text-[13px] font-bold text-blue-900">' + avg(squad) + '</p><p class="text-[7px] font-semibold uppercase tracking-wider text-blue-500">Votre OVR</p></div>' +
+          '<div class="rounded-lg border border-indigo-100 bg-indigo-50 py-2"><p class="text-[13px] font-bold text-indigo-900">' + state.tactics.formation + '</p><p class="text-[7px] font-semibold uppercase tracking-wider text-indigo-500">Système</p></div>' +
+          '<div class="rounded-lg border py-2 ' + (out.length ? 'border-rose-100 bg-rose-50' : 'border-emerald-100 bg-emerald-50') + '"><p class="text-[13px] font-bold ' + (out.length ? 'text-rose-900' : 'text-emerald-900') + '">' + out.length + '</p><p class="text-[7px] font-semibold uppercase tracking-wider ' + (out.length ? 'text-rose-500' : 'text-emerald-500') + '">Indisponibles</p></div>' +
         '</div>' +
-        '<div class="mt-3 rounded-xl border border-slate-100 p-3 text-[9.5px] text-slate-600 space-y-1">' +
-          '<div class="flex justify-between"><span>Style</span><b class="text-slate-900">' + esc(styleLabel) + '</b></div>' +
-          '<div class="flex justify-between"><span>État d\'esprit</span><b class="text-slate-900">' + esc(mentalLabel) + '</b></div>' +
-          '<div class="flex justify-between"><span>Remplacements</span><b class="text-slate-900">' + esc(subsLabel) + '</b></div>' +
+        '<div class="mt-3 rounded-xl border border-slate-100 p-3 text-[9.5px] text-slate-600 space-y-1.5">' +
+          '<div class="flex items-center justify-between gap-2"><span>Style</span><span class="rounded-md border px-2 py-0.5 text-[8px] font-bold ' + styleToneObj.chip + '">' + esc(styleLabel) + '</span></div>' +
+          '<div class="flex items-center justify-between gap-2"><span>État d\'esprit</span><span class="rounded-md border px-2 py-0.5 text-[8px] font-bold ' + mentalToneObj.chip + '">' + esc(mentalLabel) + '</span></div>' +
+          '<div class="flex items-center justify-between gap-2"><span>Remplacements</span><span class="rounded-md border px-2 py-0.5 text-[8px] font-bold ' + subsToneObj.chip + '">' + esc(subsLabel) + '</span></div>' +
         '</div>' +
         (out.length ? '<div class="mt-3"><p class="text-[8px] font-bold uppercase tracking-wider text-slate-400 mb-1">Indisponibles</p>' + out.slice(0, 5).map(p => '<p class="text-[9px] text-slate-600">' + esc(p.name) + ' · ' + (E.isInjured(state, p) ? E.injuryLabel(p) : 'sélection') + '</p>').join('') + '</div>' : '') +
         '<div class="mt-4 flex items-center gap-2">' +
           '<button type="button" data-action="prematch-start" class="flex-1 rounded-lg bg-slate-900 hover:bg-slate-800 px-4 py-3 text-[12px] font-bold text-white">Coup d\'envoi</button>' +
-          '<button type="button" data-action="prematch-tactics" class="rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-4 py-3 text-[11px] font-semibold text-slate-700">Tactique</button>' +
+          '<button type="button" data-action="prematch-tactics" class="rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 px-4 py-3 text-[11px] font-semibold text-indigo-700">Tactique</button>' +
         '</div>' +
       '</div>';
     refreshIcons();
@@ -5513,7 +5558,7 @@ let matchLiveHalfTimer = null;
         '</div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Match</p><p class="panel-sub">Options de simulation</p></div></div><div class="p-4"><div class="flex items-start justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-900">Remplacements automatiques</p><p class="text-[9px] text-slate-500 mt-0.5">Le staff remplace les joueurs fatigués à la mi-temps et à la 70e minute.</p></div><button type="button" data-action="toggle-auto-subs" class="rounded-full px-3 py-1.5 text-[9.5px] font-bold ' + (state.settings && state.settings.autoSubs ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500') + '">' + (state.settings && state.settings.autoSubs ? 'Activé' : 'Désactivé') + '</button></div></div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Nouvelle carrière</p><p class="panel-sub">Cette action efface la partie en cours</p></div></div><div class="p-4"><p class="text-[10px] text-slate-500">Commencez avec un autre club ou un autre manager. La sauvegarde actuelle sera supprimée définitivement.</p><button type="button" data-action="reset-game" class="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-2 text-[10.5px] font-bold text-white"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Recommencer une carrière</button></div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261312</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261313</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
       '</div>';
   }
 
@@ -8025,6 +8070,16 @@ let matchLiveHalfTimer = null;
           case 'prematch-close': prematchTacticsOpen = false; hideModal('prematch-modal'); return;
           case 'prematch-tactics': prematchTacticsOpen = true; renderPreMatch(); return;
           case 'prematch-tactics-back': prematchTacticsOpen = false; renderPreMatch(); return;
+          case 'prematch-formation': {
+            const formation = actionEl.dataset.formation;
+            if (!D.FORMATIONS[formation]) return;
+            state.tactics.formation = formation;
+            state.lineup = E.autoLineup(state);
+            save();
+            renderPreMatch();
+            refreshIcons();
+            return;
+          }
           case 'eos-next': collectEosLoans(); eosGo(1); return;
           case 'eos-back': collectEosLoans(); eosGo(-1); return;
           case 'eos-close': hideModal('season-modal'); return;
