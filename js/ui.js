@@ -4152,6 +4152,81 @@ let matchLiveHalfTimer = null;
   }
 
   /* ── Mon club ───────────────────────────────────────────── */
+  const STRUCTURE_TIER_LEVELS = [1, 2, 3, 6, 10, 15];
+  const STRUCTURE_TONE = {
+    academy: ['#34d399', '#064e3b'],
+    training: ['#60a5fa', '#1e3a8a'],
+    club: ['#a78bfa', '#4c1d95'],
+    store: ['#fbbf24', '#78350f'],
+    stadium: ['#fb7185', '#881337']
+  };
+
+  function structureSeed(text) {
+    let h = 2166136261;
+    const value = String(text);
+    for (let i = 0; i < value.length; i += 1) {
+      h ^= value.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function structureTier(level) {
+    let tier = 1;
+    STRUCTURE_TIER_LEVELS.forEach((threshold, index) => {
+      if (Number(level) >= threshold) tier = index + 1;
+    });
+    return tier;
+  }
+
+  function structureVisual(id, def, level) {
+    const tier = structureTier(level);
+    const tones = STRUCTURE_TONE[def.cat] || ['#94a3b8', '#0f172a'];
+    const accent = tones[0];
+    const dark = tones[1];
+    const seed = structureSeed(id);
+    const count = 2 + tier;
+    const step = 180 / count;
+    let art = '';
+    for (let i = 0; i < count; i += 1) {
+      const width = step - 4;
+      const height = 14 + ((seed >>> (i * 3)) % (10 + tier * 3));
+      const x = 10 + i * step;
+      const y = 54 - height;
+      art += '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + width.toFixed(1) + '" height="' + height.toFixed(1) + '" rx="2" fill="rgba(255,255,255,' + (0.09 + (i % 3) * 0.035).toFixed(3) + ')" stroke="rgba(255,255,255,.18)" stroke-width=".6"/>';
+      const cols = Math.max(1, Math.floor(width / 11));
+      const rows = Math.max(1, Math.floor(height / 13));
+      for (let cx = 0; cx < cols; cx += 1) {
+        for (let ry = 0; ry < rows; ry += 1) {
+          if (((seed >>> (i + cx * 3 + ry * 5)) & 3) === 0) continue;
+          const wx = x + 4 + cx * ((width - 8) / Math.max(1, cols));
+          const wy = y + 4 + ry * ((height - 8) / Math.max(1, rows));
+          art += '<rect x="' + wx.toFixed(1) + '" y="' + wy.toFixed(1) + '" width="2.6" height="2.1" rx=".5" fill="' + accent + '" opacity="' + (0.35 + tier * 0.07).toFixed(2) + '"/>';
+        }
+      }
+      if (tier >= 3 && i === Math.floor(count / 2)) {
+        art += '<line x1="' + (x + width / 2).toFixed(1) + '" y1="' + (y - 7).toFixed(1) + '" x2="' + (x + width / 2).toFixed(1) + '" y2="' + y.toFixed(1) + '" stroke="' + accent + '" stroke-width="1.2"/><circle cx="' + (x + width / 2).toFixed(1) + '" cy="' + (y - 8).toFixed(1) + '" r="1.6" fill="' + accent + '"/>';
+      }
+    }
+    art += '<line x1="6" y1="54" x2="194" y2="54" stroke="rgba(255,255,255,.28)" stroke-width=".8"/>';
+    if (tier >= 4) {
+      for (let i = 0; i < tier; i += 1) {
+        art += '<circle cx="' + (20 + i * 18) + '" cy="' + (10 + (i % 2) * 4) + '" r="1.1" fill="rgba(255,255,255,.55)"/>';
+      }
+    }
+    if (tier >= 5) {
+      art += '<circle cx="168" cy="14" r="7" fill="' + accent + '" opacity=".18"/><circle cx="168" cy="14" r="3" fill="' + accent + '" opacity=".6"/>';
+    }
+    if (tier === 6) {
+      art += '<path d="M96 8l3 5 6 1-4.5 4 1 6-5.5-3-5.5 3 1-6L87 14l6-1z" fill="#fbbf24" opacity=".95"/>';
+    }
+    return '<div class="structure-visual" style="--tone:' + accent + ';--tone-dark:' + dark + '" aria-hidden="true">' +
+      '<svg viewBox="0 0 200 56" preserveAspectRatio="none">' + art + '</svg>' +
+      '<span class="structure-visual__badge"><i data-lucide="' + def.icon + '" class="w-3.5 h-3.5"></i></span>' +
+      '<span class="structure-visual__tier">Palier ' + tier + ' / 6</span>' +
+    '</div>';
+  }
+
   function renderClub() {
     const club = clubOf(state.clubId);
     const row = E.userRow(state);
@@ -4167,7 +4242,7 @@ let matchLiveHalfTimer = null;
       const repair = E.structureRepairCost(state, id);
       const canUpgrade = !max && state.budget >= cost;
       const canRepair = integ < 0.999 && state.budget >= repair;
-      return '<div class="panel p-3.5"><div class="flex items-start gap-2.5"><span class="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 grid place-items-center flex-none"><i data-lucide="' + def.icon + '" class="w-4 h-4"></i></span><div class="min-w-0 flex-1"><div class="flex items-center justify-between gap-2"><p class="text-[11px] font-semibold text-slate-900 truncate">' + def.label + '</p><span class="text-[8.5px] font-bold text-slate-500 flex-none">Niv. ' + lvl + ' / ' + E.MAX_STRUCTURE_LEVEL + '</span></div>' +
+      return '<div class="panel p-3.5">' + structureVisual(id, def, lvl) + '<div class="flex items-start gap-2.5"><span class="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 grid place-items-center flex-none"><i data-lucide="' + def.icon + '" class="w-4 h-4"></i></span><div class="min-w-0 flex-1"><div class="flex items-center justify-between gap-2"><p class="text-[11px] font-semibold text-slate-900 truncate">' + def.label + '</p><span class="text-[8.5px] font-bold text-slate-500 flex-none">Niv. ' + lvl + ' / ' + E.MAX_STRUCTURE_LEVEL + '</span></div>' +
         '<p class="text-[8.5px] text-slate-500 mt-1 leading-snug">' + esc(E.structureEffectText(state, id)) + '</p>' +
         '<div class="mt-2">' + bar(Math.round(lvl / E.MAX_STRUCTURE_LEVEL * 100), 'bar--emerald') + '</div>' +
         '<div class="mt-1.5 flex items-center gap-1.5"><span class="text-[8px] text-slate-400">Intégrité</span><div class="flex-1">' + bar(Math.round(integ * 100), integ > 0.5 ? 'bar--emerald' : integ > 0.2 ? 'bar--amber' : 'bar--rose') + '</div><span class="text-[8px] font-bold tabular-nums ' + (integ > 0.5 ? 'text-emerald-600' : 'text-rose-600') + '">' + Math.round(integ * 100) + '%</span></div>' +
@@ -4943,6 +5018,52 @@ let matchLiveHalfTimer = null;
     if (prematchTacticsOpen && !$('#prematch-modal').classList.contains('hidden')) renderPreMatch();
   }
 
+  function updatePrematchTacticsUI() {
+    const card = $('#prematch-card');
+    if (!card) return;
+    const t = state.tactics;
+    card.querySelectorAll('[data-action="set-tactic-style"]').forEach(btn => {
+      const key = btn.dataset.style;
+      const on = key === (t.style || 'equilibre');
+      const tone = styleTone(key);
+      btn.className = 'flex items-center gap-1.5 rounded-lg border px-2.5 py-2.5 text-left transition hover:shadow-sm ' + (on ? tone.active : tone.idle);
+      const icon = btn.querySelector('i');
+      if (icon) icon.className = 'w-3.5 h-3.5 ' + (on ? 'text-white/80' : tone.icon);
+    });
+    card.querySelectorAll('[data-action="set-tactic-mentality"]').forEach(btn => {
+      const level = Number(btn.dataset.level);
+      btn.className = pillTone(level === (t.mentalityLevel != null ? Number(t.mentalityLevel) : 2), MENTALITY_TONES[level]);
+    });
+    card.querySelectorAll('[data-action="set-tactic-shots"]').forEach(btn => {
+      const key = btn.dataset.shots;
+      btn.className = pillTone(key === (t.shots || 'equilibre'), SHOT_TONES[key]);
+    });
+    card.querySelectorAll('[data-action="set-tactic-subs"]').forEach(btn => {
+      const key = btn.dataset.subs;
+      btn.className = pillTone(key === (t.subs || 'normal'), SUBS_TONES[key]);
+    });
+    card.querySelectorAll('[data-action="prematch-formation"]').forEach(btn => {
+      const key = btn.dataset.formation;
+      const on = key === t.formation;
+      const tone = formationTone(key);
+      btn.className = 'rounded-lg border px-1 py-2.5 text-center text-[10px] font-bold transition hover:shadow-sm ' + (on ? tone.active : tone.idle);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      const dot = btn.querySelector('span span');
+      if (dot) dot.className = 'inline-block w-1.5 h-1.5 rounded-full ' + (on ? 'bg-white/80' : tone.dot);
+    });
+    const chip = card.querySelector('[data-prematch-formation-chip]');
+    if (chip) {
+      const formation = D.FORMATIONS[t.formation] || {};
+      chip.textContent = t.formation + ' · ' + (formation.desc || '');
+    }
+  }
+
+  function afterTacticChange() {
+    save();
+    if (prematchTacticsOpen && !$('#prematch-modal').classList.contains('hidden')) updatePrematchTacticsUI();
+    else renderCurrent();
+  }
+
   function startDueMatch() {
     const due = prematchDue || E.dueMatchInfo(state);
     prematchDue = null;
@@ -5004,6 +5125,9 @@ let matchLiveHalfTimer = null;
         '<button type="button" data-action="set-tactic-shots" data-shots="' + x[0] + '" class="' + pillTone(shots === x[0], SHOT_TONES[x[0]]) + '">' + x[1] + '</button>').join('');
       const subButtons = [['tot', 'Tôt'], ['normal', 'Normal'], ['tardif', 'Tardif'], ['jamais', 'Jamais']].map(x =>
         '<button type="button" data-action="set-tactic-subs" data-subs="' + x[0] + '" class="' + pillTone(subs === x[0], SUBS_TONES[x[0]]) + '">' + x[1] + '</button>').join('');
+      const tonePrewarm = Object.values(UI_TONES).map(tone =>
+        '<span class="' + tone.idle + ' ' + tone.active + ' ' + tone.dot + ' ' + tone.icon + ' ' + tone.chip + '"></span>').join('') +
+        '<span class="bg-white/80 text-white/80"></span>';
       $('#prematch-card').innerHTML =
         '<div class="p-5 border-b border-slate-100"><div class="flex items-start justify-between gap-3">' +
           '<div><p class="text-[9px] font-bold uppercase tracking-[.16em] text-blue-700">Avant-match · Tactique</p>' +
@@ -5015,10 +5139,11 @@ let matchLiveHalfTimer = null;
           '<div>' +
             '<div class="flex items-center justify-between gap-2 mb-1.5">' +
               '<p class="text-[8px] font-bold uppercase tracking-wider text-slate-400">Système de jeu</p>' +
-              '<span class="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[8px] font-bold text-indigo-700">' + t.formation + ' · ' + esc(formation.desc || '') + '</span>' +
+              '<span data-prematch-formation-chip class="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[8px] font-bold text-indigo-700">' + t.formation + ' · ' + esc(formation.desc || '') + '</span>' +
             '</div>' +
             '<div class="grid grid-cols-3 sm:grid-cols-5 gap-1.5">' + formationButtons + '</div>' +
           '</div>' +
+          '<div class="hidden" aria-hidden="true">' + tonePrewarm + '</div>' +
           '<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">' +
             '<div class="space-y-3">' +
               '<div><p class="text-[8px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">État d\'esprit</p><div class="flex flex-wrap gap-1">' + mentalButtons + '</div></div>' +
@@ -5558,7 +5683,7 @@ let matchLiveHalfTimer = null;
         '</div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Match</p><p class="panel-sub">Options de simulation</p></div></div><div class="p-4"><div class="flex items-start justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-900">Remplacements automatiques</p><p class="text-[9px] text-slate-500 mt-0.5">Le staff remplace les joueurs fatigués à la mi-temps et à la 70e minute.</p></div><button type="button" data-action="toggle-auto-subs" class="rounded-full px-3 py-1.5 text-[9.5px] font-bold ' + (state.settings && state.settings.autoSubs ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500') + '">' + (state.settings && state.settings.autoSubs ? 'Activé' : 'Désactivé') + '</button></div></div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Nouvelle carrière</p><p class="panel-sub">Cette action efface la partie en cours</p></div></div><div class="p-4"><p class="text-[10px] text-slate-500">Commencez avec un autre club ou un autre manager. La sauvegarde actuelle sera supprimée définitivement.</p><button type="button" data-action="reset-game" class="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-2 text-[10.5px] font-bold text-white"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Recommencer une carrière</button></div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261313</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261314</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
       '</div>';
   }
 
@@ -7697,9 +7822,7 @@ let matchLiveHalfTimer = null;
           case 'set-tactic-style': {
             E.ensureTactics(state);
             state.tactics.style = actionEl.dataset.style || 'equilibre';
-            save();
-            renderCurrent();
-            refreshPrematchIfOpen();
+            afterTacticChange();
             const label = (E.TACTIC_STYLES.find(s => s.key === state.tactics.style) || {}).label || '';
             toast('Style : ' + label + '.');
             return;
@@ -7709,27 +7832,21 @@ let matchLiveHalfTimer = null;
             const level = Math.max(0, Math.min(4, Number(actionEl.dataset.level) || 0));
             state.tactics.mentalityLevel = level;
             state.tactics.mentality = ['defensif', 'defensif', 'equilibre', 'offensif', 'offensif'][level];
-            save();
-            renderCurrent();
-            refreshPrematchIfOpen();
+            afterTacticChange();
             toast('État d\'esprit : ' + (E.TACTIC_MENTALITY_LABELS[level] || 'Neutre') + '.');
             return;
           }
           case 'set-tactic-shots': {
             E.ensureTactics(state);
             state.tactics.shots = actionEl.dataset.shots || 'equilibre';
-            save();
-            renderCurrent();
-            refreshPrematchIfOpen();
+            afterTacticChange();
             toast('Tirs : ' + (state.tactics.shots === 'haut' ? 'haut' : state.tactics.shots === 'bas' ? 'bas' : 'équilibré') + '.');
             return;
           }
           case 'set-tactic-subs': {
             E.ensureTactics(state);
             state.tactics.subs = actionEl.dataset.subs || 'normal';
-            save();
-            renderCurrent();
-            refreshPrematchIfOpen();
+            afterTacticChange();
             toast('Remplacements : ' + ({ tot: 'tôt', normal: 'normal', tardif: 'tardif', jamais: 'jamais' }[state.tactics.subs]) + '.');
             return;
           }
@@ -8076,8 +8193,7 @@ let matchLiveHalfTimer = null;
             state.tactics.formation = formation;
             state.lineup = E.autoLineup(state);
             save();
-            renderPreMatch();
-            refreshIcons();
+            updatePrematchTacticsUI();
             return;
           }
           case 'eos-next': collectEosLoans(); eosGo(1); return;
@@ -8394,6 +8510,13 @@ let matchLiveHalfTimer = null;
 
   /* ── Démarrage ──────────────────────────────────────────── */
   async function boot() {
+    if (!window.__efmSaveFlushBound) {
+      window.__efmSaveFlushBound = true;
+      const flush = () => { try { E.flushSave(); } catch (e) {} };
+      window.addEventListener('pagehide', flush);
+      window.addEventListener('beforeunload', flush);
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
+    }
     bindStart();
     bindActions();
     renderClubGrid();

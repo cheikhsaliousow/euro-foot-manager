@@ -5158,7 +5158,14 @@
   }
 
   /* ── Sauvegarde ─────────────────────────────────────────── */
-  function save(state) {
+  /* Écrire 1,5 à 3 Mo à chaque clic bloquait l'interface. On regroupe
+     les écritures : l'action est immédiate, la sauvegarde part peu
+     après. Un flush est forcé à la fermeture de la page. */
+  const SAVE_DEBOUNCE_MS = 700;
+  let saveTimer = null;
+  let pendingSaveState = null;
+
+  function writeSave(state) {
     try {
       state.updatedAt = Date.now();
       localStorage.setItem(SAVE_KEY, JSON.stringify(state));
@@ -5167,6 +5174,33 @@
       console.warn('Sauvegarde impossible', err);
       return false;
     }
+  }
+
+  function save(state) {
+    if (!state) return false;
+    pendingSaveState = state;
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      saveTimer = null;
+      const target = pendingSaveState;
+      pendingSaveState = null;
+      if (target) writeSave(target);
+    }, SAVE_DEBOUNCE_MS);
+    return true;
+  }
+
+  function saveNow(state) {
+    if (saveTimer) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+    }
+    const target = state || pendingSaveState;
+    pendingSaveState = null;
+    return target ? writeSave(target) : true;
+  }
+
+  function flushSave() {
+    return saveNow(pendingSaveState);
   }
   function load() {
     try {
@@ -5288,7 +5322,7 @@
       if ((s.marketVersion || 1) < 5) {
         s.market = generateMarket(s);
         s.marketVersion = 5;
-        save(s);
+        saveNow(s);
       }
       ensureWageBudget(s);
       ensurePreseasonFriendlies(s);
@@ -5381,6 +5415,8 @@
   }
   function clearSave() {
     try {
+      if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+      pendingSaveState = null;
       localStorage.removeItem(SAVE_KEY);
       localStorage.removeItem(SAVE_KEY + '.bak');
     } catch (e) { /* stockage indisponible */ }
@@ -9630,7 +9666,7 @@
 
   /* ── Export ─────────────────────────────────────────────── */
   window.EFM.engine = {
-    ROUNDS, roundsFor, roundsOf, SAVE_KEY, TRAINING_FOCUS, FACILITIES, splitInfo, leagueFormatOf,
+    ROUNDS, roundsFor, roundsOf, SAVE_KEY, saveNow, flushSave, TRAINING_FOCUS, FACILITIES, splitInfo, leagueFormatOf,
     newGame, seasonLabel, objectiveFor, computeAwards, applyCallups, developPlayers, youthIntake, createAllCups, cupMetaFor, cupUserTieFor, simulateCups,
     processRetirements, academyOverage, academyOveragePlayers, applyPromotionRelegation, divisionIds, divisionClubs, promotionTiers, playPromotionPlayoffRound, createUserPromotionPlayoff, nationalSquadFor,
     ensureCalendar, todayISO, fmtDateLong, fmtDateShort, parseISO, isoOf, addDays, daysBetween,

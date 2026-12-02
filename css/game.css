@@ -866,6 +866,25 @@ input[type="range"].efm-range::-moz-range-thumb {
   scrollbar-width: thin;
 }
 .modal-panel--match { width: min(560px, calc(100% - 24px)); }
+
+/* Visuel des bâtiments : 6 paliers (niveaux 1, 2, 3, 6, 10, 15). */
+.structure-visual {
+  position: relative; height: 58px; margin: -2px -2px 10px; border-radius: 10px;
+  overflow: hidden; border: 1px solid rgba(255,255,255,.10);
+  background: linear-gradient(135deg, var(--tone-dark, #0f172a), #0f172a 78%);
+}
+.structure-visual svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.structure-visual__badge {
+  position: absolute; left: 8px; top: 8px; width: 25px; height: 25px; border-radius: 8px;
+  display: grid; place-items: center; color: #fff;
+  background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.18);
+  backdrop-filter: blur(3px);
+}
+.structure-visual__tier {
+  position: absolute; right: 8px; top: 8px; border-radius: 999px; padding: 2px 7px;
+  font-size: 7.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+  color: rgba(255,255,255,.88); background: rgba(0,0,0,.28);
+}
 #prematch-card { width: min(680px, calc(100% - 24px)); max-width: 680px; }
 #prematch-card.prematch-card--tactics { width: min(920px, calc(100% - 24px)); max-width: 920px; }
 #formation-modal-card { width: min(760px, calc(100% - 20px)); max-width: 760px; }
