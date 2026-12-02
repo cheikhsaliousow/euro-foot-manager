@@ -1400,6 +1400,7 @@ let matchLiveHalfTimer = null;
   let staffOfferId = null;
   let staffRenewId = null;
   let prematchDue = null;
+  let prematchTacticsOpen = false;
   let salePid = null;
   let incomingOfferId = null;
   let incomingOfferStep = 0;
@@ -4870,13 +4871,19 @@ let matchLiveHalfTimer = null;
     const due = E.dueMatchInfo(state);
     if (!due) { toast('Aucun match à jouer pour le moment.', 'warn'); return; }
     prematchDue = due;
+    prematchTacticsOpen = false;
     renderPreMatch();
     showModal('prematch-modal');
+  }
+
+  function refreshPrematchIfOpen() {
+    if (prematchTacticsOpen && !$('#prematch-modal').classList.contains('hidden')) renderPreMatch();
   }
 
   function startDueMatch() {
     const due = prematchDue || E.dueMatchInfo(state);
     prematchDue = null;
+    prematchTacticsOpen = false;
     hideModal('prematch-modal');
     if (!due) { toast('Aucun match à jouer pour le moment.', 'warn'); return; }
     if (due.kind === 'friendly') { playFriendlyAction(due.friendlyId); return; }
@@ -4907,6 +4914,52 @@ let matchLiveHalfTimer = null;
     const keyMine = star(squad);
     const oppSquad = state.players.filter(p => p.clubId === oppId);
     const keyOpp = star(oppSquad);
+
+    if (prematchTacticsOpen) {
+      E.ensureTactics(state);
+      const t = state.tactics;
+      const formation = D.FORMATIONS[t.formation] || D.FORMATIONS['4-3-3'];
+      const style = t.style || 'equilibre';
+      const mentality = t.mentalityLevel != null ? Number(t.mentalityLevel) : 2;
+      const shots = t.shots || 'equilibre';
+      const subs = t.subs || 'normal';
+      const pill = (on) => 'rounded-lg border px-2 py-1.5 text-[8.5px] font-bold transition ' + (on ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50');
+      $('#prematch-card').innerHTML =
+        '<div class="p-5 border-b border-slate-100"><div class="flex items-start justify-between gap-3">' +
+          '<div><p class="text-[9px] font-bold uppercase tracking-[.16em] text-blue-700">Avant-match · Tactique</p>' +
+            '<h3 class="text-[18px] font-bold text-slate-900 mt-1">' + esc(home.name) + ' - ' + esc(away.name) + '</h3>' +
+            '<p class="text-[10px] text-slate-500 mt-0.5">' + esc(due.label) + (due.date ? ' · ' + E.fmtDateLong(due.date) : '') + '</p></div>' +
+          '<button type="button" data-action="prematch-close" class="w-8 h-8 rounded-full grid place-items-center hover:bg-slate-100" aria-label="Fermer"><i data-lucide="x" class="w-4 h-4 text-slate-500"></i></button>' +
+        '</div></div>' +
+        '<div class="p-4 space-y-3">' +
+          '<div class="flex items-center gap-3 rounded-xl border border-slate-100 bg-slate-50 p-3">' +
+            '<div class="min-w-0 flex-1"><p class="text-[8px] font-bold uppercase tracking-wider text-slate-400">Système</p><p class="text-[15px] font-bold text-slate-900">' + t.formation + '</p><p class="text-[8.5px] text-slate-500">' + esc(formation.desc || '') + '</p></div>' +
+            '<button type="button" data-action="open-formations" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-[9.5px] font-bold text-slate-700">Changer</button>' +
+          '</div>' +
+          '<div><p class="text-[8px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Style de jeu</p><div class="grid grid-cols-2 gap-1.5">' +
+            E.TACTIC_STYLES.map(s => '<button type="button" data-action="set-tactic-style" data-style="' + s.key + '" class="flex items-center gap-1.5 rounded-lg border px-2 py-2 text-left ' + (style === s.key ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-700') + '"><i data-lucide="' + s.icon + '" class="w-3.5 h-3.5 ' + (style === s.key ? 'text-amber-300' : 'text-slate-400') + '"></i><span class="text-[9px] font-semibold truncate">' + s.label + '</span></button>').join('') +
+          '</div></div>' +
+          '<div><p class="text-[8px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">État d\'esprit</p><div class="flex flex-wrap gap-1">' +
+            E.TACTIC_MENTALITY_LABELS.map((label, i) => '<button type="button" data-action="set-tactic-mentality" data-level="' + i + '" class="' + pill(mentality === i) + '">' + label + '</button>').join('') +
+          '</div></div>' +
+          '<div class="grid grid-cols-2 gap-3">' +
+            '<div><p class="text-[8px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Tirs</p><div class="flex flex-wrap gap-1">' +
+              [['bas', 'Bas'], ['equilibre', 'Équilibré'], ['haut', 'Haut']].map(x => '<button type="button" data-action="set-tactic-shots" data-shots="' + x[0] + '" class="' + pill(shots === x[0]) + '">' + x[1] + '</button>').join('') +
+            '</div></div>' +
+            '<div><p class="text-[8px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Remplacements</p><div class="flex flex-wrap gap-1">' +
+              [['tot', 'Tôt'], ['normal', 'Normal'], ['tardif', 'Tardif'], ['jamais', 'Jamais']].map(x => '<button type="button" data-action="set-tactic-subs" data-subs="' + x[0] + '" class="' + pill(subs === x[0]) + '">' + x[1] + '</button>').join('') +
+            '</div></div>' +
+          '</div>' +
+          '<p class="text-[8.5px] text-slate-500">Les réglages sont appliqués immédiatement et conservés pour ce match et les suivants.</p>' +
+        '</div>' +
+        '<div class="p-4 border-t border-slate-100 flex items-center gap-2">' +
+          '<button type="button" data-action="prematch-tactics-back" class="rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-[10px] font-semibold text-slate-700">Retour</button>' +
+          '<button type="button" data-action="prematch-start" class="flex-1 rounded-lg bg-slate-900 hover:bg-slate-800 px-4 py-2.5 text-[11px] font-bold text-white">Coup d\'envoi</button>' +
+        '</div>';
+      refreshIcons();
+      return;
+    }
+
     const teamCol = (club, row, key, side) =>
       '<div class="flex flex-col items-center gap-1 text-center min-w-0">' + crest(club, 'lg') +
         '<p class="text-[12px] font-bold text-slate-900 mt-1 truncate max-w-full">' + esc(club.name) + '</p>' +
@@ -5421,7 +5474,7 @@ let matchLiveHalfTimer = null;
         '</div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Match</p><p class="panel-sub">Options de simulation</p></div></div><div class="p-4"><div class="flex items-start justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-900">Remplacements automatiques</p><p class="text-[9px] text-slate-500 mt-0.5">Le staff remplace les joueurs fatigués à la mi-temps et à la 70e minute.</p></div><button type="button" data-action="toggle-auto-subs" class="rounded-full px-3 py-1.5 text-[9.5px] font-bold ' + (state.settings && state.settings.autoSubs ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500') + '">' + (state.settings && state.settings.autoSubs ? 'Activé' : 'Désactivé') + '</button></div></div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Nouvelle carrière</p><p class="panel-sub">Cette action efface la partie en cours</p></div></div><div class="p-4"><p class="text-[10px] text-slate-500">Commencez avec un autre club ou un autre manager. La sauvegarde actuelle sera supprimée définitivement.</p><button type="button" data-action="reset-game" class="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-2 text-[10.5px] font-bold text-white"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Recommencer une carrière</button></div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261309</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261310</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
       '</div>';
   }
 
@@ -7490,7 +7543,7 @@ let matchLiveHalfTimer = null;
             state.lineup = E.autoLineup(state); state.bench = E.autoBench(state, 7); state.captain = E.pickCaptain(state); save(); renderCurrent(); toast('Composition automatique appliquée.'); return;
           case 'set-formation':
             state.tactics.formation = actionEl.dataset.formation;
-            state.lineup = E.autoLineup(state); save(); hideModal('formation-modal'); renderCurrent(); toast('Système : ' + state.tactics.formation); return;
+            state.lineup = E.autoLineup(state); save(); hideModal('formation-modal'); renderCurrent(); refreshPrematchIfOpen(); toast('Système : ' + state.tactics.formation); return;
           case 'set-mentality':
             state.tactics.mentality = actionEl.dataset.mentality;
             save(); renderCurrent(); return;
@@ -7562,6 +7615,7 @@ let matchLiveHalfTimer = null;
             state.tactics.style = actionEl.dataset.style || 'equilibre';
             save();
             renderCurrent();
+            refreshPrematchIfOpen();
             const label = (E.TACTIC_STYLES.find(s => s.key === state.tactics.style) || {}).label || '';
             toast('Style : ' + label + '.');
             return;
@@ -7573,6 +7627,7 @@ let matchLiveHalfTimer = null;
             state.tactics.mentality = ['defensif', 'defensif', 'equilibre', 'offensif', 'offensif'][level];
             save();
             renderCurrent();
+            refreshPrematchIfOpen();
             toast('État d\'esprit : ' + (E.TACTIC_MENTALITY_LABELS[level] || 'Neutre') + '.');
             return;
           }
@@ -7581,6 +7636,7 @@ let matchLiveHalfTimer = null;
             state.tactics.shots = actionEl.dataset.shots || 'equilibre';
             save();
             renderCurrent();
+            refreshPrematchIfOpen();
             toast('Tirs : ' + (state.tactics.shots === 'haut' ? 'haut' : state.tactics.shots === 'bas' ? 'bas' : 'équilibré') + '.');
             return;
           }
@@ -7589,6 +7645,7 @@ let matchLiveHalfTimer = null;
             state.tactics.subs = actionEl.dataset.subs || 'normal';
             save();
             renderCurrent();
+            refreshPrematchIfOpen();
             toast('Remplacements : ' + ({ tot: 'tôt', normal: 'normal', tardif: 'tardif', jamais: 'jamais' }[state.tactics.subs]) + '.');
             return;
           }
@@ -7926,8 +7983,9 @@ let matchLiveHalfTimer = null;
             return;
           }
           case 'prematch-start': startDueMatch(); return;
-          case 'prematch-close': hideModal('prematch-modal'); return;
-          case 'prematch-tactics': hideModal('prematch-modal'); showView('tactique'); return;
+          case 'prematch-close': prematchTacticsOpen = false; hideModal('prematch-modal'); return;
+          case 'prematch-tactics': prematchTacticsOpen = true; renderPreMatch(); return;
+          case 'prematch-tactics-back': prematchTacticsOpen = false; renderPreMatch(); return;
           case 'eos-next': collectEosLoans(); eosGo(1); return;
           case 'eos-back': collectEosLoans(); eosGo(-1); return;
           case 'eos-close': hideModal('season-modal'); return;
