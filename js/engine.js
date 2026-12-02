@@ -1350,6 +1350,7 @@
       score += (p.form || 60) * 0.05 + (p.fitness || 90) * 0.02;
       if (isInjured(state, p)) score -= 250;
       if (p.called > 0) score -= 250;
+      if (isSuspended(p)) score -= 250;
       return score;
     };
     const used = new Set();
@@ -1425,7 +1426,7 @@
   function autoBench(state, count) {
     const size = count || 7;
     const lineup = new Set((state.lineup || []).filter(Boolean));
-    const squad = squadOf(state).filter(p => !lineup.has(p.id) && !isInjured(state, p));
+    const squad = squadOf(state).filter(p => !lineup.has(p.id) && !isInjured(state, p) && !isSuspended(p));
     const picks = [];
     const gk = squad.find(p => p.pos === 'GK');
     if (gk) picks.push(gk.id);
@@ -1461,7 +1462,7 @@
     const lineup = [];
     (state.lineup || []).forEach(id => {
       const p = playerById(state, id);
-      if (valid.has(id) && p && !isInjured(state, p) && !seen.has(id)) { seen.add(id); lineup.push(id); }
+      if (valid.has(id) && p && !isInjured(state, p) && !isSuspended(p) && !seen.has(id)) { seen.add(id); lineup.push(id); }
     });
     if (lineup.length < 11) {
       autoLineup(state).forEach(id => {
@@ -2708,9 +2709,11 @@
     const userSide = userHome ? 'home' : userAway ? 'away' : null;
     if (userSide) ensureSetPieceRoles(state);
     const { lambdaH, lambdaA } = matchLambdas(state, homeId, awayId);
+    const homeSuspendedBefore = squadOf(state, homeId).filter(p => isSuspended(p));
+    const awaySuspendedBefore = squadOf(state, awayId).filter(p => isSuspended(p));
 
-    const homeLineup = (userHome ? lineupPlayers(state) : autoLineupFor(state, homeId, '4-3-3').map(id => playerById(state, id))).filter(Boolean);
-    const awayLineup = (userAway ? lineupPlayers(state) : autoLineupFor(state, awayId, '4-3-3').map(id => playerById(state, id))).filter(Boolean);
+    const homeLineup = (userHome ? lineupPlayers(state) : autoLineupFor(state, homeId, '4-3-3').map(id => playerById(state, id))).filter(p => p && !isSuspended(p));
+    const awayLineup = (userAway ? lineupPlayers(state) : autoLineupFor(state, awayId, '4-3-3').map(id => playerById(state, id))).filter(p => p && !isSuspended(p));
 
     const homeGoalMinutes = [];
     const awayGoalMinutes = [];
@@ -2795,7 +2798,8 @@
         if (!p) break;
         carded.add(p.id);
         const red = Math.random() < 0.015;
-        events.push({ min: 10 + Math.floor(Math.random() * 80), side, type: red ? 'red' : 'yellow', playerId: p.id, playerName: p.name });
+        const doubleYellow = red && Math.random() < 0.35;
+        events.push({ min: 10 + Math.floor(Math.random() * 80), side, type: red ? 'red' : 'yellow', doubleYellow, playerId: p.id, playerName: p.name });
         ratings[side][p.id] += red ? -1.2 : -0.9;
       }
     };
@@ -2872,6 +2876,26 @@
     Object.keys(ratings.away).forEach(id => { ratings.away[id] = Math.round(ratings.away[id] * 10) / 10; });
 
     events.sort((a, b) => a.min - b.min || (a.type === 'goal' ? -1 : 1));
+
+    /* Cartons rouges : 1 match pour un second jaune, 2 pour un rouge
+       direct. Les joueurs déjà suspendus purgent un match. */
+    const applyCardBans = (side, suspendedBefore) => {
+      events.filter(e => e.side === side && e.type === 'red' && e.playerId).forEach(e => {
+        const p = playerById(state, e.playerId);
+        if (!p) return;
+        const ban = e.doubleYellow ? 1 : 2;
+        p.suspendedMatches = Math.max(suspensionCount(p), ban);
+        if (p.clubId === state.clubId) {
+          addNews(state, 'Suspension : ' + p.name,
+            (e.doubleYellow ? 'Second carton jaune' : 'Carton rouge') + ' · ' + ban +
+            ' match' + (ban > 1 ? 's' : '') + ' de suspension.', 'bad');
+        }
+      });
+      suspendedBefore.forEach(p => tickSuspension(p));
+    };
+    applyCardBans('home', homeSuspendedBefore);
+    applyCardBans('away', awaySuspendedBefore);
+    if (userSide) ensureLineup(state);
 
     const countSide = (side, type) => events.filter(e => e.side === side && e.type === type).length;
     const shotsH = Math.max(3, countSide('home', 'goal') + countSide('home', 'save') + countSide('home', 'miss'));
@@ -3598,6 +3622,7 @@
         if (p.seasonHistory.length > 18) p.seasonHistory = p.seasonHistory.slice(-18);
       }
       p.apps = 0; p.goals = 0; p.assists = 0; p.ratingSum = 0;
+      p.suspendedMatches = 0;
       p.fitness = 92; p.injured = 0; p.injury = ''; p.injuryEnd = ''; p.injuryType = ''; p.form = 60;
     });
   }
@@ -8973,6 +8998,27 @@
     return Math.max(0, daysBetween(todayISO(state), p.injuryEnd));
   }
 
+  /* ── Suspensions (cartons) ──────────────────────────────── */
+  function suspensionCount(p) {
+    return Math.max(0, Math.round(Number(p && p.suspendedMatches) || 0));
+  }
+
+  function isSuspended(p) {
+    return suspensionCount(p) > 0;
+  }
+
+  function applySuspension(p, matches) {
+    if (!p) return 0;
+    p.suspendedMatches = Math.max(suspensionCount(p), Math.max(1, Math.round(Number(matches) || 1)));
+    return p.suspendedMatches;
+  }
+
+  function tickSuspension(p) {
+    if (!p || suspensionCount(p) <= 0) return 0;
+    p.suspendedMatches = suspensionCount(p) - 1;
+    return p.suspendedMatches;
+  }
+
   function injuryDurationText(days) {
     const d = Math.max(0, Math.round(Number(days) || 0));
     if (d <= 0) return 'quelques jours';
@@ -9700,6 +9746,7 @@
     loanLimit, loanInterestRate, loanMonthlyPayment, ensureBankLoan, takeBankLoan,
     repayBankLoan, loanRemaining, loanTotalDue, addMonthsISO,
     INJURY_TYPES, injuryLabel, isInjured, injuryDaysLeft, injuryDurationText, injuryText,
+    suspensionCount, isSuspended, applySuspension, tickSuspension,
     tickInjuries, ensureInjuryFields, processInjuriesForResult,
     TACTIC_STYLES, TACTIC_MENTALITY_LABELS, ensureTactics, tacticMentalityValue, tacticModsFor,
     SET_PIECE_ROLES, setPieceScore, ensureSetPieceRoles, setPieceTakers, addSetPieceTaker, removeSetPieceTaker,
