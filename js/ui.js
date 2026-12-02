@@ -948,7 +948,11 @@ let matchLiveHalfTimer = null;
       const count = years === 3 ? squad.filter(p => p.contract >= 3).length : squad.filter(p => p.contract === years).length;
       return '<div class="flex-1 rounded-lg bg-slate-50 py-2 text-center"><p class="text-[13px] font-bold text-slate-900">' + count + '</p><p class="text-[7.5px] font-semibold uppercase tracking-wider text-slate-400">' + (years === 3 ? '3 ans et +' : years + ' an' + (years > 1 ? 's' : '')) + '</p></div>';
     }).join('');
-    const expiringRows = expiring.slice(0, 3).map(p => '<div class="flex items-center gap-2 py-1.5 border-b border-slate-100 last:border-0"><span class="w-12 text-[8px] font-bold text-slate-400">' + p.pos + '</span><div class="min-w-0 flex-1"><p class="text-[10px] font-semibold text-slate-800 truncate">' + esc(p.name) + '</p><p class="text-[8px] text-slate-400">' + p.age + ' ans · ' + p.overall + ' OVR</p></div><span class="text-[8px] font-bold text-amber-600">fin de contrat</span></div>').join('');
+    const expiringRows = expiring.map(p => '<div class="flex items-center gap-2 py-1.5 border-b border-slate-100 last:border-0">' +
+      '<span class="w-10 text-[8px] font-bold text-slate-400">' + p.pos + '</span>' +
+      '<div class="min-w-0 flex-1"><p class="text-[10px] font-semibold text-slate-800 truncate">' + esc(p.name) + '</p>' +
+      '<p class="text-[8px] text-slate-400">' + p.age + ' ans · ' + p.overall + ' OVR · ' + money(p.wage) + '/sem</p></div>' +
+      '<button type="button" data-action="open-renew" data-pid="' + p.id + '" class="shrink-0 rounded-lg bg-slate-900 px-2 py-1 text-[8px] font-bold text-white">Prolonger</button></div>').join('');
 
     const stateLine = (label, value, tone) => '<div class="flex items-center justify-between py-1.5 border-b border-slate-100 last:border-0"><span class="text-[9px] text-slate-500">' + label + '</span><span class="text-[10px] font-bold ' + (tone || 'text-slate-800') + '">' + value + '</span></div>';
 
@@ -969,7 +973,11 @@ let matchLiveHalfTimer = null;
       '</tr></thead><tbody>' + (rows || '<tr><td colspan="9" class="text-center text-slate-500 py-8">Aucun joueur dans ce secteur.</td></tr>') + '</tbody></table></div></div>' +
       '<div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Répartition</p><p class="panel-sub">Par secteur de jeu</p></div></div><div class="px-4 py-2">' + distribution + '</div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Contrats</p><p class="panel-sub">' + expiring.length + ' fin' + (expiring.length > 1 ? 's' : '') + ' de contrat</p></div></div><div class="p-3"><div class="flex gap-1.5">' + contractChips + '</div><div class="mt-2">' + (expiringRows || '<p class="py-2 text-[10px] text-slate-500">Aucun contrat à échéance.</p>') + '</div></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Contrats</p><p class="panel-sub">' + expiring.length + ' fin' + (expiring.length > 1 ? 's' : '') + ' de contrat</p></div></div><div class="p-3"><div class="flex gap-1.5">' + contractChips + '</div>' +
+          (expiring.length
+            ? '<p class="mt-2 text-[8.5px] font-semibold text-rose-600">Sans prolongation, ils partiront libres en fin de saison.</p><div class="mt-1 max-h-[240px] overflow-y-auto">' + expiringRows + '</div>'
+            : '<p class="mt-2 py-2 text-[10px] text-slate-500">Aucun contrat à échéance.</p>') +
+        '</div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">État du groupe</p><p class="panel-sub">Disponibilité</p></div></div><div class="px-4 py-2">' +
           stateLine('Forme moyenne', avgForm, avgForm >= 70 ? 'text-emerald-600' : avgForm >= 50 ? 'text-slate-800' : 'text-rose-600') +
           stateLine('Condition moyenne', avgFitness + ' %', avgFitness >= 75 ? 'text-emerald-600' : avgFitness >= 55 ? 'text-amber-600' : 'text-rose-600') +
@@ -1647,6 +1655,7 @@ let matchLiveHalfTimer = null;
       footer = '<div class="p-4 flex items-center justify-between gap-2 border-t border-slate-100"><button type="button" data-action="eos-back" class="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-[11px] font-semibold text-slate-700">Retour</button><button type="button" data-action="eos-next" class="rounded-lg bg-slate-900 hover:bg-slate-800 px-4 py-2.5 text-[11px] font-bold text-white">Continuer</button></div>';
     } else {
       const career = E.managerContractInfo(state) || {};
+      const eosExpiring = E.squadOf(state).filter(p => Number(p.contract) <= 1).sort((a, b) => b.overall - a.overall);
       body = '<div class="p-5 space-y-3">' +
         '<div class="grid grid-cols-2 sm:grid-cols-4 gap-2">' +
           '<div class="rounded-lg bg-slate-50 p-2.5"><p class="text-[7.5px] font-bold uppercase tracking-wider text-slate-400">Confiance</p><p class="text-[16px] font-bold ' + (career.confidence >= 60 ? 'text-emerald-600' : career.confidence >= 45 ? 'text-amber-600' : 'text-rose-600') + '">' + (career.confidence != null ? career.confidence : state.board) + ' %</p></div>' +
@@ -1662,6 +1671,12 @@ let matchLiveHalfTimer = null;
         (career.status === 'active'
           ? ''
           : '<p class="text-[9.5px] text-amber-700">Votre contrat doit être réglé dans l\'espace Carrière avant de lancer la saison.</p>') +
+        (eosExpiring.length
+          ? '<div class="rounded-xl border border-rose-100 bg-rose-50 p-3"><p class="text-[8px] font-bold uppercase tracking-wider text-rose-700">Contrats à échéance</p>' +
+            '<p class="mt-1 text-[9.5px] text-rose-700">' + eosExpiring.length + ' joueur' + (eosExpiring.length > 1 ? 's' : '') + ' quitter' + (eosExpiring.length > 1 ? 'ont' : 'a') + ' le club librement : ' +
+            esc(eosExpiring.slice(0, 6).map(p => p.name).join(' · ')) + (eosExpiring.length > 6 ? ' · +' + (eosExpiring.length - 6) + ' autres' : '') +
+            '. Prolongez-les depuis l\'onglet Effectif avant de lancer la saison.</p></div>'
+          : '') +
       '</div>';
       footer = '<div class="p-4 flex items-center justify-between gap-2 border-t border-slate-100"><button type="button" data-action="eos-back" class="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-[11px] font-semibold text-slate-700">Retour</button>' +
         '<button type="button" data-action="eos-launch" class="rounded-lg bg-emerald-600 hover:bg-emerald-500 px-4 py-2.5 text-[11px] font-bold text-white">Lancer la saison ' + (state.season + 1) + '</button></div>';
@@ -5388,7 +5403,7 @@ let matchLiveHalfTimer = null;
         '</div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Match</p><p class="panel-sub">Options de simulation</p></div></div><div class="p-4"><div class="flex items-start justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-900">Remplacements automatiques</p><p class="text-[9px] text-slate-500 mt-0.5">Le staff remplace les joueurs fatigués à la mi-temps et à la 70e minute.</p></div><button type="button" data-action="toggle-auto-subs" class="rounded-full px-3 py-1.5 text-[9.5px] font-bold ' + (state.settings && state.settings.autoSubs ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500') + '">' + (state.settings && state.settings.autoSubs ? 'Activé' : 'Désactivé') + '</button></div></div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Nouvelle carrière</p><p class="panel-sub">Cette action efface la partie en cours</p></div></div><div class="p-4"><p class="text-[10px] text-slate-500">Commencez avec un autre club ou un autre manager. La sauvegarde actuelle sera supprimée définitivement.</p><button type="button" data-action="reset-game" class="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-2 text-[10.5px] font-bold text-white"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Recommencer une carrière</button></div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261303</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261304</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
       '</div>';
   }
 

@@ -3600,6 +3600,7 @@
 
   function processRetirements(state) {
     const userRetired = [];
+    const userExpired = [];
     const promoted = [];
     const academy = [];
     const aiRetirements = [];
@@ -3612,10 +3613,15 @@
       if (p.clubId === '__free__') continue;
       const age = p.age || 24;
       if ((p.contract || 0) > 0) continue;
+      const isUser = p.clubId === state.clubId;
       if (age < 33) {
-        /* Contrat arrivé à terme : la majorité des joueurs prolongent,
-           sinon ils partent libres. */
-        if (Math.random() < (p.clubId === state.clubId ? 0.92 : 0.75)) {
+        /* Contrats IA : renouvelés automatiquement, comme FootLord.
+           Contrats du joueur : ils expirent réellement, le manager doit
+           prolonger ses joueurs avant la fin de la saison. */
+        if (isUser) {
+          p.clubId = '__free__';
+          userExpired.push(p);
+        } else if (Math.random() < 0.75) {
           p.contract = 1 + Math.floor(Math.random() * 3);
         } else {
           p.clubId = '__free__';
@@ -3624,7 +3630,12 @@
       }
 
       if (Math.random() >= retirementChance(age)) {
-        p.contract = 1;
+        if (isUser) {
+          p.clubId = '__free__';
+          userExpired.push(p);
+        } else {
+          p.contract = 1;
+        }
         continue;
       }
 
@@ -3640,6 +3651,16 @@
       } else {
         aiRetirements.push(p.clubId);
       }
+    }
+
+    if (userExpired.length) {
+      addNews(state, 'Fins de contrat : ' + userExpired.length + ' départ' + (userExpired.length > 1 ? 's' : ''),
+        userExpired.map(p => p.name + ' (' + p.age + ' ans, ' + p.pos + ')').join(' · ') +
+        ' quitte' + (userExpired.length > 1 ? 'nt' : '') + ' le club librement, faute de prolongation. Pensez à renouveler vos contrats pendant la saison.', 'info');
+      userExpired.forEach(p => logTransfer(state, {
+        dir: 'out', kind: 'free', fee: 0, pid: p.id, name: p.name, pos: p.pos,
+        age: p.age, overall: p.overall, otherId: '__free__', otherName: 'Agent libre'
+      }));
     }
 
     /* Les clubs IA remplacent immédiatement chaque retraité par un jeune
@@ -3679,6 +3700,30 @@
           '. Le centre de formation a été prévenu : des jeunes arrivent pour prendre la relève.',
         'info'
       );
+    }
+
+    /* FootLord garantit un effectif valide : on complète avec les jeunes
+       du centre, puis avec des promotions si nécessaire. */
+    if (squadOf(state).length < 18) {
+      const added = promoteAcademyForSquad(state, 18 - squadOf(state).length);
+      let guard = 0;
+      while (squadOf(state).length < 18 && guard < 10) {
+        guard += 1;
+        const youth = buildRegenYouth(state, state.clubId, {
+          overall: clubRating(state.clubId) - 6,
+          age: 18,
+          contract: 3
+        });
+        if (!youth) break;
+        youth.academy = false;
+        youth.youth = true;
+        added.push(youth);
+      }
+      if (added.length) {
+        addNews(state, 'Effectif complété',
+          added.map(p => p.name + ' (' + p.pos + ', ' + p.overall + ' OVR)').join(' · ') +
+          ' intègre' + (added.length > 1 ? 'nt' : '') + ' le groupe pour maintenir un effectif compétitif.', 'good');
+      }
     }
     if (promoted.length) {
       addNews(
