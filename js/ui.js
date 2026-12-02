@@ -2834,7 +2834,7 @@ let matchLiveHalfTimer = null;
   }
 
   function transferOffersPanel() {
-    const incomingOffers = (state.offers || []).filter(o => o.status === 'pending' && o.date <= E.todayISO(state)).sort((a, b) => a.date.localeCompare(b.date));
+    const incomingOffers = (state.offers || []).filter(o => o.status === 'pending' && o.date <= E.todayISO(state) && (!o.expire || o.expire >= E.todayISO(state))).sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.id).localeCompare(String(a.id)));
     const todayIso = E.todayISO(state);
     return '<div class="panel mb-3"><div class="panel-head"><div><p class="panel-title">Offres reçues</p><p class="panel-sub">' +
         (incomingOffers.length
@@ -2845,7 +2845,7 @@ let matchLiveHalfTimer = null;
           const p = E.playerById(state, o.pid);
           const buyer = clubOf(o.clubId);
           const active = o.date <= todayIso && o.expire >= todayIso;
-          const when = o.date > todayIso ? 'Prévue le ' + E.fmtDateShort(o.date) : active ? 'Expire le ' + E.fmtDateShort(o.expire) : 'Expirée';
+          const when = (o.date ? 'Reçue le ' + E.fmtDateShort(o.date) : '') + (active ? ' · expire le ' + E.fmtDateShort(o.expire) : ' · expirée le ' + E.fmtDateShort(o.expire));
           return '<div class="flex items-center gap-2 py-1.5 border-b border-slate-100 last:border-0">' +
             '<span class="w-1.5 h-6 rounded-full ' + (active ? 'bg-emerald-500' : 'bg-amber-400') + '"></span>' +
             (p ? ovrBadge(p.overall) + '<div class="min-w-0 flex-1"><p class="text-[10.5px] font-semibold text-slate-800 truncate">' + esc(p.name) + '</p><p class="text-[8.5px] text-slate-500">' + esc(buyer ? buyer.name : 'Club') + ' · ' + when + '</p></div>' : '<div class="min-w-0 flex-1 text-[10px] text-slate-500">Joueur introuvable</div>') +
@@ -3039,7 +3039,7 @@ let matchLiveHalfTimer = null;
       '<button type="button" data-action="nav" data-view="calendrier" class="text-[10px] font-semibold text-slate-500 hover:text-slate-900">Voir le calendrier</button>' +
       '</div></div>';
 
-    const incomingOffers = (state.offers || []).filter(o => o.status === 'pending' && o.date <= E.todayISO(state)).sort((a, b) => a.date.localeCompare(b.date));
+    const incomingOffers = (state.offers || []).filter(o => o.status === 'pending' && o.date <= E.todayISO(state) && (!o.expire || o.expire >= E.todayISO(state))).sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.id).localeCompare(String(a.id)));
     const todayIso = E.todayISO(state);
     const offersPanel = '<div class="panel mb-3"><div class="panel-head"><div><p class="panel-title">Offres reçues</p><p class="panel-sub">' +
         (incomingOffers.length
@@ -3050,7 +3050,7 @@ let matchLiveHalfTimer = null;
           const p = E.playerById(state, o.pid);
           const buyer = clubOf(o.clubId);
           const active = o.date <= todayIso && o.expire >= todayIso;
-          const when = o.date > todayIso ? 'Prévue le ' + E.fmtDateShort(o.date) : active ? 'Expire le ' + E.fmtDateShort(o.expire) : 'Expirée';
+          const when = (o.date ? 'Reçue le ' + E.fmtDateShort(o.date) : '') + (active ? ' · expire le ' + E.fmtDateShort(o.expire) : ' · expirée le ' + E.fmtDateShort(o.expire));
           return '<div class="flex items-center gap-2 py-1.5 border-b border-slate-100 last:border-0">' +
             '<span class="w-1.5 h-6 rounded-full ' + (active ? 'bg-emerald-500' : 'bg-amber-400') + '"></span>' +
             (p ? ovrBadge(p.overall) + '<div class="min-w-0 flex-1"><p class="text-[10.5px] font-semibold text-slate-800 truncate">' + esc(p.name) + '</p><p class="text-[8.5px] text-slate-500">' + esc(buyer ? buyer.name : 'Club') + ' · ' + when + '</p></div>' : '<div class="min-w-0 flex-1 text-[10px] text-slate-500">Joueur introuvable</div>') +
@@ -3242,7 +3242,7 @@ let matchLiveHalfTimer = null;
   function transferMailMessages() {
     const today = E.todayISO(state);
     return (state.offers || [])
-      .filter(o => o.status === 'pending' && (!o.date || o.date <= today))
+      .filter(o => o.status === 'pending' && (!o.date || o.date <= today) && (!o.expire || o.expire >= today))
       .map(o => {
         const p = E.playerById(state, o.pid);
         const buyer = clubOf(o.clubId);
@@ -5421,7 +5421,7 @@ let matchLiveHalfTimer = null;
         '</div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Match</p><p class="panel-sub">Options de simulation</p></div></div><div class="p-4"><div class="flex items-start justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-900">Remplacements automatiques</p><p class="text-[9px] text-slate-500 mt-0.5">Le staff remplace les joueurs fatigués à la mi-temps et à la 70e minute.</p></div><button type="button" data-action="toggle-auto-subs" class="rounded-full px-3 py-1.5 text-[9.5px] font-bold ' + (state.settings && state.settings.autoSubs ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500') + '">' + (state.settings && state.settings.autoSubs ? 'Activé' : 'Désactivé') + '</button></div></div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Nouvelle carrière</p><p class="panel-sub">Cette action efface la partie en cours</p></div></div><div class="p-4"><p class="text-[10px] text-slate-500">Commencez avec un autre club ou un autre manager. La sauvegarde actuelle sera supprimée définitivement.</p><button type="button" data-action="reset-game" class="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-2 text-[10.5px] font-bold text-white"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Recommencer une carrière</button></div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261307</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261308</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
       '</div>';
   }
 

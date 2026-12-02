@@ -1894,13 +1894,15 @@
     state.offers.forEach(o => {
       if (!o.kind) o.kind = 'transfer';
       if (o.status !== 'pending') return;
-      /* Les anciennes sauvegardes pouvaient programmer une offre plusieurs
-         jours à l'avance. FootLord ne révèle une offre qu'à son arrivée :
-         on la fait donc arriver aujourd'hui, sans l'annoncer avant. */
-      if (!o.date || o.date > today) o.date = today;
-      let expire = addDays(today, 7);
+      /* FootLord conserve la date d'arrivée réelle de l'offre et ne la
+         révèle pas avant cette date. La validité est de 7 jours après
+         l'arrivée, jamais prolongée. */
+      if (!o.date) o.date = today;
+      const maxExpire = addDays(o.date, 7);
+      let expire = o.expire || maxExpire;
+      if (expire > maxExpire) expire = maxExpire;
       if (win && win.close && expire > win.close) expire = win.close;
-      if (!o.expire || o.expire < today || o.expire > expire) o.expire = expire;
+      o.expire = expire;
     });
   }
 
@@ -2068,7 +2070,7 @@
         o.notified = true;
         arrived += 1;
       }
-      if (o.expire < today) {
+      if (o.expire < today || (o.date && o.expire < o.date) || (o.date && daysBetween(o.date, today) > 7)) {
         o.status = 'expired';
         expired += 1;
       }
@@ -8106,7 +8108,7 @@
     /* Une offre ne se voit dans le calendrier qu'une fois arrivée. Avant sa
        date, elle n'existe pas pour le joueur : aucun nom ni montant n'est
        annoncé à l'avance. */
-    (state.offers || []).filter(o => o.status === 'pending' && o.date <= today).forEach(o => {
+    (state.offers || []).filter(o => o.status === 'pending' && o.date <= today && (!o.expire || o.expire >= today)).forEach(o => {
       events.push({
         date: o.date,
         type: 'offer',
