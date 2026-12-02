@@ -1332,10 +1332,25 @@ let matchLiveHalfTimer = null;
       '</tr>';
     }).join('');
 
-    const scorers = E.squadOf(state).filter(p => p.pos !== 'GK').sort((a, b) => {
-      const catRank = (p) => p.posCat === 'ATT' ? 3 : p.posCat === 'MIL' ? 2 : 1;
-      return b.goals - a.goals || catRank(b) - catRank(a) || b.overall - a.overall;
-    }).slice(0, 5);
+    const leagueIds = D.CLUBS.map(c => c.id);
+    const leaguePlayers = state.players.filter(p => p.apps > 0 && p.posCat !== 'GK' && leagueIds.indexOf(p.clubId) >= 0);
+    const topScorers = leaguePlayers.slice().sort((a, b) =>
+      (Number(b.goals) || 0) - (Number(a.goals) || 0) ||
+      (Number(b.assists) || 0) - (Number(a.assists) || 0) ||
+      (Number(b.overall) || 0) - (Number(a.overall) || 0)).slice(0, 8);
+    const topAssists = leaguePlayers.slice().sort((a, b) =>
+      (Number(b.assists) || 0) - (Number(a.assists) || 0) ||
+      (Number(b.goals) || 0) - (Number(a.goals) || 0) ||
+      (Number(b.overall) || 0) - (Number(a.overall) || 0)).slice(0, 8);
+    const leaguePlayerRow = (p, value, unit, rank) => {
+      const c = clubOf(p.clubId);
+      return '<div class="flex items-center gap-2 py-1.5 border-b border-slate-100 last:border-0">' +
+        '<span class="w-4 text-[9px] font-bold text-slate-400 tabular-nums text-right">' + rank + '</span>' +
+        (c ? crest(c, 'xs') : '') +
+        '<div class="min-w-0 flex-1"><p class="text-[10.5px] font-semibold text-slate-800 truncate">' + esc(p.name) + (p.clubId === state.clubId ? ' <span class="text-[7.5px] font-bold text-amber-600">VOUS</span>' : '') + '</p>' +
+        '<p class="text-[8px] text-slate-400">' + esc(c ? c.short : '—') + ' · ' + esc(D.ROLE_NAMES[p.pos] || p.pos) + '</p></div>' +
+        '<span class="text-[12px] font-bold text-slate-900 tabular-nums">' + value + '<span class="text-[8px] font-semibold text-slate-400 ml-0.5">' + unit + '</span></span></div>';
+    };
 
     const legendRows = legend.map(z => '<p class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-sm shrink-0" style="background:' + z.color + '"></span><span>' + esc(z.label) + '</span><span class="ml-auto text-[8.5px] text-slate-400">' + z.count + ' place' + (z.count > 1 ? 's' : '') + '</span></p>').join('');
 
@@ -1343,8 +1358,11 @@ let matchLiveHalfTimer = null;
       '<div class="grid grid-cols-1 xl:grid-cols-3 gap-4">' +
         '<div class="xl:col-span-2 panel overflow-hidden"><div class="panel-head"><div><p class="panel-title">' + leagueNameOf(state) + (split && activeStage !== 'general' ? ' · ' + (activeStage === 'clausura' ? 'Clausura' : 'Apertura') : '') + ' · Saison ' + E.seasonLabel(state) + '</p><p class="panel-sub">Victoire 3 pts · nul 1 pt · ' + (state.seasonOver ? 'saison terminée' : shown === 0 ? 'avant la 1re journée' : 'après la journée ' + shown + ' / ' + stageTotal) + (split && activeStage === 'clausura' ? ' · points du Clausura remis à zéro' : '') + '</p></div><span class="ml-auto chip-stat bg-slate-100 text-slate-600">' + (state.seasonOver ? 'Final' : 'En cours') + '</span></div><div><table class="data-table w-full"><thead><tr><th class="ctr">#</th><th>Club</th><th class="ctr">J</th><th class="ctr">V</th><th class="ctr">N</th><th class="ctr">D</th><th class="ctr">BP</th><th class="ctr">BC</th><th class="ctr">Diff</th><th class="ctr">Pts</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>' +
         '<div class="space-y-4">' +
-          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Vos buteurs</p><p class="panel-sub">Cette saison</p></div></div><div class="p-3">' +
-            (scorers.length ? scorers.map(p => '<div class="flex items-center gap-2 py-1.5 border-b border-slate-100 last:border-0">' + ovrBadge(p.overall) + '<div class="min-w-0 flex-1"><p class="text-[10.5px] font-semibold text-slate-800 truncate">' + esc(p.name) + '</p><p class="text-[8.5px] text-slate-400">' + D.ROLE_NAMES[p.pos] + '</p></div><span class="text-[12px] font-bold text-slate-900 tabular-nums">' + p.goals + '</span></div>').join('') : '<p class="text-[10px] text-slate-500">Aucun but marqué.</p>') +
+          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Buteurs</p><p class="panel-sub">Championnat · cette saison</p></div></div><div class="p-3">' +
+            (topScorers.length ? topScorers.map((p, i) => leaguePlayerRow(p, Number(p.goals) || 0, 'buts', i + 1)).join('') : '<p class="text-[10px] text-slate-500">Aucun but marqué.</p>') +
+          '</div></div>' +
+          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Passeurs</p><p class="panel-sub">Championnat · cette saison</p></div></div><div class="p-3">' +
+            (topAssists.length ? topAssists.map((p, i) => leaguePlayerRow(p, Number(p.assists) || 0, 'passes', i + 1)).join('') : '<p class="text-[10px] text-slate-500">Aucune passe décisive.</p>') +
           '</div></div>' +
           '<div class="panel p-4"><p class="text-[10px] font-semibold text-slate-700">Légende</p><div class="mt-2 space-y-1.5 text-[9.5px] text-slate-500">' + legendRows + '</div></div>' +
           '<div class="panel p-4"><p class="text-[10px] font-semibold text-slate-700">Barème</p><div class="mt-2 space-y-1 text-[9.5px] text-slate-500"><p class="flex justify-between"><span>Victoire</span><span class="font-semibold text-slate-800">3 points</span></p><p class="flex justify-between"><span>Match nul</span><span class="font-semibold text-slate-800">1 point</span></p><p class="flex justify-between"><span>Défaite</span><span class="font-semibold text-slate-800">0 point</span></p><p class="flex justify-between"><span>Départage</span><span class="font-semibold text-slate-800">Diff. de buts</span></p></div></div>' +
@@ -5403,7 +5421,7 @@ let matchLiveHalfTimer = null;
         '</div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Match</p><p class="panel-sub">Options de simulation</p></div></div><div class="p-4"><div class="flex items-start justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-900">Remplacements automatiques</p><p class="text-[9px] text-slate-500 mt-0.5">Le staff remplace les joueurs fatigués à la mi-temps et à la 70e minute.</p></div><button type="button" data-action="toggle-auto-subs" class="rounded-full px-3 py-1.5 text-[9.5px] font-bold ' + (state.settings && state.settings.autoSubs ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500') + '">' + (state.settings && state.settings.autoSubs ? 'Activé' : 'Désactivé') + '</button></div></div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Nouvelle carrière</p><p class="panel-sub">Cette action efface la partie en cours</p></div></div><div class="p-4"><p class="text-[10px] text-slate-500">Commencez avec un autre club ou un autre manager. La sauvegarde actuelle sera supprimée définitivement.</p><button type="button" data-action="reset-game" class="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-2 text-[10.5px] font-bold text-white"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Recommencer une carrière</button></div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261304</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261307</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
       '</div>';
   }
 

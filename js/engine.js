@@ -2770,6 +2770,7 @@
         type: 'goal',
         playerId: scorer ? scorer.id : null,
         playerName: scorer ? scorer.name : 'But contre son camp',
+        assistId: assist ? assist.id : null,
         assistName: assist ? assist.name : null,
         variant
       });
@@ -2895,9 +2896,47 @@
     };
   }
 
-  function quickResult(state, homeId, awayId) {
+  /* Statistiques des clubs IA : sans simulation détaillée, on attribue
+     les buts et passes aux titulaires probables pour alimenter les
+     classements de buteurs et passeurs du championnat. */
+  function creditQuickMatchStats(state, clubId, goals) {
+    if (!state || !clubId || goals <= 0) return;
+    const squad = state.players.filter(p => p.clubId === clubId && !p.academy);
+    if (!squad.length) return;
+    const starters = squad
+      .slice()
+      .sort((a, b) => (Number(b.overall) || 0) - (Number(a.overall) || 0))
+      .slice(0, 11);
+    if (!starters.length) return;
+    starters.forEach(p => { p.apps = (Number(p.apps) || 0) + 1; });
+    const goalWeight = p => p.posCat === 'ATT' ? 8 : p.posCat === 'MIL' ? 3.5 : p.posCat === 'DEF' ? 1 : 0.1;
+    const assistWeight = p => p.posCat === 'MIL' ? 5 : p.posCat === 'ATT' ? 3 : p.posCat === 'GK' ? 0.05 : 1.3;
+    const scorers = [];
+    for (let i = 0; i < goals; i += 1) {
+      const scorer = weightedPick(starters, goalWeight);
+      if (!scorer) break;
+      scorer.goals = (Number(scorer.goals) || 0) + 1;
+      scorers.push(scorer);
+    }
+    const assistCount = Math.max(0, Math.round(goals * 0.62));
+    for (let i = 0; i < assistCount; i += 1) {
+      const scorer = scorers[i % Math.max(1, scorers.length)];
+      const pool = starters.filter(p => p.posCat !== 'GK' && (!scorer || p.id !== scorer.id));
+      const assist = weightedPick(pool, assistWeight);
+      if (!assist) break;
+      assist.assists = (Number(assist.assists) || 0) + 1;
+    }
+  }
+
+  function quickResult(state, homeId, awayId, creditStats) {
     const { lambdaH, lambdaA } = matchLambdas(state, homeId, awayId);
-    return { hg: simulateGoalsFromLambda(lambdaH), ag: simulateGoalsFromLambda(lambdaA) };
+    const hg = simulateGoalsFromLambda(lambdaH);
+    const ag = simulateGoalsFromLambda(lambdaA);
+    if (creditStats !== false) {
+      creditQuickMatchStats(state, homeId, hg);
+      creditQuickMatchStats(state, awayId, ag);
+    }
+    return { hg, ag };
   }
 
   /* ── Classement ─────────────────────────────────────────── */
@@ -3071,7 +3110,7 @@
     const userHome = fixture.home === state.clubId;
 
     state.fixtures.forEach(f => {
-      if (f.round === roundNo && !f.played) {
+      if (f.round === roundNo && !f.played && f !== fixture) {
         const q = quickResult(state, f.home, f.away);
         f.hg = q.hg;
         f.ag = q.ag;
@@ -3159,8 +3198,10 @@
 
     const lineup = lineupPlayers(state).filter(Boolean);
     const goalsByPlayer = {};
-    (result.events || []).filter(e => e.type === 'goal' && e.side === userSide && e.playerId).forEach(e => {
-      goalsByPlayer[e.playerId] = (goalsByPlayer[e.playerId] || 0) + 1;
+    const assistsByPlayer = {};
+    (result.events || []).filter(e => e.type === 'goal' && e.side === userSide).forEach(e => {
+      if (e.playerId) goalsByPlayer[e.playerId] = (goalsByPlayer[e.playerId] || 0) + 1;
+      if (e.assistId) assistsByPlayer[e.assistId] = (assistsByPlayer[e.assistId] || 0) + 1;
     });
 
     const injuryBenefits = structureBenefitsForClub(state, state.clubId);
@@ -3185,6 +3226,7 @@
         p.form = clamp(Math.round(p.form * 0.72 + rating * 10 * 0.28), 20, 96);
         p.fitness = clamp(p.fitness - Math.max(2, (6 + Math.floor(Math.random() * 9)) * (1 - fitnessMaintenance / 100)), 30, 100);
         p.goals += goalsByPlayer[p.id] || 0;
+        p.assists += assistsByPlayer[p.id] || 0;
         p.morale = clamp(p.morale + (win ? 3 : draw ? 0 : -4) + Math.round((rating - 6.5) * 1.4), 20, 99);
         FL.applyMatch(p, {
           rating,
@@ -5127,10 +5169,35 @@
   }
   function load() {
     try {
-      const raw = localStorage.getItem(SAVE_KEY);
-      if (!raw) return null;
-      const s = JSON.parse(raw);
-      if (!s || s.version !== 1 || !s.clubId || !Array.isArray(s.players)) return null;
+      const parseSave = text => {
+        try {
+          const value = text ? JSON.parse(text) : null;
+          return value && value.version === 1 && value.clubId && Array.isArray(value.players) ? value : null;
+        } catch (e) {
+          return null;
+        }
+      };
+      let raw = localStorage.getItem(SAVE_KEY);
+      let s = parseSave(raw);
+      let fromBackup = false;
+      if (!s) {
+        const backupRaw = localStorage.getItem(SAVE_KEY + '.bak');
+        const backup = parseSave(backupRaw);
+        if (backup) { raw = backupRaw; s = backup; fromBackup = true; }
+      }
+      if (!s) return null;
+      /* Filet de sécurité : on garde une copie de la sauvegarde chargée.
+         Si la sauvegarde principale disparaît ou est corrompue, elle est
+         restaurée automatiquement au prochain démarrage. */
+      try {
+        if (fromBackup) {
+          localStorage.setItem(SAVE_KEY, raw);
+        } else if (raw.length <= 2000000) {
+          localStorage.setItem(SAVE_KEY + '.bak', raw);
+        } else {
+          localStorage.removeItem(SAVE_KEY + '.bak');
+        }
+      } catch (e) { /* quota de stockage atteint */ }
       if (!s.leagueId) {
         const found = findClubAnywhere(s.clubId);
         s.leagueId = found ? found.league.id : 'fr';
@@ -5311,7 +5378,12 @@
       return null;
     }
   }
-  function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} }
+  function clearSave() {
+    try {
+      localStorage.removeItem(SAVE_KEY);
+      localStorage.removeItem(SAVE_KEY + '.bak');
+    } catch (e) { /* stockage indisponible */ }
+  }
 
   /* ── Coupe nationale ────────────────────────────────────── */
   function cupCountryClubs(state, country) {
@@ -8564,7 +8636,7 @@
     state.seasonOver = state.round >= roundsOf(state);
     state.fixtures.forEach(f => {
       if (f.round <= state.round) {
-        const q = quickResult(state, f.home, f.away);
+        const q = quickResult(state, f.home, f.away, false);
         f.hg = q.hg;
         f.ag = q.ag;
         f.played = true;
