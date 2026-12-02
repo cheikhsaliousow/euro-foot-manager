@@ -3665,10 +3665,9 @@
         if (isUser) {
           p.clubId = '__free__';
           userExpired.push(p);
-        } else if (Math.random() < 0.75) {
-          p.contract = 1 + Math.floor(Math.random() * 3);
         } else {
-          p.clubId = '__free__';
+          /* FootLord renouvelle tous les contrats IA dans l'année. */
+          p.contract = 1 + Math.floor(Math.random() * 3);
         }
         continue;
       }

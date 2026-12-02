@@ -23,7 +23,8 @@ Reverse de `next_season_helper.gd` (`_phase_renew_ai_contracts`,
 - Les contrats du joueur sont décrémentés chaque saison.
 - **Fin de l’auto-prolongation** des joueurs de l’utilisateur : un
   joueur dont le contrat arrive à zéro quitte le club librement.
-- Les clubs IA conservent leur renouvellement automatique.
+- Les clubs IA renouvellent automatiquement **tous** leurs contrats
+  arrivant à échéance, comme `_phase_renew_ai_contracts` dans FootLord.
 - Les départs libres sont enregistrés dans l’historique des transferts
   (« Agent libre », indemnité 0).
 - Si l’effectif descend sous 18 joueurs, il est complété avec les
