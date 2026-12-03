@@ -2951,6 +2951,7 @@
       const scorer = weightedPick(starters, goalWeight);
       if (!scorer) break;
       scorer.goals = (Number(scorer.goals) || 0) + 1;
+      scorer.roundGoals = (Number(scorer.roundGoals) || 0) + 1;
       scorers.push(scorer);
     }
     const assistCount = Math.max(0, Math.round(goals * 0.62));
@@ -2960,7 +2961,88 @@
       const assist = weightedPick(pool, assistWeight);
       if (!assist) break;
       assist.assists = (Number(assist.assists) || 0) + 1;
+      assist.roundAssists = (Number(assist.roundAssists) || 0) + 1;
     }
+  }
+
+  function recordQuickRoundRatings(state, fixture, hg, ag) {
+    [[fixture.home, hg, ag], [fixture.away, ag, hg]].forEach(entry => {
+      const [clubId, gf, ga] = entry;
+      const lineup = autoLineupFor(state, clubId, '4-3-3')
+        .map(id => playerById(state, id))
+        .filter(Boolean);
+      lineup.forEach(p => {
+        const base = 6.0 +
+          (gf > ga ? 0.45 : gf === ga ? 0.05 : -0.45) +
+          (Number(p.roundGoals) || 0) * 0.45 +
+          (Number(p.roundAssists) || 0) * 0.25 +
+          (Math.random() * 0.8 - 0.4);
+        p.roundRating = Math.round(clamp(base, 3, 10) * 10) / 10;
+      });
+    });
+  }
+
+  function recordOpponentRoundRatings(state, result, userSide) {
+    const side = userSide === 'home' ? 'away' : 'home';
+    const lineup = side === 'home' ? result.homeLineup : result.awayLineup;
+    const ratings = (result.ratings && result.ratings[side]) || {};
+    (lineup || []).filter(Boolean).forEach(p => {
+      if (p.roundRating > 0) return;
+      p.roundRating = Number(ratings[p.id]) || 6;
+    });
+    (result.events || []).filter(e => e.type === 'goal' && e.side === side && e.playerId).forEach(e => {
+      const p = playerById(state, e.playerId);
+      if (p) p.roundGoals = (Number(p.roundGoals) || 0) + 1;
+    });
+  }
+
+  function computeWeeklyAwards(state, roundNo) {
+    const leagueIds = new Set(D.CLUBS.map(c => c.id));
+    const players = state.players.filter(p =>
+      p.clubId && leagueIds.has(p.clubId) && Number(p.roundRating) > 0);
+    if (!players.length) {
+      state.players.forEach(p => { p.roundRating = 0; p.roundGoals = 0; p.roundAssists = 0; });
+      return null;
+    }
+    const score = p => (Number(p.roundRating) || 0) +
+      (Number(p.roundGoals) || 0) * 0.5 +
+      (Number(p.roundAssists) || 0) * 0.25;
+    const sorted = players.slice().sort((a, b) => score(b) - score(a));
+    const info = p => ({
+      id: p.id,
+      name: p.name,
+      pos: p.pos,
+      posCat: p.posCat,
+      clubId: p.clubId,
+      rating: Math.round((Number(p.roundRating) || 0) * 10) / 10,
+      goals: Number(p.roundGoals) || 0,
+      assists: Number(p.roundAssists) || 0
+    });
+    const team = [];
+    [['GK', 1], ['DEF', 4], ['MIL', 3], ['ATT', 3]].forEach(entry => {
+      const [cat, count] = entry;
+      let picked = 0;
+      for (const p of sorted) {
+        if (picked >= count) break;
+        if (p.posCat !== cat || team.indexOf(p) >= 0) continue;
+        team.push(p);
+        picked += 1;
+      }
+    });
+    sorted.forEach(p => { if (team.length < 11 && team.indexOf(p) < 0) team.push(p); });
+    const entry = {
+      season: state.season,
+      round: roundNo,
+      date: todayISO(state),
+      player: info(sorted[0]),
+      team: team.slice(0, 11).map(info)
+    };
+    state.weeklyAwards = (state.weeklyAwards || [])
+      .filter(a => !(a.season === state.season && a.round === roundNo));
+    state.weeklyAwards.push(entry);
+    if (state.weeklyAwards.length > 38) state.weeklyAwards = state.weeklyAwards.slice(-38);
+    state.players.forEach(p => { p.roundRating = 0; p.roundGoals = 0; p.roundAssists = 0; });
+    return entry;
   }
 
   function quickResult(state, homeId, awayId, creditStats, compKey) {
@@ -3091,11 +3173,13 @@
         if (f.round === roundNo && !f.played) {
           const q = quickResult(state, f.home, f.away);
           f.hg = q.hg; f.ag = q.ag; f.played = true;
+          recordQuickRoundRatings(state, f, q.hg, q.ag);
         }
       });
       state.round = roundNo;
       state.morale = clamp(state.morale + 1, 15, 99);
       advanceSplitPhase(state);
+      computeWeeklyAwards(state, roundNo);
       state.updatedAt = Date.now();
       if (state.round >= roundsOf(state)) endSeason(state);
       return { bye: true, round: roundNo };
@@ -3120,6 +3204,7 @@
       if (f.round === roundNo && !f.played) {
         const q = quickResult(state, f.home, f.away);
         f.hg = q.hg; f.ag = q.ag; f.played = true;
+        recordQuickRoundRatings(state, f, q.hg, q.ag);
       }
     });
 
@@ -3128,6 +3213,8 @@
     touchDate(state, ensureCalendar(state).league[roundNo]);
     squadOf(state).forEach(player => { if (player.called > 0) player.called -= 1; });
     applyUserMatch(state, result, userHome);
+    recordOpponentRoundRatings(state, result, userHome ? 'home' : 'away');
+    computeWeeklyAwards(state, roundNo);
     state.lastResult = { round: roundNo, homeId: fixture.home, awayId: fixture.away, hg: result.hg, ag: result.ag };
 
     applyFinances(state, userHome);
@@ -3153,6 +3240,7 @@
         f.hg = q.hg;
         f.ag = q.ag;
         f.played = true;
+        recordQuickRoundRatings(state, f, q.hg, q.ag);
       }
     });
     fixture.hg = userHome ? 0 : 3;
@@ -3184,6 +3272,7 @@
     tickSuspensionsForClub(state, fixture.away, 'league');
     ensureLineup(state, 'league');
     applyUserMatch(state, result, userHome, true);
+    computeWeeklyAwards(state, roundNo);
     state.lastResult = { round: roundNo, homeId: fixture.home, awayId: fixture.away, hg: fixture.hg, ag: fixture.ag, forfeit: true };
     applyFinances(state, userHome);
     if (state.round >= roundsOf(state)) endSeason(state);
@@ -3268,6 +3357,9 @@
         p.fitness = clamp(p.fitness - Math.max(2, (6 + Math.floor(Math.random() * 9)) * (1 - fitnessMaintenance / 100)), 30, 100);
         p.goals += goalsByPlayer[p.id] || 0;
         p.assists += assistsByPlayer[p.id] || 0;
+        p.roundRating = rating;
+        p.roundGoals = goalsByPlayer[p.id] || 0;
+        p.roundAssists = assistsByPlayer[p.id] || 0;
         p.morale = clamp(p.morale + (win ? 3 : draw ? 0 : -4) + Math.round((rating - 6.5) * 1.4), 20, 99);
         FL.applyMatch(p, {
           rating,
@@ -3982,6 +4074,7 @@
   function newSeason(state, loanDecisions) {
     if (state.promotionPending) return false;
     state.season += 1;
+    state.weeklyAwards = [];
     state.splitFinal = null;
     state.groupPlayoff = null;
     state.promotionPlayoffs = null;

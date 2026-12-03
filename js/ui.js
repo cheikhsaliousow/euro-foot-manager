@@ -1445,6 +1445,7 @@ let matchLiveHalfTimer = null;
   let prematchDue = null;
   let prematchTacticsOpen = false;
   let formationChoice = null;
+  let awardWeek = null;
 
   const UI_TONES = {
     sky: { idle: 'border-sky-200 bg-sky-50 text-sky-800', active: 'border-sky-600 bg-sky-600 text-white', dot: 'bg-sky-500', icon: 'text-sky-500', chip: 'border-sky-200 bg-sky-50 text-sky-700' },
@@ -5266,37 +5267,62 @@ let matchLiveHalfTimer = null;
       E.save(state);
     }
 
-    if (!awards) {
-      $('#view-recompenses').innerHTML = '<div class="panel"><div class="panel-head"><div><p class="panel-title">Récompenses</p><p class="panel-sub">Palmarès de la saison</p></div></div><div class="p-5 text-[11px] text-slate-600">Terminez une saison pour découvrir le Ballon d\'Or, le Golden Boy, le Golden Glove et l\'équipe-type.</div></div>';
+    const clubName = id => ((clubOf(id) || {}).name || '—');
+    const weeks = (state.weeklyAwards || []).filter(w => w.season === state.season).slice().reverse();
+    if (!awards && !weeks.length) {
+      $('#view-recompenses').innerHTML = '<div class="panel"><div class="panel-head"><div><p class="panel-title">Récompenses</p><p class="panel-sub">Palmarès de la saison</p></div></div><div class="p-5 text-[11px] text-slate-600">Jouez une journée de championnat pour découvrir l\'équipe de la semaine. Le Ballon d\'Or, le Golden Boy et l\'équipe-type arrivent en fin de saison.</div></div>';
       return;
     }
 
-    const clubName = id => ((clubOf(id) || {}).name || '—');
-    const card = (label, player, sub) => player
-      ? '<div class="award-card"><p class="award-card__label">' + label + '</p><p class="award-card__name">' + esc(player.name) + '</p><p class="award-card__meta">' + esc(clubName(player.clubId)) + ' · ' + esc(player.pos) + '</p>' + (sub ? '<p class="award-card__value">' + sub + '</p>' : '') + '</div>'
-      : '<div class="award-card"><p class="award-card__label">' + label + '</p><p class="award-card__meta">Non attribué</p></div>';
+    let weeklyPanel = '';
+    if (weeks.length) {
+      const selected = weeks.find(w => Number(w.round) === Number(awardWeek)) || weeks[0];
+      const weekTabs = weeks.slice(0, 8).map(w =>
+        '<button type="button" data-action="award-week" data-round="' + w.round + '" class="euro-tab ' + (selected.round === w.round ? 'is-on' : '') + '">J' + w.round + '</button>'
+      ).join('');
+      const weeklyTeam = (selected.team || []).map(p =>
+        '<div class="mini-row"><span class="mini-row__tag">' + esc(p.pos) + '</span><div class="min-w-0 flex-1"><p class="mini-row__main truncate">' + esc(p.name) + '</p><p class="mini-row__sub">' + esc(clubName(p.clubId)) + '</p></div><span class="text-[10px] font-bold text-slate-900">' + Number(p.rating || 0).toFixed(1) + '</span></div>'
+      ).join('');
+      const best = selected.player || null;
+      weeklyPanel =
+        '<div class="panel mb-4"><div class="panel-head"><div><p class="panel-title">Équipe de la semaine</p><p class="panel-sub">Journée ' + selected.round + ' · ' + E.fmtDateShort(selected.date || '') + '</p></div><div class="euro-tabs">' + weekTabs + '</div></div>' +
+          '<div class="grid grid-cols-1 lg:grid-cols-[220px_1fr] gap-3 p-4">' +
+            '<div class="rounded-xl border border-indigo-100 bg-indigo-50 p-3">' +
+              '<p class="text-[8px] font-bold uppercase tracking-wider text-indigo-500">Joueur de la semaine</p>' +
+              (best ? '<p class="text-[14px] font-bold text-indigo-950 mt-1">' + esc(best.name) + '</p><p class="text-[9px] text-indigo-700">' + esc(clubName(best.clubId)) + ' · ' + esc(best.pos) + ' · ' + Number(best.rating || 0).toFixed(1) + '</p><p class="text-[8.5px] text-indigo-600 mt-1">' + Number(best.goals || 0) + ' but(s) · ' + Number(best.assists || 0) + ' passe(s)</p>' : '<p class="text-[10px] text-indigo-700 mt-1">Non attribué</p>') +
+            '</div>' +
+            '<div class="px-1">' + (weeklyTeam || '<p class="text-[10px] text-slate-500">Équipe indisponible.</p>') + '</div>' +
+          '</div></div>';
+    }
 
-    const cards =
-      card('Ballon d\'Or', awards.mvp, 'Note ' + (awards.mvp ? awards.mvp.rating : '')) +
-      card('Golden Boy', awards.young, awards.young ? 'Note ' + awards.young.rating : '') +
-      card('Golden Glove', awards.keeper, awards.keeper ? 'Note ' + awards.keeper.rating : '') +
-      card('Meilleur buteur', awards.scorer, awards.scorer ? awards.scorer.goals + ' buts' : '') +
-      card('Meilleur passeur', awards.assister, awards.assister ? awards.assister.assists + ' passes' : '');
+    let seasonPanel = '';
+    if (awards) {
+      const card = (label, player, sub) => player
+        ? '<div class="award-card"><p class="award-card__label">' + label + '</p><p class="award-card__name">' + esc(player.name) + '</p><p class="award-card__meta">' + esc(clubName(player.clubId)) + ' · ' + esc(player.pos) + '</p>' + (sub ? '<p class="award-card__value">' + sub + '</p>' : '') + '</div>'
+        : '<div class="award-card"><p class="award-card__label">' + label + '</p><p class="award-card__meta">Non attribué</p></div>';
+      const cards =
+        card('Ballon d\'Or', awards.mvp, 'Note ' + (awards.mvp ? awards.mvp.rating : '')) +
+        card('Golden Boy', awards.young, awards.young ? 'Note ' + awards.young.rating : '') +
+        card('Golden Glove', awards.keeper, awards.keeper ? 'Note ' + awards.keeper.rating : '') +
+        card('Meilleur buteur', awards.scorer, awards.scorer ? awards.scorer.goals + ' buts' : '') +
+        card('Meilleur passeur', awards.assister, awards.assister ? awards.assister.assists + ' passes' : '');
+      const team = awards.team && awards.team.length
+        ? awards.team.map(player => '<div class="mini-row"><span class="mini-row__tag">' + esc(player.pos) + '</span><div class="min-w-0 flex-1"><p class="mini-row__main truncate">' + esc(player.name) + '</p><p class="mini-row__sub">' + esc(clubName(player.clubId)) + '</p></div><span class="text-[10px] font-bold text-slate-900">' + player.rating.toFixed(1) + '</span></div>').join('')
+        : '<p class="py-2 text-[10px] text-slate-500">Équipe-type indisponible.</p>';
+      const history = state.awards.slice().reverse().map(item =>
+        '<div class="mini-row"><span class="mini-row__tag">S' + item.season + '</span><div class="min-w-0 flex-1"><p class="mini-row__main">' + esc(item.mvp ? item.mvp.name : '—') + '</p><p class="mini-row__sub">Ballon d\'Or · ' + esc(item.scorer ? item.scorer.name : '—') + ' meilleur buteur</p></div></div>'
+      ).join('');
+      seasonPanel =
+        '<div class="panel mb-4"><div class="panel-head"><div><p class="panel-title">Palmarès · Saison ' + awards.season + '</p><p class="panel-sub">Les meilleurs de la saison</p></div></div><div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 p-4">' + cards + '</div></div>' +
+        '<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">' +
+          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Équipe-type</p><p class="panel-sub">4-3-3 de la saison</p></div></div><div class="px-4 py-1">' + team + '</div></div>' +
+          '<div class="panel"><div class="panel-head"><div><p class="panel-title">Historique</p><p class="panel-sub">Les Ballons d\'Or du club et du championnat</p></div></div><div class="px-4 py-1">' + (history || '<p class="py-2 text-[10px] text-slate-500">Aucun historique.</p>') + '</div></div>' +
+        '</div>';
+    } else {
+      seasonPanel = '<div class="panel"><div class="panel-head"><div><p class="panel-title">Palmarès de la saison</p><p class="panel-sub">En attente</p></div></div><div class="p-5 text-[10.5px] text-slate-600">Le Ballon d\'Or, le Golden Boy, le Golden Glove et l\'équipe-type seront attribués à la fin de la saison.</div></div>';
+    }
 
-    const team = awards.team && awards.team.length
-      ? awards.team.map(player => '<div class="mini-row"><span class="mini-row__tag">' + esc(player.pos) + '</span><div class="min-w-0 flex-1"><p class="mini-row__main truncate">' + esc(player.name) + '</p><p class="mini-row__sub">' + esc(clubName(player.clubId)) + '</p></div><span class="text-[10px] font-bold text-slate-900">' + player.rating.toFixed(1) + '</span></div>').join('')
-      : '<p class="py-2 text-[10px] text-slate-500">Équipe-type indisponible.</p>';
-
-    const history = state.awards.slice().reverse().map(item =>
-      '<div class="mini-row"><span class="mini-row__tag">S' + item.season + '</span><div class="min-w-0 flex-1"><p class="mini-row__main">' + esc(item.mvp ? item.mvp.name : '—') + '</p><p class="mini-row__sub">Ballon d\'Or · ' + esc(item.scorer ? item.scorer.name : '—') + ' meilleur buteur</p></div></div>'
-    ).join('');
-
-    $('#view-recompenses').innerHTML =
-      '<div class="panel mb-4"><div class="panel-head"><div><p class="panel-title">Palmarès · Saison ' + awards.season + '</p><p class="panel-sub">Les meilleurs de la saison</p></div></div><div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 p-4">' + cards + '</div></div>' +
-      '<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Équipe-type</p><p class="panel-sub">4-3-3 de la saison</p></div></div><div class="px-4 py-1">' + team + '</div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Historique</p><p class="panel-sub">Les Ballons d\'Or du club et du championnat</p></div></div><div class="px-4 py-1">' + (history || '<p class="py-2 text-[10px] text-slate-500">Aucun historique.</p>') + '</div></div>' +
-      '</div>';
+    $('#view-recompenses').innerHTML = weeklyPanel + seasonPanel;
   }
 
   /* ── Sélections : Euro & Coupe du monde ─────────────────── */
@@ -5701,7 +5727,7 @@ let matchLiveHalfTimer = null;
         '</div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Match</p><p class="panel-sub">Options de simulation</p></div></div><div class="p-4"><div class="flex items-start justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-900">Remplacements automatiques</p><p class="text-[9px] text-slate-500 mt-0.5">Le staff remplace les joueurs fatigués à la mi-temps et à la 70e minute.</p></div><button type="button" data-action="toggle-auto-subs" class="rounded-full px-3 py-1.5 text-[9.5px] font-bold ' + (state.settings && state.settings.autoSubs ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500') + '">' + (state.settings && state.settings.autoSubs ? 'Activé' : 'Désactivé') + '</button></div></div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Nouvelle carrière</p><p class="panel-sub">Cette action efface la partie en cours</p></div></div><div class="p-4"><p class="text-[10px] text-slate-500">Commencez avec un autre club ou un autre manager. La sauvegarde actuelle sera supprimée définitivement.</p><button type="button" data-action="reset-game" class="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-2 text-[10.5px] font-bold text-white"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Recommencer une carrière</button></div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261316</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261317</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
       '</div>';
   }
 
@@ -7870,6 +7896,7 @@ let matchLiveHalfTimer = null;
             toast('Remplacements : ' + ({ tot: 'tôt', normal: 'normal', tardif: 'tardif', jamais: 'jamais' }[state.tactics.subs]) + '.');
             return;
           }
+          case 'award-week': awardWeek = Number(actionEl.dataset.round) || null; renderCurrent(); return;
           case 'squad-filter': squadFilter = actionEl.dataset.filter; renderCurrent(); return;
           case 'match-round': {
             const base = matchRound || (state.seasonOver ? E.roundsOf(state) : Math.min(E.roundsOf(state), state.round + 1));
