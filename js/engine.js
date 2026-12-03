@@ -882,7 +882,7 @@
     const rounds = [];
     const semis = [];
     [[seeds[0], seeds[3]], [seeds[1], seeds[2]]].forEach(pair => {
-      const res = simulateMatch(state, pair[0], pair[1]);
+      const res = simulateMatch(state, pair[0], pair[1], 'promotion');
       let winner = pair[0];
       let pens = false;
       if (res.hg > res.ag) winner = pair[0];
@@ -892,7 +892,7 @@
     });
     rounds.push({ label: 'Demi-finales', ties: semis });
     const finalists = semis.map(t => t.winner);
-    const res = simulateMatch(state, finalists[0], finalists[1]);
+    const res = simulateMatch(state, finalists[0], finalists[1], 'promotion');
     let winner = finalists[0];
     let pens = false;
     if (res.hg > res.ag) winner = finalists[0];
@@ -990,7 +990,7 @@
       if (home === state.clubId || away === state.clubId) {
         return { home, away, hg: null, ag: null, winner: null, pens: false, pending: true };
       }
-      const res = simulateMatch(state, home, away);
+      const res = simulateMatch(state, home, away, 'promotion');
       let winner = home;
       let pens = false;
       if (res.hg > res.ag) winner = home;
@@ -1034,7 +1034,7 @@
     const semis = playoff.rounds[0].ties;
     const userSemi = semis.find(t => t.pending && (t.home === state.clubId || t.away === state.clubId));
     if (userSemi) {
-      const res = simulateMatch(state, userSemi.home, userSemi.away);
+      const res = simulateMatch(state, userSemi.home, userSemi.away, 'promotion');
       let winner = userSemi.home;
       let pens = false;
       if (res.hg > res.ag) winner = userSemi.home;
@@ -1059,7 +1059,7 @@
       }
 
       const finalTie = { home: finalists[0], away: finalists[1] };
-      const fres = simulateMatch(state, finalTie.home, finalTie.away);
+      const fres = simulateMatch(state, finalTie.home, finalTie.away, 'promotion');
       let fwinner = finalTie.home;
       let fpens = false;
       if (fres.hg > fres.ag) fwinner = finalTie.home;
@@ -1079,7 +1079,7 @@
 
     const finalTie = playoff.rounds[1].ties.find(t => t.pending && (t.home === state.clubId || t.away === state.clubId));
     if (finalTie) {
-      const res = simulateMatch(state, finalTie.home, finalTie.away);
+      const res = simulateMatch(state, finalTie.home, finalTie.away, 'promotion');
       let winner = finalTie.home;
       let pens = false;
       if (res.hg > res.ag) winner = finalTie.home;
@@ -1331,10 +1331,11 @@
     return best;
   }
 
-  function autoLineupFor(state, clubId, formationKey) {
+  function autoLineupFor(state, clubId, formationKey, compKey) {
     const formation = D.FORMATIONS[formationKey] || D.FORMATIONS['4-3-3'];
     const pool = squadOf(state, clubId);
     if (!pool.length) return formation.slots.map(() => null);
+    const suspensionKey = compKey || 'league';
     const slots = formation.slots;
     const roles = slots.map(slot => D.slotRole ? D.slotRole(slot) : 'CM');
     const ratingCache = new Map();
@@ -1350,7 +1351,7 @@
       score += (p.form || 60) * 0.05 + (p.fitness || 90) * 0.02;
       if (isInjured(state, p)) score -= 250;
       if (p.called > 0) score -= 250;
-      if (isSuspended(p)) score -= 250;
+      if (isSuspended(p, suspensionKey)) score -= 250;
       return score;
     };
     const used = new Set();
@@ -1402,7 +1403,7 @@
     }
     return picks.map(p => p ? p.id : null);
   }
-  function autoLineup(state) { return autoLineupFor(state, state.clubId, state.tactics.formation); }
+  function autoLineup(state, compKey) { return autoLineupFor(state, state.clubId, state.tactics.formation, compKey); }
 
   function lineupPlayers(state) {
     const slots = formationOf(state).slots;
@@ -1423,10 +1424,11 @@
     return sorted[0] ? sorted[0].id : null;
   }
 
-  function autoBench(state, count) {
+  function autoBench(state, count, compKey) {
     const size = count || 7;
+    const suspensionKey = compKey || 'league';
     const lineup = new Set((state.lineup || []).filter(Boolean));
-    const squad = squadOf(state).filter(p => !lineup.has(p.id) && !isInjured(state, p) && !isSuspended(p));
+    const squad = squadOf(state).filter(p => !lineup.has(p.id) && !isInjured(state, p) && !isSuspended(p, suspensionKey));
     const picks = [];
     const gk = squad.find(p => p.pos === 'GK');
     if (gk) picks.push(gk.id);
@@ -1436,13 +1438,14 @@
     return picks.slice(0, size);
   }
 
-  function syncBench(state) {
+  function syncBench(state, compKey) {
+    const suspensionKey = compKey || 'league';
     const squad = squadOf(state);
     const valid = new Set(squad.map(p => p.id));
     const lineup = new Set((state.lineup || []).filter(Boolean));
     state.bench = (state.bench || []).filter(id => valid.has(id) && !lineup.has(id));
     if (state.bench.length < 7) {
-      autoBench(state, 7).forEach(id => {
+      autoBench(state, 7, suspensionKey).forEach(id => {
         if (state.bench.length < 7 && state.bench.indexOf(id) < 0 && !lineup.has(id)) state.bench.push(id);
       });
     }
@@ -1450,7 +1453,8 @@
     return state.bench;
   }
 
-  function ensureLineup(state) {
+  function ensureLineup(state, compKey) {
+    const suspensionKey = compKey || 'league';
     const squad = squadOf(state);
     if (!squad.length) {
       state.lineup = [];
@@ -1462,16 +1466,16 @@
     const lineup = [];
     (state.lineup || []).forEach(id => {
       const p = playerById(state, id);
-      if (valid.has(id) && p && !isInjured(state, p) && !isSuspended(p) && !seen.has(id)) { seen.add(id); lineup.push(id); }
+      if (valid.has(id) && p && !isInjured(state, p) && !isSuspended(p, suspensionKey) && !seen.has(id)) { seen.add(id); lineup.push(id); }
     });
     if (lineup.length < 11) {
-      autoLineup(state).forEach(id => {
+      autoLineup(state, suspensionKey).forEach(id => {
         if (lineup.length < 11 && valid.has(id) && !seen.has(id)) { seen.add(id); lineup.push(id); }
       });
     }
     state.lineup = lineup.slice(0, 11);
     if (!state.lineup.includes(state.captain)) state.captain = pickCaptain(state);
-    syncBench(state);
+    syncBench(state, suspensionKey);
     return state.lineup;
   }
 
@@ -2703,17 +2707,20 @@
     return items[items.length - 1];
   }
 
-  function simulateMatch(state, homeId, awayId) {
+  function simulateMatch(state, homeId, awayId, compKey) {
     const userHome = homeId === state.clubId;
     const userAway = awayId === state.clubId;
     const userSide = userHome ? 'home' : userAway ? 'away' : null;
+    const suspensionKey = compKey || 'league';
+    const suspensionActive = suspensionKey !== 'friendly';
     if (userSide) ensureSetPieceRoles(state);
     const { lambdaH, lambdaA } = matchLambdas(state, homeId, awayId);
-    const homeSuspendedBefore = squadOf(state, homeId).filter(p => isSuspended(p));
-    const awaySuspendedBefore = squadOf(state, awayId).filter(p => isSuspended(p));
+    const homeSuspendedBefore = suspensionActive ? squadOf(state, homeId).filter(p => isSuspended(p, suspensionKey)) : [];
+    const awaySuspendedBefore = suspensionActive ? squadOf(state, awayId).filter(p => isSuspended(p, suspensionKey)) : [];
+    if (userSide && suspensionActive) ensureLineup(state, suspensionKey);
 
-    const homeLineup = (userHome ? lineupPlayers(state) : autoLineupFor(state, homeId, '4-3-3').map(id => playerById(state, id))).filter(p => p && !isSuspended(p));
-    const awayLineup = (userAway ? lineupPlayers(state) : autoLineupFor(state, awayId, '4-3-3').map(id => playerById(state, id))).filter(p => p && !isSuspended(p));
+    const homeLineup = (userHome ? lineupPlayers(state) : autoLineupFor(state, homeId, '4-3-3', suspensionKey).map(id => playerById(state, id))).filter(p => p && (!suspensionActive || !isSuspended(p, suspensionKey)));
+    const awayLineup = (userAway ? lineupPlayers(state) : autoLineupFor(state, awayId, '4-3-3', suspensionKey).map(id => playerById(state, id))).filter(p => p && (!suspensionActive || !isSuspended(p, suspensionKey)));
 
     const homeGoalMinutes = [];
     const awayGoalMinutes = [];
@@ -2879,23 +2886,25 @@
 
     /* Cartons rouges : 1 match pour un second jaune, 2 pour un rouge
        direct. Les joueurs déjà suspendus purgent un match. */
-    const applyCardBans = (side, suspendedBefore) => {
-      events.filter(e => e.side === side && e.type === 'red' && e.playerId).forEach(e => {
-        const p = playerById(state, e.playerId);
-        if (!p) return;
-        const ban = e.doubleYellow ? 1 : 2;
-        p.suspendedMatches = Math.max(suspensionCount(p), ban);
-        if (p.clubId === state.clubId) {
-          addNews(state, 'Suspension : ' + p.name,
-            (e.doubleYellow ? 'Second carton jaune' : 'Carton rouge') + ' · ' + ban +
-            ' match' + (ban > 1 ? 's' : '') + ' de suspension.', 'bad');
-        }
-      });
-      suspendedBefore.forEach(p => tickSuspension(p));
-    };
-    applyCardBans('home', homeSuspendedBefore);
-    applyCardBans('away', awaySuspendedBefore);
-    if (userSide) ensureLineup(state);
+    if (suspensionActive) {
+      const applyCardBans = (side, suspendedBefore) => {
+        events.filter(e => e.side === side && e.type === 'red' && e.playerId).forEach(e => {
+          const p = playerById(state, e.playerId);
+          if (!p) return;
+          const ban = e.doubleYellow ? 1 : 2;
+          applySuspension(p, ban, suspensionKey);
+          if (p.clubId === state.clubId) {
+            addNews(state, 'Suspension : ' + p.name,
+              (e.doubleYellow ? 'Second carton jaune' : 'Carton rouge') + ' · ' + ban +
+              ' match' + (ban > 1 ? 's' : '') + ' de suspension en ' + suspensionLabel(state, suspensionKey).toLowerCase() + '.', 'bad');
+          }
+        });
+        suspendedBefore.forEach(p => tickSuspension(p, suspensionKey));
+      };
+      applyCardBans('home', homeSuspendedBefore);
+      applyCardBans('away', awaySuspendedBefore);
+      if (userSide) ensureLineup(state, suspensionKey);
+    }
 
     const countSide = (side, type) => events.filter(e => e.side === side && e.type === type).length;
     const shotsH = Math.max(3, countSide('home', 'goal') + countSide('home', 'save') + countSide('home', 'miss'));
@@ -2954,13 +2963,16 @@
     }
   }
 
-  function quickResult(state, homeId, awayId, creditStats) {
+  function quickResult(state, homeId, awayId, creditStats, compKey) {
     const { lambdaH, lambdaA } = matchLambdas(state, homeId, awayId);
     const hg = simulateGoalsFromLambda(lambdaH);
     const ag = simulateGoalsFromLambda(lambdaA);
     if (creditStats !== false) {
       creditQuickMatchStats(state, homeId, hg);
       creditQuickMatchStats(state, awayId, ag);
+      const suspensionKey = compKey || 'league';
+      tickSuspensionsForClub(state, homeId, suspensionKey);
+      tickSuspensionsForClub(state, awayId, suspensionKey);
     }
     return { hg, ag };
   }
@@ -3097,7 +3109,7 @@
     applyCallups(state);
     ensureLineup(state);
     const userHome = fixture.home === state.clubId;
-    const result = simulateMatch(state, fixture.home, fixture.away);
+    const result = simulateMatch(state, fixture.home, fixture.away, 'league');
 
     fixture.hg = result.hg;
     fixture.ag = result.ag;
@@ -3168,6 +3180,9 @@
       awayId: fixture.away,
       forfeit: true
     };
+    tickSuspensionsForClub(state, fixture.home, 'league');
+    tickSuspensionsForClub(state, fixture.away, 'league');
+    ensureLineup(state, 'league');
     applyUserMatch(state, result, userHome, true);
     state.lastResult = { round: roundNo, homeId: fixture.home, awayId: fixture.away, hg: fixture.hg, ag: fixture.ag, forfeit: true };
     applyFinances(state, userHome);
@@ -3460,7 +3475,7 @@
     if (!split || !split.apertura.length || !split.clausura.length) return;
     const aperturaWinner = split.apertura[0].club.id;
     const clausuraWinner = split.clausura[0].club.id;
-    const result = simulateMatch(state, aperturaWinner, clausuraWinner);
+    const result = simulateMatch(state, aperturaWinner, clausuraWinner, 'league');
     let winner = aperturaWinner;
     let pens = false;
     if (result.hg > result.ag) winner = aperturaWinner;
@@ -3499,7 +3514,7 @@
         const home = list[i];
         const away = list[i + 1];
         if (away == null) { winners.push(home); continue; }
-        const res = simulateMatch(state, home, away);
+        const res = simulateMatch(state, home, away, 'league');
         let winner = home;
         let pens = false;
         if (res.hg > res.ag) winner = home;
@@ -3622,6 +3637,7 @@
         if (p.seasonHistory.length > 18) p.seasonHistory = p.seasonHistory.slice(-18);
       }
       p.apps = 0; p.goals = 0; p.assists = 0; p.ratingSum = 0;
+      p.suspended = {};
       p.suspendedMatches = 0;
       p.fitness = 92; p.injured = 0; p.injury = ''; p.injuryEnd = ''; p.injuryType = ''; p.form = 60;
     });
@@ -5644,15 +5660,15 @@
     return Math.random() < 0.5 + diff ? homeId : awayId;
   }
 
-  function simulateCupTie(state, homeId, awayId, twoLegged) {
-    const first = simulateMatch(state, homeId, awayId);
+  function simulateCupTie(state, homeId, awayId, twoLegged, compKey) {
+    const first = simulateMatch(state, homeId, awayId, compKey);
     let hg = first.hg;
     let ag = first.ag;
     let legs = null;
     let result = first;
 
     if (twoLegged) {
-      const second = simulateMatch(state, awayId, homeId);
+      const second = simulateMatch(state, awayId, homeId, compKey);
       legs = [
         { home: homeId, away: awayId, hg: first.hg, ag: first.ag },
         { home: awayId, away: homeId, hg: second.hg, ag: second.ag }
@@ -5681,7 +5697,7 @@
     const results = [];
     const winners = [];
     meta.fixtures.forEach(tie => {
-      const sim = simulateCupTie(state, tie.home, tie.away, meta.twoLegged);
+      const sim = simulateCupTie(state, tie.home, tie.away, meta.twoLegged, 'cup:' + cup.id);
       results.push(sim);
       winners.push(sim.winner);
     });
@@ -6579,7 +6595,7 @@
 
     if (comp.stage === 'groups') {
       const day = withNationalSquads(state, comp.groups.flat(), () => comp.fixtures.map((groupDays, g) => groupDays[comp.matchday].map(pair => {
-        const res = simulateMatch(state, 'nt-' + pair.home, 'nt-' + pair.away);
+        const res = simulateMatch(state, 'nt-' + pair.home, 'nt-' + pair.away, 'national');
         return { group: g, home: pair.home, away: pair.away, hg: res.hg, ag: res.ag, events: res.events };
       })).flat());
       comp.results[comp.matchday] = day;
@@ -6594,7 +6610,7 @@
     const result = withNationalSquads(state, k.ties.flatMap(t => [t.a, t.b]), () => {
       k.ties.forEach(tie => {
         if (tie.winner) return;
-        const res = simulateMatch(state, 'nt-' + tie.a, 'nt-' + tie.b);
+        const res = simulateMatch(state, 'nt-' + tie.a, 'nt-' + tie.b, 'national');
         tie.hg = res.hg; tie.ag = res.ag; tie.events = res.events;
         if (tie.hg > tie.ag) tie.winner = tie.a;
         else if (tie.ag > tie.hg) tie.winner = tie.b;
@@ -6738,7 +6754,7 @@
 
     if (comp.stage === 'groups') {
       const day = withNationalSquads(state, comp.groups.flat(), () => comp.fixtures.map((groupDays, gi) => groupDays[comp.matchday].map(pair => {
-        const res = simulateMatch(state, 'nt-' + pair.home, 'nt-' + pair.away);
+        const res = simulateMatch(state, 'nt-' + pair.home, 'nt-' + pair.away, 'national');
         return { group: gi, home: pair.home, away: pair.away, hg: res.hg, ag: res.ag, events: res.events };
       })).flat());
       comp.results[comp.matchday] = day;
@@ -6754,7 +6770,7 @@
     const result = withNationalSquads(state, k.ties.flatMap(t => [t.a, t.b]), () => {
       k.ties.forEach(tie => {
         if (tie.winner) return;
-        const res = simulateMatch(state, 'nt-' + tie.a, 'nt-' + tie.b);
+        const res = simulateMatch(state, 'nt-' + tie.a, 'nt-' + tie.b, 'national');
         tie.hg = res.hg;
         tie.ag = res.ag;
         tie.events = res.events;
@@ -7036,7 +7052,7 @@
       const pairs = comp.matchdays[comp.matchday];
       if (!pairs) return { error: 'Journée indisponible.' };
       const results = pairs.map(pair => {
-        const res = simulateMatch(state, pair.home, pair.away);
+        const res = simulateMatch(state, pair.home, pair.away, kind);
         return { home: pair.home, away: pair.away, hg: res.hg, ag: res.ag, result: res };
       });
       comp.results.push(...results.map(r => ({ home: r.home, away: r.away, hg: r.hg, ag: r.ag })));
@@ -7057,8 +7073,8 @@
     k.ties.forEach(tie => {
       if (tie.winner) return;
       if (twoLegged) {
-        const first = simulateMatch(state, tie.b, tie.a);
-        const second = simulateMatch(state, tie.a, tie.b);
+        const first = simulateMatch(state, tie.b, tie.a, kind);
+        const second = simulateMatch(state, tie.a, tie.b, kind);
         tie.legs = [
           { home: tie.b, away: tie.a, hg: first.hg, ag: first.ag },
           { home: tie.a, away: tie.b, hg: second.hg, ag: second.ag }
@@ -7070,7 +7086,7 @@
         else if (tie.ag > tie.hg) tie.winner = tie.b;
         else { tie.winner = Math.random() < 0.5 ? tie.a : tie.b; tie.pens = true; }
       } else {
-        const only = simulateMatch(state, tie.a, tie.b);
+        const only = simulateMatch(state, tie.a, tie.b, kind);
         tie.legs = [{ home: tie.a, away: tie.b, hg: only.hg, ag: only.ag }];
         tie.hg = only.hg; tie.ag = only.ag;
         tie.lastResult = only;
@@ -7118,7 +7134,7 @@
     if (info.played) return { error: 'Supercoupe déjà jouée.' };
     const home = info.uclWinner;
     const away = info.uelWinner;
-    const res = simulateMatch(state, home, away);
+    const res = simulateMatch(state, home, away, 'supercup');
     processInjuriesForResult(state, res);
     let winner = null;
     let pens = false;
@@ -7471,7 +7487,7 @@
       comp.groups.forEach(group => {
         const pairs = group.pairs[matchday] || [];
         pairs.forEach(pair => {
-          const res = simulateMatch(state, pair[0], pair[1]);
+          const res = simulateMatch(state, pair[0], pair[1], kind);
           continentalApplyResult(group, pair[0], pair[1], res.hg, res.ag);
           if (!userTie && (pair[0] === state.clubId || pair[1] === state.clubId)) {
             userTie = {
@@ -7498,8 +7514,8 @@
     ties.forEach(tie => {
       if (tie.winner) return;
       if (twoLegged) {
-        const first = simulateMatch(state, tie.b, tie.a);
-        const second = simulateMatch(state, tie.a, tie.b);
+        const first = simulateMatch(state, tie.b, tie.a, kind);
+        const second = simulateMatch(state, tie.a, tie.b, kind);
         tie.legs = [
           { home: tie.b, away: tie.a, hg: first.hg, ag: first.ag },
           { home: tie.a, away: tie.b, hg: second.hg, ag: second.ag }
@@ -7511,7 +7527,7 @@
         else if (tie.ag > tie.hg) tie.winner = tie.b;
         else { tie.winner = penaltyWinner(tie.a, tie.b); tie.pens = true; }
       } else {
-        const only = simulateMatch(state, tie.a, tie.b);
+        const only = simulateMatch(state, tie.a, tie.b, kind);
         tie.legs = [{ home: tie.a, away: tie.b, hg: only.hg, ag: only.ag }];
         tie.hg = only.hg; tie.ag = only.ag;
         tie.lastResult = only;
@@ -7974,8 +7990,8 @@
       return { error: 'Ce match amical est prévu le ' + fmtDateLong(f.date) + '.' };
     }
     const userHome = f.home === state.clubId;
-    ensureLineup(state);
-    const result = simulateMatch(state, f.home, f.away);
+    ensureLineup(state, 'friendly');
+    const result = simulateMatch(state, f.home, f.away, 'friendly');
     processInjuriesForResult(state, result);
     f.hg = result.hg;
     f.ag = result.ag;
@@ -8998,25 +9014,82 @@
     return Math.max(0, daysBetween(todayISO(state), p.injuryEnd));
   }
 
-  /* ── Suspensions (cartons) ──────────────────────────────── */
-  function suspensionCount(p) {
-    return Math.max(0, Math.round(Number(p && p.suspendedMatches) || 0));
+  /* ── Suspensions par compétition (cartons) ──────────────── */
+  function ensureSuspensions(p) {
+    if (!p) return {};
+    if (!p.suspended || typeof p.suspended !== 'object' || Array.isArray(p.suspended)) {
+      p.suspended = {};
+    }
+    const legacy = Number(p.suspendedMatches) || 0;
+    if (legacy > 0 && !Object.keys(p.suspended).length) p.suspended.global = legacy;
+    if (p.suspendedMatches != null) p.suspendedMatches = 0;
+    return p.suspended;
   }
 
-  function isSuspended(p) {
-    return suspensionCount(p) > 0;
+  function suspensionCount(p, key) {
+    const map = ensureSuspensions(p);
+    if (key) {
+      return Math.max(0, Math.round(Math.max(Number(map[key]) || 0, Number(map.global) || 0)));
+    }
+    return Object.keys(map).reduce((max, k) => Math.max(max, Number(map[k]) || 0), 0);
   }
 
-  function applySuspension(p, matches) {
+  function isSuspended(p, key) {
+    return suspensionCount(p, key) > 0;
+  }
+
+  function applySuspension(p, matches, key) {
     if (!p) return 0;
-    p.suspendedMatches = Math.max(suspensionCount(p), Math.max(1, Math.round(Number(matches) || 1)));
-    return p.suspendedMatches;
+    const map = ensureSuspensions(p);
+    const k = key || 'league';
+    const ban = Math.max(1, Math.round(Number(matches) || 1));
+    map[k] = Math.max(Number(map[k]) || 0, ban);
+    return map[k];
   }
 
-  function tickSuspension(p) {
-    if (!p || suspensionCount(p) <= 0) return 0;
-    p.suspendedMatches = suspensionCount(p) - 1;
-    return p.suspendedMatches;
+  function tickSuspension(p, key) {
+    const map = ensureSuspensions(p);
+    if (key && Number(map[key]) > 0) {
+      map[key] = Math.max(0, Math.round(Number(map[key])) - 1);
+      if (!map[key]) delete map[key];
+    }
+    if (Number(map.global) > 0) {
+      map.global = Math.max(0, Math.round(Number(map.global)) - 1);
+      if (!map.global) delete map.global;
+    }
+    return suspensionCount(p, key);
+  }
+
+  function suspensionDetails(p) {
+    const map = ensureSuspensions(p);
+    return Object.keys(map)
+      .filter(k => Number(map[k]) > 0)
+      .map(k => ({ key: k, matches: Math.round(Number(map[k])) }));
+  }
+
+  function suspensionLabel(state, key) {
+    if (!key || key === 'global') return 'Toutes compétitions';
+    if (key === 'league') return 'Championnat';
+    if (key === 'cup' || key.indexOf('cup:') === 0) {
+      const id = key.indexOf('cup:') === 0 ? key.slice(4) : '';
+      const cup = state && state.cups && state.cups[id];
+      return cup ? cup.name : 'Coupe nationale';
+    }
+    if (key === 'ucl') return 'Ligue des champions';
+    if (key === 'uel') return 'Ligue Europa';
+    if (key === 'supercup') return 'Supercoupe';
+    if (key === 'caf') return 'CAF Champions League';
+    if (key === 'libertadores') return 'Libertadores';
+    if (key === 'afc') return 'AFC Champions League';
+    if (key === 'concacaf') return 'CONCACAF Champions Cup';
+    if (key === 'national') return 'Sélection';
+    if (key === 'friendly') return 'Match amical';
+    return key;
+  }
+
+  function tickSuspensionsForClub(state, clubId, key) {
+    if (!key || key === 'friendly') return;
+    squadOf(state, clubId).forEach(p => { if (isSuspended(p, key)) tickSuspension(p, key); });
   }
 
   function injuryDurationText(days) {
@@ -9746,7 +9819,7 @@
     loanLimit, loanInterestRate, loanMonthlyPayment, ensureBankLoan, takeBankLoan,
     repayBankLoan, loanRemaining, loanTotalDue, addMonthsISO,
     INJURY_TYPES, injuryLabel, isInjured, injuryDaysLeft, injuryDurationText, injuryText,
-    suspensionCount, isSuspended, applySuspension, tickSuspension,
+    suspensionCount, isSuspended, applySuspension, tickSuspension, suspensionDetails, suspensionLabel, tickSuspensionsForClub,
     tickInjuries, ensureInjuryFields, processInjuriesForResult,
     TACTIC_STYLES, TACTIC_MENTALITY_LABELS, ensureTactics, tacticMentalityValue, tacticModsFor,
     SET_PIECE_ROLES, setPieceScore, ensureSetPieceRoles, setPieceTakers, addSetPieceTaker, removeSetPieceTaker,

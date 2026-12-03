@@ -897,6 +897,12 @@ let matchLiveHalfTimer = null;
   }
 
   /* ── Effectif ───────────────────────────────────────────── */
+  function suspensionText(p) {
+    const details = E.suspensionDetails ? E.suspensionDetails(p) : [];
+    if (!details.length) return '';
+    return details.map(d => E.suspensionLabel(state, d.key) + ' · ' + d.matches + ' match' + (d.matches > 1 ? 's' : '')).join(' · ');
+  }
+
   function renderEffectif() {
     const squad = E.squadOf(state).slice().sort((a, b) => b.overall - a.overall);
     const filtered = squadFilter === 'all' ? squad : squad.filter(p => p.posCat === squadFilter);
@@ -924,6 +930,8 @@ let matchLiveHalfTimer = null;
 
     const rows = filtered.map(p => {
       const isStarter = starters.has(p.id);
+      const susp = E.suspensionDetails(p);
+      const suspShort = susp.length === 1 ? E.suspensionLabel(state, susp[0].key) : susp.length + ' compétitions';
       return '<tr class="row-btn" data-action="open-player" data-pid="' + p.id + '" data-context="squad">' +
         '<td><div class="flex items-center gap-2"><span class="w-5 text-[9px] font-bold text-slate-400 tabular-nums text-right">' + p.shirt + '</span><div><p class="text-[11px] font-semibold text-slate-900">' + esc(p.name) + (E.isInjured(state, p) ? ' <i data-lucide="cross" class="inline w-3 h-3 text-rose-500"></i>' : '') + (E.isSuspended(p) ? ' <span class="sel-tag">SUSP.</span>' : '') + (p.called ? ' <span class="sel-tag">Sél.</span>' : '') + (p.loanFrom ? ' <span class="sel-tag">Prêt</span>' : '') + (p.blockOffers ? ' <span class="sel-tag">BLOQUÉ</span>' : p.transferListed ? ' <span class="sel-tag">LISTÉ</span>' : p.loanListed ? ' <span class="sel-tag">PRÊT</span>' : '') + (p.id === state.captain ? ' <span class="sel-tag">CAP</span>' : '') + (p.youth ? ' <span class="sel-tag">JEUNE</span>' : '') + '</p><p class="text-[8.5px] text-slate-400 flex items-center gap-1">' + natLabel(p.nat) + '<span>·</span><span>' + D.ROLE_NAMES[p.pos] + '</span>' + (p.age <= 21 ? '<span>·</span><span>POT ' + p.potential + '</span>' : '') + '</p></div></div></td>' +
         '<td>' + posBadge(p.pos) + '</td>' +
@@ -933,7 +941,7 @@ let matchLiveHalfTimer = null;
         '<td class="ctr">' + bar(p.fitness, p.fitness >= 75 ? 'bar--emerald' : p.fitness >= 55 ? 'bar--amber' : 'bar--rose') + '</td>' +
         '<td class="num whitespace-nowrap">' + money(p.value) + '</td>' +
         '<td class="num whitespace-nowrap text-[9.5px] text-slate-500">' + money(p.wage) + '/sem<div class="text-[8px] text-slate-400">contrat ' + p.contract + ' an' + (p.contract > 1 ? 's' : '') + '</div></td>' +
-        '<td class="ctr">' + (E.isSuspended(p) ? '<span class="text-[8px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-1.5 py-0.5">SUSPENDU · ' + E.suspensionCount(p) + ' MATCH' + (E.suspensionCount(p) > 1 ? 'S' : '') + '</span>' : E.isInjured(state, p) ? '<span class="text-[8px] font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-full px-1.5 py-0.5">BLESSÉ · ' + E.injuryDurationText(E.injuryDaysLeft(state, p)) + '</span>' : p.called ? '<span class="text-[8px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-full px-1.5 py-0.5">SÉLECTION</span>' : isStarter ? '<span class="text-[8px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-1.5 py-0.5">TITULAIRE</span>' : '<span class="text-[8px] font-bold text-slate-500 bg-slate-100 border border-slate-200 rounded-full px-1.5 py-0.5">BANC</span>') + '</td>' +
+        '<td class="ctr">' + (E.isSuspended(p) ? '<span class="text-[8px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-1.5 py-0.5" title="' + esc(suspensionText(p)) + '">SUSPENDU · ' + esc(suspShort) + '</span>' : E.isInjured(state, p) ? '<span class="text-[8px] font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-full px-1.5 py-0.5">BLESSÉ · ' + E.injuryDurationText(E.injuryDaysLeft(state, p)) + '</span>' : p.called ? '<span class="text-[8px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-full px-1.5 py-0.5">SÉLECTION</span>' : isStarter ? '<span class="text-[8px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-1.5 py-0.5">TITULAIRE</span>' : '<span class="text-[8px] font-bold text-slate-500 bg-slate-100 border border-slate-200 rounded-full px-1.5 py-0.5">BANC</span>') + '</td>' +
       '</tr>';
     }).join('');
 
@@ -5079,9 +5087,19 @@ let matchLiveHalfTimer = null;
     toast('Compétition non reconnue.', 'warn');
   }
 
+  function prematchCompKey(due) {
+    if (!due) return 'league';
+    if (due.kind === 'friendly') return 'friendly';
+    if (due.kind === 'cup') return 'cup:' + (due.cupId || '');
+    if (due.kind === 'ucl' || due.kind === 'uel') return due.kind;
+    if (due.kind === 'continental') return due.compKind || 'continental';
+    return 'league';
+  }
+
   function renderPreMatch() {
     const due = prematchDue;
     if (!due) return;
+    const compKey = prematchCompKey(due);
     const prematchCard = $('#prematch-card');
     if (prematchCard) prematchCard.classList.toggle('prematch-card--tactics', prematchTacticsOpen);
     const home = clubOf(due.home) || clubOf(state.clubId);
@@ -5094,7 +5112,7 @@ let matchLiveHalfTimer = null;
     const oppId = userHome ? due.away : due.home;
     const opp = clubOf(oppId);
     const squad = E.squadOf(state);
-    const out = squad.filter(p => E.isInjured(state, p) || p.called > 0 || E.isSuspended(p));
+    const out = squad.filter(p => E.isInjured(state, p) || p.called > 0 || E.isSuspended(p, compKey));
     const avg = list => list.length ? Math.round(list.reduce((a, p) => a + p.overall, 0) / list.length) : 0;
     const star = list => list.slice().sort((a, b) => b.overall - a.overall)[0];
     const keyMine = star(squad);
@@ -5204,7 +5222,7 @@ let matchLiveHalfTimer = null;
           '<div class="flex items-center justify-between gap-2"><span>État d\'esprit</span><span class="rounded-md border px-2 py-0.5 text-[8px] font-bold ' + mentalToneObj.chip + '">' + esc(mentalLabel) + '</span></div>' +
           '<div class="flex items-center justify-between gap-2"><span>Remplacements</span><span class="rounded-md border px-2 py-0.5 text-[8px] font-bold ' + subsToneObj.chip + '">' + esc(subsLabel) + '</span></div>' +
         '</div>' +
-        (out.length ? '<div class="mt-3"><p class="text-[8px] font-bold uppercase tracking-wider text-slate-400 mb-1">Indisponibles</p>' + out.slice(0, 5).map(p => '<p class="text-[9px] text-slate-600">' + esc(p.name) + ' · ' + (E.isSuspended(p) ? 'suspendu (' + E.suspensionCount(p) + ' match' + (E.suspensionCount(p) > 1 ? 's' : '') + ')' : E.isInjured(state, p) ? E.injuryLabel(p) : 'sélection') + '</p>').join('') + '</div>' : '') +
+        (out.length ? '<div class="mt-3"><p class="text-[8px] font-bold uppercase tracking-wider text-slate-400 mb-1">Indisponibles</p>' + out.slice(0, 5).map(p => '<p class="text-[9px] text-slate-600">' + esc(p.name) + ' · ' + (E.isSuspended(p, compKey) ? 'suspendu ' + esc(E.suspensionLabel(state, compKey)) + ' (' + E.suspensionCount(p, compKey) + ' match' + (E.suspensionCount(p, compKey) > 1 ? 's' : '') + ')' : E.isInjured(state, p) ? E.injuryLabel(p) : 'sélection') + '</p>').join('') + '</div>' : '') +
         '<div class="mt-4 flex items-center gap-2">' +
           '<button type="button" data-action="prematch-start" class="flex-1 rounded-lg bg-slate-900 hover:bg-slate-800 px-4 py-3 text-[12px] font-bold text-white">Coup d\'envoi</button>' +
           '<button type="button" data-action="prematch-tactics" class="rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 px-4 py-3 text-[11px] font-semibold text-indigo-700">Tactique</button>' +
@@ -5683,7 +5701,7 @@ let matchLiveHalfTimer = null;
         '</div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Match</p><p class="panel-sub">Options de simulation</p></div></div><div class="p-4"><div class="flex items-start justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-900">Remplacements automatiques</p><p class="text-[9px] text-slate-500 mt-0.5">Le staff remplace les joueurs fatigués à la mi-temps et à la 70e minute.</p></div><button type="button" data-action="toggle-auto-subs" class="rounded-full px-3 py-1.5 text-[9.5px] font-bold ' + (state.settings && state.settings.autoSubs ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500') + '">' + (state.settings && state.settings.autoSubs ? 'Activé' : 'Désactivé') + '</button></div></div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Nouvelle carrière</p><p class="panel-sub">Cette action efface la partie en cours</p></div></div><div class="p-4"><p class="text-[10px] text-slate-500">Commencez avec un autre club ou un autre manager. La sauvegarde actuelle sera supprimée définitivement.</p><button type="button" data-action="reset-game" class="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-2 text-[10.5px] font-bold text-white"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Recommencer une carrière</button></div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261315</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261316</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
       '</div>';
   }
 
@@ -5856,7 +5874,7 @@ let matchLiveHalfTimer = null;
       '<div class="efm-profile__block"><p class="efm-profile__title">Situation</p>' +
         '<div class="flex flex-wrap gap-1.5 mb-2">' +
           '<span class="chip-stat ' + (E.isSuspended(p) ? 'bg-amber-50 text-amber-700' : E.isInjured(state, p) ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700') + '">' +
-            (E.isSuspended(p) ? 'Suspendu · ' + E.suspensionCount(p) + ' match' + (E.suspensionCount(p) > 1 ? 's' : '') : E.isInjured(state, p) ? 'Blessé · ' + E.injuryDurationText(E.injuryDaysLeft(state, p)) : 'Disponible') + '</span>' +
+            (E.isSuspended(p) ? 'Suspendu · ' + esc(suspensionText(p)) : E.isInjured(state, p) ? 'Blessé · ' + E.injuryDurationText(E.injuryDaysLeft(state, p)) : 'Disponible') + '</span>' +
           '<span class="chip-stat bg-slate-100 text-slate-700">' + esc(marketStatus) + '</span>' +
           '<span class="chip-stat bg-slate-100 text-slate-700">Moral ' + Math.round(p.morale) + ' %</span>' +
           '<span class="chip-stat bg-slate-100 text-slate-700">Condition ' + Math.round(p.fitness) + ' %</span>' +
