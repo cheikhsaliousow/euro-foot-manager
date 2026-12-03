@@ -5295,6 +5295,27 @@ let matchLiveHalfTimer = null;
           '</div></div>';
     }
 
+    let monthlyPanel = '';
+    const months = (state.monthlyAwards || []).filter(m => m.season === state.season).slice().reverse();
+    if (months.length) {
+      const latest = months[0];
+      const p = latest.player || {};
+      const history = months.slice(0, 6).map(m =>
+        '<div class="mini-row"><span class="mini-row__tag">' + esc((m.label || '').split(' ')[0].slice(0, 4)) + '</span><div class="min-w-0 flex-1"><p class="mini-row__main truncate">' + esc(m.player ? m.player.name : '—') + '</p><p class="mini-row__sub">' + esc(clubName(m.player ? m.player.clubId : '')) + '</p></div><span class="text-[10px] font-bold text-slate-900">' + Number(m.player ? m.player.rating : 0).toFixed(1) + '</span></div>'
+      ).join('');
+      monthlyPanel =
+        '<div class="panel mb-4"><div class="panel-head"><div><p class="panel-title">Joueur du mois</p><p class="panel-sub">' + esc(latest.label || latest.month) + ' · championnat</p></div><span class="chip-stat bg-amber-50 text-amber-700">' + months.length + ' mois</span></div>' +
+          '<div class="grid grid-cols-1 lg:grid-cols-[1fr_1fr] gap-3 p-4">' +
+            '<div class="rounded-xl border border-amber-100 bg-amber-50 p-4">' +
+              '<p class="text-[8px] font-bold uppercase tracking-wider text-amber-600">Meilleur joueur du mois</p>' +
+              '<p class="text-[17px] font-bold text-amber-950 mt-1">' + esc(p.name || '—') + '</p>' +
+              '<p class="text-[9.5px] text-amber-700">' + esc(clubName(p.clubId)) + ' · ' + esc(p.pos || '') + ' · note ' + Number(p.rating || 0).toFixed(2) + '</p>' +
+              '<p class="text-[9px] text-amber-700 mt-1">' + Number(p.apps || 0) + ' match(s) · ' + Number(p.goals || 0) + ' but(s) · ' + Number(p.assists || 0) + ' passe(s)</p>' +
+            '</div>' +
+            '<div class="px-1">' + history + '</div>' +
+          '</div></div>';
+    }
+
     let seasonPanel = '';
     if (awards) {
       const card = (label, player, sub) => player
@@ -5322,7 +5343,7 @@ let matchLiveHalfTimer = null;
       seasonPanel = '<div class="panel"><div class="panel-head"><div><p class="panel-title">Palmarès de la saison</p><p class="panel-sub">En attente</p></div></div><div class="p-5 text-[10.5px] text-slate-600">Le Ballon d\'Or, le Golden Boy, le Golden Glove et l\'équipe-type seront attribués à la fin de la saison.</div></div>';
     }
 
-    $('#view-recompenses').innerHTML = weeklyPanel + seasonPanel;
+    $('#view-recompenses').innerHTML = weeklyPanel + monthlyPanel + seasonPanel;
   }
 
   /* ── Sélections : Euro & Coupe du monde ─────────────────── */
@@ -5727,7 +5748,7 @@ let matchLiveHalfTimer = null;
         '</div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Match</p><p class="panel-sub">Options de simulation</p></div></div><div class="p-4"><div class="flex items-start justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-900">Remplacements automatiques</p><p class="text-[9px] text-slate-500 mt-0.5">Le staff remplace les joueurs fatigués à la mi-temps et à la 70e minute.</p></div><button type="button" data-action="toggle-auto-subs" class="rounded-full px-3 py-1.5 text-[9.5px] font-bold ' + (state.settings && state.settings.autoSubs ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500') + '">' + (state.settings && state.settings.autoSubs ? 'Activé' : 'Désactivé') + '</button></div></div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Nouvelle carrière</p><p class="panel-sub">Cette action efface la partie en cours</p></div></div><div class="p-4"><p class="text-[10px] text-slate-500">Commencez avec un autre club ou un autre manager. La sauvegarde actuelle sera supprimée définitivement.</p><button type="button" data-action="reset-game" class="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-2 text-[10.5px] font-bold text-white"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Recommencer une carrière</button></div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261317</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261318</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
       '</div>';
   }
 

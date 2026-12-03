@@ -23,12 +23,19 @@ Reverse de `periodic_awards_helper.gd` (`run_week`, `_best_eleven`,
   - une note cohérente pour les joueurs des clubs IA ;
   - le **joueur de la semaine** ;
   - l'**équipe de la semaine** (1-4-3-3).
-- Le calcul utilise : note + 0,5 × buts + 0,25 × passes.
+- Le calcul hebdomadaire utilise : note + 0,5 × buts + 0,25 × passes.
+- Les performances sont aussi cumulées par mois. Au changement de mois,
+  EFM élit le **joueur du mois** :
+  - moyenne des notes du mois ;
+  - + 0,5 × buts ;
+  - + 0,25 × passes.
+- Le dernier mois de la saison est attribué à la fin de la saison.
 - L'écran **Récompenses** affiche :
   - un sélecteur des dernières journées ;
-  - le joueur de la semaine avec sa note, ses buts et ses passes ;
-  - l'équipe de la semaine avec club et note.
-- L'historique des semaines est remis à zéro à la nouvelle saison.
+  - le joueur et l'équipe de la semaine ;
+  - le **joueur du mois** avec ses statistiques et l'historique des mois.
+- L'historique des semaines est remis à zéro à la nouvelle saison ;
+  l'historique des mois est conservé.
 - Le palmarès de fin de saison reste affiché en dessous.
 
 ## 3. Fichiers

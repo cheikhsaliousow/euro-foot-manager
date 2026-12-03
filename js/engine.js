@@ -3041,7 +3041,80 @@
       .filter(a => !(a.season === state.season && a.round === roundNo));
     state.weeklyAwards.push(entry);
     if (state.weeklyAwards.length > 38) state.weeklyAwards = state.weeklyAwards.slice(-38);
+
+    const monthKey = entry.date.slice(0, 7);
+    if (state.__lastWeeklyMonth && state.__lastWeeklyMonth !== monthKey) {
+      computeMonthlyAward(state, state.__lastWeeklyMonth);
+      state.players.forEach(p => {
+        p.monthKey = monthKey;
+        p.monthRatingSum = 0;
+        p.monthApps = 0;
+        p.monthGoals = 0;
+        p.monthAssists = 0;
+      });
+    } else if (!state.__lastWeeklyMonth) {
+      state.players.forEach(p => {
+        p.monthKey = monthKey;
+        p.monthRatingSum = 0;
+        p.monthApps = 0;
+        p.monthGoals = 0;
+        p.monthAssists = 0;
+      });
+    }
+    players.forEach(p => {
+      if (p.monthKey !== monthKey) {
+        p.monthKey = monthKey;
+        p.monthRatingSum = 0;
+        p.monthApps = 0;
+        p.monthGoals = 0;
+        p.monthAssists = 0;
+      }
+      p.monthRatingSum = (Number(p.monthRatingSum) || 0) + (Number(p.roundRating) || 0);
+      p.monthApps = (Number(p.monthApps) || 0) + 1;
+      p.monthGoals = (Number(p.monthGoals) || 0) + (Number(p.roundGoals) || 0);
+      p.monthAssists = (Number(p.monthAssists) || 0) + (Number(p.roundAssists) || 0);
+    });
+    state.__lastWeeklyMonth = monthKey;
+
     state.players.forEach(p => { p.roundRating = 0; p.roundGoals = 0; p.roundAssists = 0; });
+    return entry;
+  }
+
+  const MONTH_NAMES = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
+
+  function computeMonthlyAward(state, monthKey) {
+    if (!monthKey) return null;
+    const leagueIds = new Set(D.CLUBS.map(c => c.id));
+    const candidates = state.players.filter(p =>
+      p.clubId && leagueIds.has(p.clubId) &&
+      p.monthKey === monthKey && Number(p.monthApps) > 0);
+    if (!candidates.length) return null;
+    const avg = p => (Number(p.monthRatingSum) || 0) / Math.max(1, Number(p.monthApps) || 1);
+    const score = p => avg(p) +
+      (Number(p.monthGoals) || 0) * 0.5 +
+      (Number(p.monthAssists) || 0) * 0.25;
+    const best = candidates.slice().sort((a, b) => score(b) - score(a))[0];
+    const monthIndex = Number(monthKey.slice(5, 7)) - 1;
+    const label = (MONTH_NAMES[monthIndex] || monthKey) + ' ' + monthKey.slice(0, 4);
+    const entry = {
+      season: state.season,
+      month: monthKey,
+      label,
+      player: {
+        id: best.id,
+        name: best.name,
+        pos: best.pos,
+        clubId: best.clubId,
+        rating: Math.round(avg(best) * 10) / 10,
+        apps: Number(best.monthApps) || 0,
+        goals: Number(best.monthGoals) || 0,
+        assists: Number(best.monthAssists) || 0
+      }
+    };
+    state.monthlyAwards = (state.monthlyAwards || [])
+      .filter(a => !(a.season === state.season && a.month === monthKey));
+    state.monthlyAwards.push(entry);
+    if (state.monthlyAwards.length > 24) state.monthlyAwards = state.monthlyAwards.slice(-24);
     return entry;
   }
 
@@ -3690,6 +3763,7 @@
       'info'
     );
 
+    if (state.__lastWeeklyMonth) computeMonthlyAward(state, state.__lastWeeklyMonth);
     finishSplitSeason(state);
     finishGroupPlayoff(state);
     finishClubContinentals(state);
@@ -4073,6 +4147,15 @@
 
   function newSeason(state, loanDecisions) {
     if (state.promotionPending) return false;
+    if (state.__lastWeeklyMonth) computeMonthlyAward(state, state.__lastWeeklyMonth);
+    state.players.forEach(p => {
+      p.monthKey = null;
+      p.monthRatingSum = 0;
+      p.monthApps = 0;
+      p.monthGoals = 0;
+      p.monthAssists = 0;
+    });
+    state.__lastWeeklyMonth = null;
     state.season += 1;
     state.weeklyAwards = [];
     state.splitFinal = null;
