@@ -5746,9 +5746,9 @@ let matchLiveHalfTimer = null;
           '<div class="flex justify-between"><span class="text-slate-500">Saison</span><span class="font-semibold text-slate-800">' + E.seasonLabel(state) + '</span></div>' +
           '<div class="flex justify-between"><span class="text-slate-500">Journée</span><span class="font-semibold text-slate-800">' + Math.min(state.round + 1, E.roundsOf(state)) + ' / ' + E.roundsOf(state) + '</span></div>' +
         '</div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Match</p><p class="panel-sub">Options de simulation</p></div></div><div class="p-4"><div class="flex items-start justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-900">Remplacements automatiques</p><p class="text-[9px] text-slate-500 mt-0.5">Le staff remplace les joueurs fatigués à la mi-temps et à la 70e minute.</p></div><button type="button" data-action="toggle-auto-subs" class="rounded-full px-3 py-1.5 text-[9.5px] font-bold ' + (state.settings && state.settings.autoSubs ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500') + '">' + (state.settings && state.settings.autoSubs ? 'Activé' : 'Désactivé') + '</button></div></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">Match</p><p class="panel-sub">Options de simulation</p></div></div><div class="p-4"><div class="flex items-start justify-between gap-3"><div><p class="text-[11px] font-semibold text-slate-900">Remplacements automatiques</p><p class="text-[9px] text-slate-500 mt-0.5">Le staff suit le rythme choisi dans Tactique (tôt, normal, tardif) et adapte les minutes au score.</p></div><button type="button" data-action="toggle-auto-subs" class="rounded-full px-3 py-1.5 text-[9.5px] font-bold ' + (state.settings && state.settings.autoSubs ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500') + '">' + (state.settings && state.settings.autoSubs ? 'Activé' : 'Désactivé') + '</button></div></div></div>' +
         '<div class="panel"><div class="panel-head"><div><p class="panel-title">Nouvelle carrière</p><p class="panel-sub">Cette action efface la partie en cours</p></div></div><div class="p-4"><p class="text-[10px] text-slate-500">Commencez avec un autre club ou un autre manager. La sauvegarde actuelle sera supprimée définitivement.</p><button type="button" data-action="reset-game" class="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-2 text-[10.5px] font-bold text-white"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Recommencer une carrière</button></div></div>' +
-        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261318</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
+        '<div class="panel"><div class="panel-head"><div><p class="panel-title">À propos</p></div></div><div class="p-4 text-[10px] text-slate-500 space-y-1.5"><p><b class="text-slate-800">Euro Foot Manager</b> · version 20261319</p><p>Jeu de gestion de football inspiré de l\'interface d\'Euro Coach Manager.</p><p>' + D.LEAGUES.length + ' ligues · ' + Object.keys(D.NAT_NAMES).length + ' nationalités · ' + state.players.length + ' joueurs dans la partie. Aucune donnée n\'est envoyée sur Internet.</p></div></div>' +
       '</div>';
   }
 
@@ -6397,7 +6397,6 @@ let matchLiveHalfTimer = null;
     let subsUsed = 0;
     let subsPlan = null;
     let activeCaptain = state.captain;
-    let autoSubsDone70 = false;
 
     const scoreAt = (order) => {
       let h = 0;
@@ -6743,6 +6742,7 @@ let matchLiveHalfTimer = null;
       const style = (state.tactics && state.tactics.subs) || 'normal';
       if (style === 'jamais') return;
       if (finished || subsUsed >= 5 || !benchPlayers.length) return;
+      if (!subsPlan && minute < 45) return;
       if (!subsPlan) {
         const range = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
         const diff = userHome ? (sh - sa) : (sa - sh);
@@ -6762,8 +6762,12 @@ let matchLiveHalfTimer = null;
           else if (diff > 0) { f = range(60, 75); s = range(70, 85); t = range(80, 89); }
           else { f = range(60, 70); s = range(65, 85); t = range(70, 89); }
         }
-        subsPlan = [f, f, s, s, t].sort((a, b) => a - b);
+        /* FootLord : une seule entrée précoce quand on gagne, deux
+           remplacements groupés ensuite. En cas de nul/défaite, deux
+           entrées précoces. */
+        subsPlan = (diff > 0 ? [f, s, s, t, t] : [f, f, s, s, t]).sort((a, b) => a - b);
       }
+      let made = 0;
       while (subsPlan.length && minute >= subsPlan[0] && subsUsed < 5 && benchPlayers.length && !finished) {
         subsPlan.shift();
         const outfield = userLineup.filter(p => p.pos !== 'GK');
@@ -6779,6 +6783,7 @@ let matchLiveHalfTimer = null;
         userLineup[outIndex] = inP;
         benchPlayers.splice(idx, 1);
         subsUsed += 1;
+        made += 1;
         if (outP.id === activeCaptain) {
           const next = userLineup.slice().sort((a, b) => ((b.personality && b.personality.leadership) || 0) - ((a.personality && a.personality.leadership) || 0) || b.overall - a.overall)[0];
           activeCaptain = next ? next.id : null;
@@ -6787,7 +6792,7 @@ let matchLiveHalfTimer = null;
         E.save(state);
         appendLiveEvent({ min: minute, side: userSide, type: 'sub', playerName: inP.name, outName: outP.name, visible: true });
       }
-      if (subsPlan && subsPlan.length >= 0) renderLineups();
+      if (made) renderLineups();
     };
 
     const renderTactics = () => {
@@ -7028,10 +7033,9 @@ let matchLiveHalfTimer = null;
       updatePossession();
       if (mlTab === 'stats') updateStats();
       if (mlTab === 'others') renderOthers();
-      if (minute === 70 && !autoSubsDone70) {
-        autoSubsDone70 = true;
-        tryAutoSubs();
-      }
+      /* Les remplacements tombent à leur minute réelle, comme dans
+         FootLord : on vérifie à chaque minute, pas seulement à la 70e. */
+      tryAutoSubs();
       if (absMinute >= halfEndAbs && !htDone) {
         htDone = true;
         stopTimer();
